@@ -87,6 +87,10 @@ public sealed class UWTextEntryState
             if (UWDebugTools.IsTyping)
                 leSources |= UWTypingSource.DebugTools;
 
+            // Co-op: chat line holds the keys like a text field.
+            if (UWCoop.CoopSession.IsTypingChat)
+                leSources |= UWTypingSource.KitField;
+
             return leSources;
         }
     }
