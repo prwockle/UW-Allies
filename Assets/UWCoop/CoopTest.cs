@@ -1,0 +1,697 @@
+using System;
+using System.Reflection;
+using UnityEngine;
+using UWDataImport.UWData;
+
+namespace UWCoop
+{
+    // Drives the game for runs nobody watches (switches in CoopOptions). Added only when a test switch is
+    // given. Reaches into private parts of the port by reflection: the intro's finish step and the
+    // character creation screen's steps.
+    public sealed class CoopTest : MonoBehaviour
+    {
+        private static readonly int[][] Hops =
+        {
+            new[] { -2, 0 }, new[] { 0, 2 }, new[] { 0, -2 }, new[] { 3, 0 }, new[] { -3, 0 }, new[] { 0, 3 },
+            new[] { 0, -3 }, new[] { 1, 1 }, new[] { -1, -1 }, new[] { 4, 0 }, new[] { -4, 0 }, new[] { 0, 4 }, new[] { 0, -4 }
+        };
+
+        private CoopSession mOSession;
+        private CoopOptions mOOptions;
+
+        private bool mbAutoStarted;
+        private float mfNextAutoTry;
+        private float mfNextSkip;
+        private int miAutoTries;
+
+        private bool mbSaid;
+
+        private int miHop = -1;
+        private float mfHopCheckAt;
+        private Vector3 mOHopFrom;
+        private bool mbApproached;
+
+        private int miTargetIndex = -1;
+        private bool mbNoCreature;
+        private bool mbSeenTarget;
+        private float mfGoneAt = -1f;
+        private bool mbKilled;
+        private float mfKilledAt;
+        private float mfFirstFaceAt;
+        private int miHits;
+        private float mfNextHit;
+        private int miLastHp = int.MinValue;
+        private int miLastTargetHp = int.MinValue;
+        private int miWatchIndex = -1;
+        private string msLastTargetState = string.Empty;
+        private UWDoor mODoor;
+        private Vector3 mODoorAt;
+        private int miDoorTileX;
+        private int miDoorTileY;
+        private bool mbDoorChosen;
+        private bool mbNoDoor;
+        private bool mbDoorOpened;
+        private float mfDoorOpenedAt;
+        private float mfDoorSeenOpenAt = -1f;
+        private int miPokes;
+        private float mfNextPoke;
+        private float mfWatchedAt = -1f;
+
+        private bool mbFaced;
+        private float mfFacedAt;
+        private Vector3 mOFacedTarget;
+        private Vector3 mOLastRemoteFlat;
+        private float mfRemoteStillSince;
+
+        private bool mbShotDone;
+
+        private void Update()
+        {
+            mOSession = CoopSession.Instance;
+
+            if (mOSession == null)
+                return;
+
+            mOOptions = mOSession.Options;
+
+            fAutoStart();
+
+            if (mOSession.InGame && mOSession.Loader != null)
+            {
+                fWatchHealth();
+                fSay();
+                fApproachAndFace(mOSession.Loader);
+                fShot(mOSession.Loader);
+            }
+
+            if (mOOptions.QuitAfter > 0f && Time.realtimeSinceStartup > mOOptions.QuitAfter)
+            {
+                Debug.Log("[Coop] -coop-quit reached, quitting");
+                Application.Quit();
+            }
+        }
+
+        // Logs this window's player hit points and the target creature's whenever they change.
+        // Fight: this side does not move (the host by default; the client in the control run).
+        private bool StaysPut => mOOptions.Fight && (mOSession.IsHost != mOOptions.FightHost);
+
+        private void fWatchHealth()
+        {
+            UWCharacter lOPlayer = UWScene.Character;
+
+            if (lOPlayer != null && lOPlayer.Vitals != null && lOPlayer.Vitals.CurrentHP != miLastHp)
+            {
+                if (miLastHp != int.MinValue)
+                    Debug.Log("[Coop] my hit points: " + miLastHp + " -> " + lOPlayer.Vitals.CurrentHP);
+
+                miLastHp = lOPlayer.Vitals.CurrentHP;
+            }
+
+            fPickWatch();
+            fPoke();
+
+            if (miTargetIndex >= 0 || miWatchIndex >= 0)
+            {
+                int liTarget = miTargetIndex >= 0 ? miTargetIndex : miWatchIndex;
+                UWCritter lOTarget = UWCritter.AtIndex(liTarget);
+
+                if (lOTarget != null && lOTarget.Record != null && lOTarget.Record.HitPoints != miLastTargetHp)
+                {
+                    if (miLastTargetHp != int.MinValue)
+                        Debug.Log("[Coop] creature " + liTarget + " hit points: " + miLastTargetHp + " -> " + lOTarget.Record.HitPoints);
+
+                    miLastTargetHp = lOTarget.Record.HitPoints;
+                }
+
+                // What it is doing: goal, its target, animation.
+                if (lOTarget != null && lOTarget.Record != null)
+                {
+                    string lsNow = "goal " + lOTarget.Record.Goal + " (target " + lOTarget.Record.GTarg + "), attitude " + lOTarget.Record.Attitude + ", animation " + lOTarget.Record.Animation;
+
+                    if (lsNow != msLastTargetState)
+                    {
+                        msLastTargetState = lsNow;
+                        Debug.Log("[Coop] creature " + liTarget + " now: " + lsNow + " at " + lOTarget.transform.position);
+                    }
+                }
+            }
+        }
+
+        // Fight, host side: three synthetic blows from the watched creature on the client's player, through the same
+        // hand-over the brain's melee uses. Proves the message and the client's replay without depending on the creature's
+        // own choices (a caster keeps its distance).
+        private void fPoke()
+        {
+            if (!mOOptions.Fight || mOOptions.FightHost || !mOSession.IsHost || miWatchIndex < 0 || miPokes >= 3 || Time.unscaledTime < mfNextPoke)
+                return;
+
+            if (mfWatchedAt < 0f)
+            {
+                mfWatchedAt = Time.unscaledTime;
+                mfNextPoke = Time.unscaledTime + 6f;
+
+                return;
+            }
+
+            mfNextPoke = Time.unscaledTime + 2f;
+            miPokes++;
+
+            bool lbSent = CoopCombat.StrikeRemote(miWatchIndex, 0, 128, 0);
+
+            Debug.Log("[Coop] scenario: synthetic blow " + miPokes + " from creature " + miWatchIndex + " handed to the client -> " + lbSent);
+        }
+
+        // Fight, host side: it stays put, so it only watches the hostile creature the client has come next to.
+        private void fPickWatch()
+        {
+            if (!mOOptions.Fight || !StaysPut || miWatchIndex >= 0 || !mOSession.HasRemote)
+                return;
+
+            Vector2 lORemote = new Vector2(mOSession.Remote.X, mOSession.Remote.Z);
+            UWCritter lONearest = null;
+            float lfBest = 6f * UWWorldScale.TileSize;
+
+            foreach (UWCritter lOCritter in UWCritter.Active)
+            {
+                if (lOCritter.Index <= 1 || lOCritter.Record == null || lOCritter.Record.HitPoints <= 0 || lOCritter.Record.Attitude != UWNpc.AttitudeHostile)
+                    continue;
+
+                Vector3 lOAt = lOCritter.transform.position;
+                float lfDistance = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), lORemote);
+
+                if (lfDistance < lfBest)
+                {
+                    lfBest = lfDistance;
+                    lONearest = lOCritter;
+                }
+            }
+
+            if (lONearest != null)
+            {
+                miWatchIndex = lONearest.Index;
+                Debug.Log("[Coop] scenario: watching hostile creature " + miWatchIndex + " next to the client (" + (lfBest / UWWorldScale.TileSize).ToString("F1") + " tiles)");
+            }
+        }
+
+        // ------------------------------------------------------------------ start
+
+        // Skips the intro, then starts a new game with the first answer to every question.
+        private void fAutoStart()
+        {
+            if (!mOOptions.AutoStart || mbAutoStarted || mOSession.InGame)
+                return;
+
+            UWIntroPlayer lOIntro = UWScene.IntroPlayer;
+
+            if (lOIntro != null && lOIntro.IsPlaying)
+            {
+                if (Time.unscaledTime >= mfNextSkip)
+                {
+                    mfNextSkip = Time.unscaledTime + 1f;
+
+                    MethodInfo lOFinish = typeof(UWIntroPlayer).GetMethod("fFinish", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                    if (lOFinish != null)
+                    {
+                        Debug.Log("[Coop] autostart: skipping the intro");
+                        lOFinish.Invoke(lOIntro, null);
+                    }
+                }
+
+                return;
+            }
+
+            if (!UWMainMenu.IsOpen || Time.unscaledTime < mfNextAutoTry)
+                return;
+
+            mfNextAutoTry = Time.unscaledTime + 1.5f;
+
+            try
+            {
+                UWCharacterCreationScreen lOScreen = FindFirstObjectByType<UWCharacterCreationScreen>(FindObjectsInactive.Include);
+
+                if (lOScreen == null)
+                    return;
+
+                BindingFlags leFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+                UWCharacterGeneration lOGeneration = typeof(UWCharacterCreationScreen).GetField("mOGeneration", leFlags)?.GetValue(lOScreen) as UWCharacterGeneration;
+                MethodInfo lOChoose = typeof(UWCharacterCreationScreen).GetMethod("fChoose", leFlags);
+
+                if (lOGeneration == null || !lOGeneration.IsLoaded || lOChoose == null)
+                    return;
+
+                if (++miAutoTries == 1)
+                    Debug.Log("[Coop] autostart: creating a character");
+
+                lOScreen.Show();
+
+                for (int liGuard = 0; liGuard < 80 && lOGeneration.CurrentStage != UWCharacterGeneration.Stage.Done; liGuard++)
+                {
+                    UWCharacterGeneration.Stage leStage = lOGeneration.CurrentStage;
+
+                    if (leStage == UWCharacterGeneration.Stage.Name)
+                    {
+                        lOGeneration.SetName(mOOptions.Name);
+
+                        if (lOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
+                            break;
+
+                        continue;
+                    }
+
+                    lOChoose.Invoke(lOScreen, new object[] { 0 });
+
+                    if (leStage == UWCharacterGeneration.Stage.Confirm)
+                    {
+                        mbAutoStarted = true;
+                        Debug.Log("[Coop] autostart: character confirmed, the game restarts the scene");
+
+                        return;
+                    }
+                }
+            }
+            catch (Exception lOError)
+            {
+                Debug.LogWarning("[Coop] autostart failed: " + lOError.GetType().Name + ": " + lOError.Message);
+            }
+        }
+
+        private void fSay()
+        {
+            if (string.IsNullOrEmpty(mOOptions.Say) || mbSaid || !mOSession.HelloOk || !mOSession.HasRemote
+                || Time.unscaledTime - mOSession.InGameSince < 2f)
+                return;
+
+            mbSaid = true;
+            mOSession.Say(mOOptions.Say);
+        }
+
+        // ------------------------------------------------------------------ stand somewhere, look at something
+
+        private void fApproachAndFace(UWLevelLoader pOLoader)
+        {
+            if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f)
+                return;
+
+            if (mOOptions.Door)
+            {
+                fDoorScenario(pOLoader);
+
+                return;
+            }
+
+            if (mOOptions.Creature)
+            {
+                fCreatureScenario(pOLoader);
+
+                return;
+            }
+
+            // Remote player: the one that was given -coop-tele hops next to them.
+            if (!mOSession.HasRemote || mOSession.Remote.Level != pOLoader.CurrentLevelIndex)
+                return;
+
+            Vector3 lORemoteFeet = new Vector3(mOSession.Remote.X, mOSession.Remote.Y, mOSession.Remote.Z);
+
+            if (mOOptions.HasTele && !mbApproached)
+            {
+                mbApproached = fApproach(pOLoader, lORemoteFeet, null, mOOptions.TeleDx, mOOptions.TeleDy);
+
+                return;
+            }
+
+            if (!mOOptions.Face)
+                return;
+
+            // Look once they stand still for 2 s; again if they move off.
+            Vector3 lORemoteFlat = new Vector3(lORemoteFeet.x, 0f, lORemoteFeet.z);
+
+            if (Vector3.Distance(lORemoteFlat, mOLastRemoteFlat) > 1f)
+            {
+                mOLastRemoteFlat = lORemoteFlat;
+                mfRemoteStillSince = Time.unscaledTime;
+            }
+
+            if (Time.unscaledTime - mfRemoteStillSince > 2f && (!mbFaced || Vector3.Distance(lORemoteFlat, mOFacedTarget) > 8f))
+                fFace(lORemoteFeet, "the other player");
+        }
+
+        // Both players go next to the nearest shut, unlocked door and look at it; the host opens it.
+        private void fDoorScenario(UWLevelLoader pOLoader)
+        {
+            if (mbNoDoor || (!mOSession.IsHost && !CoopSession.CreaturesArePuppets))
+                return;
+
+            if (!mbDoorChosen)
+            {
+                Vector3 lOFrom = mOSession.IsHost || !mOSession.HasRemote
+                    ? mOSession.LocalFeet
+                    : new Vector3(mOSession.Remote.X, mOSession.Remote.Y, mOSession.Remote.Z);
+                float lfBest = float.MaxValue;
+
+                foreach (UWDoor lODoor in UWDoor.All)
+                {
+                    if (lODoor == null || lODoor.Data == null || !lODoor.IsClosed || lODoor.IsLocked)
+                        continue;
+
+                    Vector3 lOAt = lODoor.transform.position;
+                    float lfDistance = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), new Vector2(lOFrom.x, lOFrom.z));
+
+                    if (lfDistance < lfBest)
+                    {
+                        lfBest = lfDistance;
+                        mODoor = lODoor;
+                    }
+                }
+
+                if (mODoor == null)
+                {
+                    mbNoDoor = true;
+                    Debug.Log("[Coop] scenario: no shut, unlocked door on this level");
+
+                    return;
+                }
+
+                mbDoorChosen = true;
+                mODoorAt = mODoor.transform.position;
+                miDoorTileX = mODoor.Data.TileX;
+                miDoorTileY = mODoor.Data.TileY;
+                Debug.Log("[Coop] scenario: target door (object 0x" + mODoor.Data.ID.ToString("X2") + ") " + (lfBest / UWWorldScale.TileSize).ToString("F1")
+                    + " tiles from the start, tile (" + miDoorTileX + "," + miDoorTileY + ")");
+            }
+
+            // A teleport rebuilds the level's pictures, and opening a door swaps its object id (open doors are 0x148 and up),
+            // so the component is looked up by its tile each time.
+            UWDoor lODoorNow = fFindDoor();
+            Vector3 lODoorAt = mODoorAt;
+
+            if (!mbApproached)
+            {
+                mbApproached = fApproach(pOLoader, lODoorAt, lODoorNow != null ? lODoorNow.transform : null, 2, 0, 40f);
+
+                return;
+            }
+
+            if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
+                fFace(lODoorAt + Vector3.up * 20f, "the door");
+
+            if (mOSession.IsHost && !mbDoorOpened && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f && lODoorNow != null)
+            {
+                mbDoorOpened = true;
+                mfDoorOpenedAt = Time.unscaledTime;
+                lODoorNow.Open(UWTrapRules.Setter.Thing);
+                Debug.Log("[Coop] scenario: the host opens the door (object 0x" + lODoorNow.Data.ID.ToString("X2") + ")");
+            }
+
+            // Opened here: the leaf moves, or the object has been replaced by its open kind.
+            bool lbOpenHere = lODoorNow != null && (!lODoorNow.IsHeadingClosed || (lODoorNow.Data != null && lODoorNow.Data.ID >= UWObjectIds.FirstOpenDoor));
+
+            if (!mOSession.IsHost && mfDoorSeenOpenAt < 0f && lbOpenHere)
+            {
+                mfDoorSeenOpenAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: the door opened in this window (object 0x" + lODoorNow.Data.ID.ToString("X2") + ")");
+            }
+        }
+
+        private UWDoor fFindDoor()
+        {
+            foreach (UWDoor lODoor in UWDoor.All)
+            {
+                if (lODoor != null && lODoor.Data != null && lODoor.Data.TileX == miDoorTileX && lODoor.Data.TileY == miDoorTileY)
+                    return lODoor;
+            }
+
+            return null;
+        }
+
+        // Both players go next to the same creature (nearest to the host) and look at it.
+        private void fCreatureScenario(UWLevelLoader pOLoader)
+        {
+            if (mbNoCreature)
+                return;
+
+            // The client waits for the host's creature feed so both see the same creatures.
+            if (!mOSession.IsHost && !CoopSession.CreaturesArePuppets)
+                return;
+
+            // Fight: the other side stays where it is, so the creature's nearer player is this one.
+            if (mOOptions.Fight && StaysPut)
+                return;
+
+            if (miTargetIndex < 0)
+            {
+                Vector3 lOFrom = mOSession.IsHost || !mOSession.HasRemote
+                    ? mOSession.LocalFeet
+                    : new Vector3(mOSession.Remote.X, mOSession.Remote.Y, mOSession.Remote.Z);
+                UWCritter lONearest = null;
+                float lfBest = float.MaxValue;
+
+                foreach (UWCritter lOCritter in UWCritter.Active)
+                {
+                    if (lOCritter.Index <= 1 || lOCritter.Record == null || lOCritter.Record.HitPoints <= 0)
+                        continue;
+
+                    if (mOOptions.Fight && lOCritter.Record.Attitude != UWNpc.AttitudeHostile)
+                        continue;
+
+                    Vector3 lOAt = lOCritter.transform.position;
+                    float lfDistance = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), new Vector2(lOFrom.x, lOFrom.z));
+
+                    if (lfDistance < lfBest || (Mathf.Approximately(lfDistance, lfBest) && lOCritter.Index < lONearest.Index))
+                    {
+                        lfBest = lfDistance;
+                        lONearest = lOCritter;
+                    }
+                }
+
+                if (lONearest == null)
+                {
+                    mbNoCreature = true;
+                    Debug.Log("[Coop] scenario: no creature on this level");
+
+                    return;
+                }
+
+                miTargetIndex = lONearest.Index;
+                Debug.Log("[Coop] scenario: target creature " + miTargetIndex + " ('" + UWText.ObjectName(pOLoader.UWDataImporter, lONearest.Record.ItemId)
+                    + "', object 0x" + lONearest.Record.ItemId.ToString("X2") + ", "
+                    + (lfBest / UWWorldScale.TileSize).ToString("F1") + " tiles from the start)");
+            }
+
+            UWCritter lOTarget = UWCritter.AtIndex(miTargetIndex);
+
+            if (lOTarget == null)
+            {
+                if (mbSeenTarget && mfGoneAt < 0f)
+                {
+                    mfGoneAt = Time.unscaledTime;
+                    Debug.Log("[Coop] scenario: creature " + miTargetIndex + " is gone from this window");
+                }
+
+                return;
+            }
+
+            mbSeenTarget = true;
+
+            Vector3 lOBody = lOTarget.transform.position;
+
+            if (!mbApproached)
+            {
+                mbApproached = fApproach(pOLoader, lOBody, lOTarget.transform, 2, 0);
+
+                return;
+            }
+
+            // The creature moves: keep looking at it until the shot.
+            if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
+                fFace(lOBody + Vector3.up * 20f, "creature " + miTargetIndex);
+
+            // Fight: after a few seconds the client hits it now and then, the way its own attack would (a player's blow
+            // through the world's damage routing).
+            // The first blow wakes it up; the rest come ten seconds later, so it has time to hit back.
+            if (mOOptions.Fight && mbFaced && miHits < 8 && Time.unscaledTime - mfFirstFaceAt > 4f && Time.unscaledTime >= mfNextHit)
+            {
+                mfNextHit = Time.unscaledTime + (miHits == 0 ? 10f : 1.5f);
+                miHits++;
+                Debug.Log("[Coop] scenario: blow " + miHits + " on creature " + miTargetIndex + " (its hit points here: " + lOTarget.Record.HitPoints + ")");
+                UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(4));
+            }
+
+            if (mOOptions.Kill && mOSession.IsHost && !mbKilled && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f)
+            {
+                mbKilled = true;
+                mfKilledAt = Time.unscaledTime;
+
+                UWTilePos lOTile = UWTileQueries.WorldToTile(lOBody.x, lOBody.z);
+                bool lbKilled = lOTarget.Actor != null && lOTarget.Actor.KillOutright();
+
+                Debug.Log("[Coop] scenario: killed creature " + miTargetIndex + " -> " + lbKilled);
+
+                // Torches around its tile, to prove placed objects reach the other window.
+                int[][] lOAround = { new[] { 0, 1 }, new[] { 0, -1 }, new[] { 1, 0 } };
+
+                foreach (int[] lOStep in lOAround)
+                {
+                    bool lbPlaced = pOLoader.SpawnObjectById(UWObjectIds.Torch, lOTile.X + lOStep[0], lOTile.Y + lOStep[1], UWWorldEdit.Arrival.PutDown);
+
+                    Debug.Log("[Coop] scenario: torch at tile (" + (lOTile.X + lOStep[0]) + "," + (lOTile.Y + lOStep[1]) + ") -> " + lbPlaced);
+                }
+            }
+        }
+
+        // Teleports around the target until nothing solid lies between and it is 1-6 tiles away. True when finished.
+        private bool fApproach(UWLevelLoader pOLoader, Vector3 pOTarget, Transform pOIgnore, int piFirstDx, int piFirstDy, float pfStopShort = 0f)
+        {
+            if (miHop >= 0 && Time.unscaledTime < mfHopCheckAt)
+                return false;
+
+            float lfTiles = Vector2.Distance(new Vector2(mOSession.LocalFeet.x, mOSession.LocalFeet.z), new Vector2(pOTarget.x, pOTarget.z)) / UWWorldScale.TileSize;
+            bool lbSight = fSight(pOTarget + Vector3.up * 20f, pOIgnore, out string lsBlocker, pfStopShort);
+
+            if (miHop >= 0)
+                Debug.Log("[Coop] approach: " + lfTiles.ToString("F1") + " tiles away, " + (lbSight ? "clear line" : "blocked by " + lsBlocker));
+
+            if (lbSight && lfTiles >= 1f && lfTiles <= 6f)
+                return true;
+
+            if (miHop + 1 > Hops.Length)
+            {
+                Debug.Log("[Coop] approach: no spot with a clear line found, giving up");
+
+                return true;
+            }
+
+            int liDx = miHop < 0 ? piFirstDx : Hops[miHop][0];
+            int liDy = miHop < 0 ? piFirstDy : Hops[miHop][1];
+            UWTilePos lOTile = UWTileQueries.WorldToTile(pOTarget.x, pOTarget.z);
+
+            miHop++;
+            mOHopFrom = mOSession.LocalFeet;
+            mfHopCheckAt = Time.unscaledTime + 1.5f;
+            Debug.Log("[Coop] approach: teleport try " + miHop + " to tile (" + (lOTile.X + liDx) + "," + (lOTile.Y + liDy) + ")");
+            pOLoader.TeleportTo(pOLoader.CurrentLevelIndex, lOTile.X + liDx, lOTile.Y + liDy);
+
+            return false;
+        }
+
+        // pfStopShort: the last stretch before the target is not tested (a door sits inside the wall's own colliders).
+        private bool fSight(Vector3 pOTo, Transform pOIgnore, out string psBlocker, float pfStopShort = 0f)
+        {
+            psBlocker = string.Empty;
+
+            Camera lOCamera = Camera.main;
+
+            if (lOCamera == null)
+                return true;
+
+            Vector3 lOFrom = lOCamera.transform.position;
+            Vector3 lOEnd = pOTo;
+
+            if (pfStopShort > 0f && Vector3.Distance(lOFrom, pOTo) > pfStopShort + 1f)
+                lOEnd = pOTo - ((pOTo - lOFrom).normalized * pfStopShort);
+
+            if (!Physics.Linecast(lOFrom, lOEnd, out RaycastHit lOHit, ~0, QueryTriggerInteraction.Ignore))
+                return true;
+
+            if (pOIgnore != null && lOHit.collider.transform.IsChildOf(pOIgnore))
+                return true;
+
+            // The player's own capsule is no obstacle.
+            if (lOHit.collider.GetComponentInParent<CharacterController>() != null)
+                return true;
+
+            psBlocker = lOHit.collider.name;
+
+            return false;
+        }
+
+        // Turn the player's transform only: the movement code adds the transform's yaw change to its own state
+        // (UWPlayerMovement), so also setting Motion.CameraYaw would turn twice.
+        private void fFace(Vector3 pOTarget, string psWhat)
+        {
+            Vector3 lOAway = new Vector3(pOTarget.x - mOSession.LocalFeet.x, 0f, pOTarget.z - mOSession.LocalFeet.z);
+
+            if (lOAway.magnitude < UWWorldScale.TileSize * 0.5f || UWScene.Player == null)
+                return;
+
+            float lfYaw = Mathf.Atan2(lOAway.x, lOAway.z) * Mathf.Rad2Deg;
+
+            UWScene.Player.transform.eulerAngles = new Vector3(0f, lfYaw, 0f);
+
+            if (!mbFaced)
+            {
+                mfFirstFaceAt = Time.unscaledTime;
+                Debug.Log("[Coop] facing " + psWhat + ": yaw " + lfYaw.ToString("F0") + ", " + (lOAway.magnitude / UWWorldScale.TileSize).ToString("F1") + " tiles away");
+            }
+
+            mbFaced = true;
+            mOFacedTarget = new Vector3(pOTarget.x, 0f, pOTarget.z);
+            mfFacedAt = Time.unscaledTime;
+        }
+
+        // ------------------------------------------------------------------ screenshot
+
+        // The game's own picture; never the desktop.
+        private void fShot(UWLevelLoader pOLoader)
+        {
+            if (string.IsNullOrEmpty(mOOptions.ShotPath) || mbShotDone || !mOSession.HelloOk || !mOSession.HasRemote)
+                return;
+
+            if (Time.unscaledTime - mOSession.RemoteSince < mOOptions.ShotDelay)
+                return;
+
+            // Kill scenario: the remains need a few seconds after the creature is gone (host: killed, client: puppet removed).
+            bool lbAfterKill = !mOOptions.Kill
+                || (mOSession.IsHost ? mbKilled && Time.unscaledTime - mfKilledAt > 5f : mfGoneAt >= 0f && Time.unscaledTime - mfGoneAt > 3f);
+
+            // Fight: the client shoots after its blows, the host a little later.
+            bool lbAfterFight = !mOOptions.Fight
+                || (StaysPut ? Time.unscaledTime - mOSession.InGameSince > 40f : mbFaced && miHits >= 2 && Time.unscaledTime - mfNextHit > 4f);
+
+            // Door scenario: the host has opened it (or this window's door has followed) and the leaf had time to swing.
+            bool lbAfterDoor = mOSession.IsHost
+                ? mbDoorOpened && Time.unscaledTime - mfDoorOpenedAt > 6f
+                : mfDoorSeenOpenAt >= 0f && Time.unscaledTime - mfDoorSeenOpenAt > 4f;
+
+            bool lbReady = mOOptions.Door
+                ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterDoor) || mbNoDoor
+                : mOOptions.Creature
+                ? ((mbApproached || (mOOptions.Fight && StaysPut)) && (mbFaced || (mOOptions.Fight && StaysPut))
+                    && (Time.unscaledTime - mfFacedAt > 0.3f || (mOOptions.Fight && StaysPut))
+                    && Time.unscaledTime - mOSession.InGameSince > 6f && lbAfterKill && lbAfterFight) || mbNoCreature
+                : (!mOOptions.HasTele || mbApproached) && (!mOOptions.Face || (mbFaced && Time.unscaledTime - mfFacedAt > 2f));
+
+            if (!lbReady)
+                return;
+
+            mbShotDone = true;
+
+            if (mOSession.Avatar != null)
+                Debug.Log("[Coop] avatar before the shot: " + mOSession.Avatar.Describe());
+
+            if (mOOptions.Creature && miTargetIndex >= 0)
+            {
+                UWCritter lOTarget = UWCritter.AtIndex(miTargetIndex);
+
+                if (lOTarget != null)
+                    Debug.Log("[Coop] creature " + miTargetIndex + " before the shot: at " + lOTarget.transform.position + ", animation " + lOTarget.Record.Animation
+                        + " frame " + lOTarget.Record.Frame + ", hit points " + lOTarget.Record.HitPoints + ", goal " + lOTarget.Record.Goal);
+            }
+
+            try
+            {
+                string lsDirectory = System.IO.Path.GetDirectoryName(mOOptions.ShotPath);
+
+                if (!string.IsNullOrEmpty(lsDirectory))
+                    System.IO.Directory.CreateDirectory(lsDirectory);
+
+                ScreenCapture.CaptureScreenshot(mOOptions.ShotPath);
+                Debug.Log("[Coop] screenshot requested: " + mOOptions.ShotPath);
+            }
+            catch (Exception lOError)
+            {
+                Debug.LogWarning("[Coop] screenshot failed: " + lOError.Message);
+            }
+        }
+    }
+}

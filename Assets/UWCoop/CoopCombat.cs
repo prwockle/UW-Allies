@@ -1,0 +1,212 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UWDataImport.UWData;
+
+namespace UWCoop
+{
+    // Combat between the two players and the host's creatures.
+    //
+    // Host: each creature picks the nearer player (with some hysteresis). When that is the client's player, the
+    // creature sees him through RemotePlayerFor (position, height, loudness, visibility, hit points from his
+    // pose) and its blows are handed to his machine (StrikeRemote); his machine resolves them with his own
+    // character (UWCreatureActor.StrikePlayerHere on the puppet).
+    //
+    // Client: blows on creatures land on the host (CoopSession.RedirectDamage); the host applies them.
+    public static class CoopCombat
+    {
+        // Tiles of extra distance before a creature drops its player for the other one.
+        private const float SwitchTiles = 1.5f;
+
+        private static readonly Dictionary<int, bool> mOChoice = new Dictionary<int, bool>();
+        private static readonly HashSet<int> mOAnnounced = new HashSet<int>();
+
+        public static void Install()
+        {
+            UWCoopHooks.RemotePlayerFor = RemotePlayerFor;
+            UWCoopHooks.StrikeRemote = StrikeRemote;
+            UWCoopHooks.LaunchRemote = LaunchRemote;
+        }
+
+        public static void Uninstall()
+        {
+            UWCoopHooks.RemotePlayerFor = null;
+            UWCoopHooks.StrikeRemote = null;
+            UWCoopHooks.LaunchRemote = null;
+            mOChoice.Clear();
+            mOAnnounced.Clear();
+        }
+
+        private static bool fActive(CoopSession pOSession)
+        {
+            return pOSession != null && pOSession.IsHost && pOSession.HelloOk && pOSession.HasRemote && pOSession.InGame && pOSession.Loader != null
+                && pOSession.Remote.Level == pOSession.Loader.CurrentLevelIndex && pOSession.Remote.HitPoints > 0;
+        }
+
+        // Host side: whether this creature's player is the client's.
+        private static bool fChoosesRemote(CoopSession pOSession, UWCritter pOCritter)
+        {
+            Vector3 lOAt = pOCritter.transform.position;
+            Vector3 lORemote = new Vector3(pOSession.Remote.X, 0f, pOSession.Remote.Z);
+            float lfRemote = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), new Vector2(lORemote.x, lORemote.z));
+
+            UWCharacter lOHost = UWScene.Character;
+            bool lbHostDown = lOHost == null || lOHost.Vitals == null || lOHost.Vitals.CurrentHP <= 0;
+
+            if (lbHostDown || !pOSession.HasLocal)
+                return mOChoice[pOCritter.Index] = true;
+
+            float lfHost = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), new Vector2(pOSession.LocalFeet.x, pOSession.LocalFeet.z));
+            float lfSwitch = SwitchTiles * UWWorldScale.TileSize;
+
+            mOChoice.TryGetValue(pOCritter.Index, out bool lbRemote);
+
+            if (!lbRemote && lfRemote + lfSwitch < lfHost)
+                lbRemote = true;
+            else if (lbRemote && lfHost + lfSwitch < lfRemote)
+                lbRemote = false;
+
+            mOChoice[pOCritter.Index] = lbRemote;
+
+            return lbRemote;
+        }
+
+        public static CritterTarget? RemotePlayerFor(int piCreatureIndex)
+        {
+            CoopSession lOSession = CoopSession.Instance;
+
+            if (!fActive(lOSession))
+                return null;
+
+            UWCritter lOCritter = UWCritter.AtIndex(piCreatureIndex);
+
+            if (lOCritter == null || !fChoosesRemote(lOSession, lOCritter))
+                return null;
+
+            CoopProtocol.Pose lOPose = lOSession.Remote;
+            UWTilePos lOTile = UWTileQueries.WorldToTile(lOPose.X, lOPose.Z);
+
+            if (mOAnnounced.Add(piCreatureIndex))
+                Debug.Log("[Coop] creature " + piCreatureIndex + " takes " + lOSession.PeerName + " as its player: tile (" + lOTile.X + "," + lOTile.Y + "), feet " + lOPose.FeetZ
+                    + ", height " + lOPose.BodyHeightZ + ", loudness " + lOPose.Loudness + ", visibility " + lOPose.Visibility + ", hit points " + lOPose.HitPoints
+                    + ", weapon " + (lOPose.WeaponDrawn ? "drawn" : "away"));
+
+            return new CritterTarget
+            {
+                Exists = true,
+                Index = UWCritterBrain.PlayerIndex,
+                IsPlayer = true,
+                IsCreature = true,
+                ItemId = UWCritterBrain.PlayerItemId,
+                X = UWTileQueries.WorldToEighths(lOPose.X),
+                Y = UWTileQueries.WorldToEighths(lOPose.Z),
+                ZPos = lOPose.FeetZ,
+                TileX = lOTile.X,
+                TileY = lOTile.Y,
+                ObjectHeight = lOPose.BodyHeightZ,
+                FacingEighth = lOPose.FacingEighth,
+                Loudness = lOPose.Loudness,
+                Visibility = lOPose.Visibility,
+                HitPoints = lOPose.HitPoints,
+                Goal = 0,
+                IsAlly = false,
+                Kind = 0,
+                WeaponDrawn = lOPose.WeaponDrawn
+            };
+        }
+
+        public static bool StrikeRemote(int piCreatureIndex, int piAttack, int piCharge, int piFlank)
+        {
+            CoopSession lOSession = CoopSession.Instance;
+
+            if (!fActive(lOSession))
+                return false;
+
+            UWCritter lOCritter = UWCritter.AtIndex(piCreatureIndex);
+
+            if (lOCritter == null || !fChoosesRemote(lOSession, lOCritter))
+                return false;
+
+            CoopProtocol.Strike lOStrike = new CoopProtocol.Strike
+            {
+                Creature = (byte)piCreatureIndex,
+                Attack = (byte)piAttack,
+                Charge = (short)Mathf.Clamp(piCharge, short.MinValue, short.MaxValue),
+                Flank = (short)Mathf.Clamp(piFlank, short.MinValue, short.MaxValue)
+            };
+
+            lOSession.Net.Send(CoopProtocol.EncodeStrike(lOStrike));
+            lOSession.StrikesSent++;
+            Debug.Log("[Coop] creature " + piCreatureIndex + " strikes " + lOSession.PeerName + " (attack " + piAttack + ", charge " + piCharge + ", flank " + piFlank + ")");
+
+            return true;
+        }
+
+        public static bool LaunchRemote(int piCreatureIndex, int piObjectId, int piDamageType, int piPitch, int piSound)
+        {
+            CoopSession lOSession = CoopSession.Instance;
+
+            if (!fActive(lOSession))
+                return false;
+
+            UWCritter lOCritter = UWCritter.AtIndex(piCreatureIndex);
+
+            if (lOCritter == null || !fChoosesRemote(lOSession, lOCritter))
+                return false;
+
+            lOSession.Net.Send(CoopProtocol.EncodeLaunch(new CoopProtocol.Launch
+            {
+                Creature = (byte)piCreatureIndex,
+                ObjectId = (ushort)piObjectId,
+                DamageType = (byte)Mathf.Clamp(piDamageType, 0, 255),
+                Pitch = (short)Mathf.Clamp(piPitch, short.MinValue, short.MaxValue),
+                Sound = (ushort)Mathf.Clamp(piSound, 0, ushort.MaxValue)
+            }));
+            lOSession.LaunchesSent++;
+            Debug.Log("[Coop] creature " + piCreatureIndex + " fires object 0x" + piObjectId.ToString("X2") + " at " + lOSession.PeerName + " (pitch " + piPitch + ")");
+
+            return true;
+        }
+
+        // Client side: the host's creature fires at this machine's player; the missile flies here.
+        public static void OnLaunch(CoopProtocol.Launch pOLaunch)
+        {
+            UWCritter lOCritter = UWCritter.AtIndex(pOLaunch.Creature);
+
+            if (lOCritter == null || lOCritter.Actor == null)
+                return;
+
+            lOCritter.Actor.LaunchProjectileHere(pOLaunch.ObjectId, pOLaunch.DamageType, pOLaunch.Pitch, pOLaunch.Sound);
+            Debug.Log("[Coop] missile 0x" + pOLaunch.ObjectId.ToString("X2") + " from creature " + pOLaunch.Creature + " flies at this player");
+        }
+
+        // Client side: the host's creature strikes this machine's player.
+        public static void OnStrike(CoopProtocol.Strike pOStrike)
+        {
+            UWCritter lOCritter = UWCritter.AtIndex(pOStrike.Creature);
+            UWCharacter lOPlayer = UWScene.Character;
+
+            if (lOCritter == null || lOCritter.Actor == null || lOPlayer == null || lOPlayer.Vitals == null)
+                return;
+
+            int liBefore = lOPlayer.Vitals.CurrentHP;
+
+            lOCritter.Actor.StrikePlayerHere(pOStrike.Attack, pOStrike.Charge, pOStrike.Flank);
+            Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOPlayer.Vitals.CurrentHP);
+        }
+
+        // Host side: the client's blow on a creature.
+        public static void OnDamage(CoopProtocol.Damage pODamage)
+        {
+            UWCritter lOCritter = UWCritter.AtIndex(pODamage.Creature);
+
+            if (lOCritter == null || lOCritter.Damageable == null || lOCritter.Record == null)
+                return;
+
+            int liBefore = lOCritter.Record.HitPoints;
+
+            lOCritter.Damageable.ApplyDamage(pODamage.Amount, pODamage.Type, UWCritterBrain.PlayerIndex);
+            Debug.Log("[Coop] " + (CoopSession.Instance != null ? CoopSession.Instance.PeerName : "client") + " hits creature " + pODamage.Creature + " for " + pODamage.Amount
+                + " (type " + pODamage.Type + "): hit points " + liBefore + " -> " + lOCritter.Record.HitPoints);
+        }
+    }
+}

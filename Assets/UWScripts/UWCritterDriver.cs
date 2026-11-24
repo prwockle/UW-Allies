@@ -119,7 +119,10 @@ public class UWCritterDriver : MonoBehaviour
             return;
 
         mOWalk.Clear();
-        mOWalk.AddRange(UWCritter.Active);
+
+        // Co-op: client creatures follow the host's feed, no brains here.
+        if (!UWCoop.CoopSession.CreaturesArePuppets)
+            mOWalk.AddRange(UWCritter.Active);
 
         for (int liAt = 0; liAt < mOWalk.Count; liAt++)
         {

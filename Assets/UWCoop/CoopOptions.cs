@@ -1,0 +1,150 @@
+using System;
+using System.Globalization;
+using UnityEngine.InputSystem;
+
+namespace UWCoop
+{
+    // Command-line switches. Nothing starts without -coop-host or -coop-join.
+    //
+    //   -coop-host [port]          listen (default 7777)
+    //   -coop-join host[:port]     connect
+    //   -coop-name NAME            name shown to the other player
+    //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
+    //   -coop-nohud                no status text
+    //
+    // Test switches (unattended runs, see CoopTest):
+    //   -coop-autostart            skip intro, make a character, start
+    //   -coop-say TEXT             one chat line once both are in
+    //   -coop-tele DX,DY           teleport near the other player
+    //   -coop-face                 turn to the other player (or the creature)
+    //   -coop-creature             go next to the nearest creature
+    //   -coop-kill                 with -coop-creature: the host kills it after a while; shots wait for the remains
+    //   -coop-fight                with -coop-creature: nearest hostile creature; the host stays, the client goes
+    //                              next to it and hits it a few times
+    //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
+    //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
+    //   -coop-shot PATH            save a screenshot of the game's picture
+    //   -coop-shot-delay SECONDS   wait before the shot
+    //   -coop-quit SECONDS         quit after this long
+    public sealed class CoopOptions
+    {
+        public bool Host;
+        public int Port = 7777;
+        public string JoinHost;
+        public string Name = Environment.UserName;
+        public Key ChatKey = Key.Y;
+        public bool NoHud;
+
+        public bool AutoStart;
+        public string Say;
+        public bool HasTele;
+        public int TeleDx = 2, TeleDy;
+        public bool Face;
+        public bool Creature;
+        public bool Kill;
+        public bool Fight;
+        public bool FightHost;
+        public bool Door;
+        public string ShotPath;
+        public float ShotDelay = 4f;
+        public float QuitAfter;
+
+        public bool Requested => Host || JoinHost != null;
+
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || ShotPath != null || QuitAfter > 0f;
+
+        public static CoopOptions Parse(string[] pyArgs)
+        {
+            CoopOptions lOOptions = new CoopOptions();
+
+            if (fHas(pyArgs, "-coop-host"))
+            {
+                lOOptions.Host = true;
+
+                if (int.TryParse(fValue(pyArgs, "-coop-host"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liPort))
+                    lOOptions.Port = liPort;
+            }
+
+            string lsJoin = fValue(pyArgs, "-coop-join");
+
+            if (fHas(pyArgs, "-coop-join") && !string.IsNullOrEmpty(lsJoin))
+            {
+                int liColon = lsJoin.LastIndexOf(':');
+
+                if (liColon > 0 && int.TryParse(lsJoin.Substring(liColon + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liJoinPort))
+                {
+                    lOOptions.Port = liJoinPort;
+                    lsJoin = lsJoin.Substring(0, liColon);
+                }
+
+                lOOptions.JoinHost = lsJoin;
+            }
+
+            string lsName = fValue(pyArgs, "-coop-name");
+
+            if (!string.IsNullOrEmpty(lsName))
+                lOOptions.Name = lsName;
+
+            string lsKey = fValue(pyArgs, "-coop-chatkey");
+
+            if (!string.IsNullOrEmpty(lsKey) && Enum.TryParse(lsKey, true, out Key leKey))
+                lOOptions.ChatKey = leKey;
+
+            lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
+            lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
+            lOOptions.Say = fValue(pyArgs, "-coop-say");
+            lOOptions.Face = fHas(pyArgs, "-coop-face");
+            lOOptions.Creature = fHas(pyArgs, "-coop-creature");
+            lOOptions.Kill = fHas(pyArgs, "-coop-kill");
+            lOOptions.Door = fHas(pyArgs, "-coop-door");
+            lOOptions.FightHost = fHas(pyArgs, "-coop-fight-host");
+            lOOptions.Fight = fHas(pyArgs, "-coop-fight") || lOOptions.FightHost;
+            lOOptions.ShotPath = fValue(pyArgs, "-coop-shot");
+
+            if (float.TryParse(fValue(pyArgs, "-coop-shot-delay"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfDelay))
+                lOOptions.ShotDelay = lfDelay;
+
+            if (float.TryParse(fValue(pyArgs, "-coop-quit"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfQuit))
+                lOOptions.QuitAfter = lfQuit;
+
+            string lsTele = fValue(pyArgs, "-coop-tele");
+
+            if (!string.IsNullOrEmpty(lsTele))
+            {
+                string[] lsParts = lsTele.Split(',');
+
+                if (lsParts.Length == 2 && int.TryParse(lsParts[0], out int liDx) && int.TryParse(lsParts[1], out int liDy))
+                {
+                    lOOptions.HasTele = true;
+                    lOOptions.TeleDx = liDx;
+                    lOOptions.TeleDy = liDy;
+                }
+            }
+
+            return lOOptions;
+        }
+
+        private static bool fHas(string[] pyArgs, string psName)
+        {
+            foreach (string lsArg in pyArgs)
+            {
+                if (string.Equals(lsArg, psName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Token after the switch; a following switch is no value.
+        private static string fValue(string[] pyArgs, string psName)
+        {
+            for (int liAt = 0; liAt < pyArgs.Length - 1; liAt++)
+            {
+                if (string.Equals(pyArgs[liAt], psName, StringComparison.OrdinalIgnoreCase))
+                    return pyArgs[liAt + 1].StartsWith("-") ? null : pyArgs[liAt + 1];
+            }
+
+            return null;
+        }
+    }
+}

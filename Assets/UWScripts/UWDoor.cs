@@ -243,6 +243,13 @@ public class UWDoor : MonoBehaviour, IUWDoor
         UWTriggerSystem.TryFireOpenTrigger(lOData, UWScene.LevelLoader, UWScene.Interaction, peOpener);
     }
 
+    // Co-op: a client's door follows the host's. Moves the leaf only; the host already ran the triggers.
+    public void CoopFollow(bool pbHeadingClosed)
+    {
+        if (mIMover != null && mIMover.IsHeadingClosed != pbHeadingClosed)
+            mIMover.StartUsingDoor();
+    }
+
     /// <summary>OpenDoor: moves the leaf when the door is closed or closing, else nothing.</summary>
     public void Open(UWTrapRules.Setter peOpener)
     {

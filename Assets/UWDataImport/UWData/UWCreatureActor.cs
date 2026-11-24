@@ -505,14 +505,34 @@ namespace UWDataImport.UWData
 		private CritterTarget fGetObject(int piIndex)
 		{
 			if (piIndex == PlayerIndex)
+			{
+				// Co-op: this creature's player may be the other one.
+				CritterTarget? lORemote = UWCoopHooks.RemotePlayerFor != null ? UWCoopHooks.RemotePlayerFor(Index) : null;
+
+				if (lORemote.HasValue)
+					return lORemote.Value;
+
 				return mIWorld != null ? mIWorld.SnapshotPlayer() : new CritterTarget();
+			}
 
 			return fSnapshotObject(piIndex);
 		}
 
 		/// <summary>The remote camera's tile while it shows (camera trap, Roaming Sight), else the
 		/// player's - see ICritterHost.ViewTile.</summary>
-		UWTilePos ICritterHost.ViewTile => mIWorld != null ? mIWorld.ViewTile : new UWTilePos(-100, -100);
+		UWTilePos ICritterHost.ViewTile
+		{
+			get
+			{
+				// Co-op: the tile of this creature's player when that is the other one.
+				CritterTarget? lORemote = UWCoopHooks.RemotePlayerFor != null ? UWCoopHooks.RemotePlayerFor(Index) : null;
+
+				if (lORemote.HasValue)
+					return new UWTilePos(lORemote.Value.TileX, lORemote.Value.TileY);
+
+				return mIWorld != null ? mIWorld.ViewTile : new UWTilePos(-100, -100);
+			}
+		}
 
 		/// <summary>Any other object of the master list by index: a creature from its actor's
 		/// record and table row, a door or item from its data.</summary>
@@ -997,6 +1017,15 @@ namespace UWDataImport.UWData
 		/// </summary>
 		private void fStrikePlayer(int piAttack, int piCharge, int piFlank)
 		{
+			// Co-op: the blow may land on the other player's machine.
+			if (UWCoopHooks.StrikeRemote != null && UWCoopHooks.StrikeRemote(Index, piAttack, piCharge, piFlank))
+				return;
+
+			StrikePlayerHere(piAttack, piCharge, piFlank);
+		}
+
+		public void StrikePlayerHere(int piAttack, int piCharge, int piFlank)
+		{
 			if (!mIWorld.TryGetPlayerAsDefender(out IUWAttackDefender lIPlayerBody, out int liPlayerFeet, out int liPlayerHeight))
 				return;
 
@@ -1320,6 +1349,15 @@ namespace UWDataImport.UWData
 		/// step, a creature in melee contact) means no missile, as in the original.
 		/// </summary>
 		private void fLaunchProjectile(int piObjectId, int piDamageType, int piPitch, int piLaunchSound = UWSoundEffectId.Miss)
+		{
+			// Co-op: the missile may fly on the other player's machine.
+			if (UWCoopHooks.LaunchRemote != null && UWCoopHooks.LaunchRemote(Index, piObjectId, piDamageType, piPitch, piLaunchSound))
+				return;
+
+			LaunchProjectileHere(piObjectId, piDamageType, piPitch, piLaunchSound);
+		}
+
+		public void LaunchProjectileHere(int piObjectId, int piDamageType, int piPitch, int piLaunchSound = UWSoundEffectId.Miss)
 		{
 			DataImport lOData = fData();
 

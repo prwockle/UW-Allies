@@ -1,22 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
 namespace UWCoop
 {
-    /// <summary>
-    /// The co-op wire format (spike, protocol 1). A frame is a little-endian u16 length and a payload
-    /// whose first byte is the message type. Engine-free on purpose - nothing here touches Unity -
-    /// so it can move into the rules assembly and be tested outside the editor later.
-    ///
-    /// EVERY MESSAGE ABOUT THE WORLD CARRIES THE LEVEL (the pose does), so a second player on another
-    /// level is a matter of filtering, not of a new protocol (shared-level first, split maps later).
-    /// </summary>
+    // Wire format. Frame = u16 length + payload, payload[0] = message type. No Unity types in here.
+    // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 1;
+        public const ushort Version = 3;
 
-        /// <summary>The largest payload a frame may carry; a bigger length is a broken peer.</summary>
         public const int MaxFrame = 4096;
 
         public enum Msg : byte
@@ -25,25 +19,70 @@ namespace UWCoop
             Pose = 2,
             Chat = 3,
             Bye = 4,
+            Creatures = 5,
+            CreatureCheck = 6,
+            World = 7,
+            WorldCheck = 8,
+            StrikeYou = 9,
+            DamageCreature = 10,
+            LaunchAtYou = 11,
+            Doors = 12,
 
-            // Never on the wire: CoopNet puts these into its own inbound queue so the main thread sees
-            // connects and drops in order with the messages.
+            // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
             LocalDisconnected = 0xF1
         }
 
+        // index, tile x, tile y, 27-byte mobile record (link zeroed). Tile x = RemovedTile: creature is gone.
+        public const int CreatureEntrySize = 30;
+
+        public const byte RemovedTile = 0xFF;
+
+        // Static-object entries have their own length (3 when not in the world, 13 when in it), so each is sent
+        // with a length byte.
+        private const int WorldFrameBytes = 3800;
+
+        private const int CreaturesPerFrame = 120;
+
         public struct Pose
         {
-            /// <summary>The 0-based level index the sender stands on.</summary>
             public byte Level;
-
-            /// <summary>The feet, in Unity world units (the same on both machines: same level data).</summary>
             public float X, Y, Z;
-
-            /// <summary>The view yaw in degrees, 0 north, clockwise.</summary>
             public float Yaw;
-
             public uint Millis;
+
+            // What a creature needs to see of the player (CritterTarget).
+            public byte FeetZ;
+            public byte BodyHeightZ;
+            public byte FacingEighth;
+            public byte Loudness;
+            public byte Visibility;
+            public ushort HitPoints;
+            public bool WeaponDrawn;
+        }
+
+        public struct Strike
+        {
+            public byte Creature;
+            public byte Attack;
+            public short Charge;
+            public short Flank;
+        }
+
+        public struct Launch
+        {
+            public byte Creature;
+            public ushort ObjectId;
+            public byte DamageType;
+            public short Pitch;
+            public ushort Sound;
+        }
+
+        public struct Damage
+        {
+            public byte Creature;
+            public ushort Amount;
+            public byte Type;
         }
 
         public struct Hello
@@ -90,6 +129,13 @@ namespace UWCoop
                 w.Write(pOPose.Z);
                 w.Write(pOPose.Yaw);
                 w.Write(pOPose.Millis);
+                w.Write(pOPose.FeetZ);
+                w.Write(pOPose.BodyHeightZ);
+                w.Write(pOPose.FacingEighth);
+                w.Write(pOPose.Loudness);
+                w.Write(pOPose.Visibility);
+                w.Write(pOPose.HitPoints);
+                w.Write(pOPose.WeaponDrawn);
             });
         }
 
@@ -104,6 +150,13 @@ namespace UWCoop
                 lOPose.Z = r.ReadSingle();
                 lOPose.Yaw = r.ReadSingle();
                 lOPose.Millis = r.ReadUInt32();
+                lOPose.FeetZ = r.ReadByte();
+                lOPose.BodyHeightZ = r.ReadByte();
+                lOPose.FacingEighth = r.ReadByte();
+                lOPose.Loudness = r.ReadByte();
+                lOPose.Visibility = r.ReadByte();
+                lOPose.HitPoints = r.ReadUInt16();
+                lOPose.WeaponDrawn = r.ReadBoolean();
             });
 
             pOPose = lOPose;
@@ -129,6 +182,316 @@ namespace UWCoop
         public static byte[] EncodeBye()
         {
             return fBuild(Msg.Bye, w => { });
+        }
+
+        // Host to client: this creature's blow lands on you; resolve it with your own character.
+        public static byte[] EncodeStrike(Strike pOStrike)
+        {
+            return fBuild(Msg.StrikeYou, w =>
+            {
+                w.Write(pOStrike.Creature);
+                w.Write(pOStrike.Attack);
+                w.Write(pOStrike.Charge);
+                w.Write(pOStrike.Flank);
+            });
+        }
+
+        public static bool TryDecodeStrike(byte[] pyPayload, out Strike pOStrike)
+        {
+            Strike lOStrike = default;
+            bool lbOk = fRead(pyPayload, Msg.StrikeYou, r =>
+            {
+                lOStrike.Creature = r.ReadByte();
+                lOStrike.Attack = r.ReadByte();
+                lOStrike.Charge = r.ReadInt16();
+                lOStrike.Flank = r.ReadInt16();
+            });
+
+            pOStrike = lOStrike;
+
+            return lbOk;
+        }
+
+        // Door states by master index: 1 = shut or shutting, 0 = open or opening.
+        public static byte[] EncodeDoors(byte pyLevel, List<KeyValuePair<ushort, byte>> pODoors)
+        {
+            return fBuild(Msg.Doors, w =>
+            {
+                w.Write(pyLevel);
+                w.Write((ushort)pODoors.Count);
+
+                foreach (KeyValuePair<ushort, byte> lODoor in pODoors)
+                {
+                    w.Write(lODoor.Key);
+                    w.Write(lODoor.Value);
+                }
+            });
+        }
+
+        public static bool TryDecodeDoors(byte[] pyPayload, out byte pyLevel, List<KeyValuePair<ushort, byte>> pOInto)
+        {
+            byte lyLevel = 0;
+            bool lbOk = fRead(pyPayload, Msg.Doors, r =>
+            {
+                lyLevel = r.ReadByte();
+
+                int liCount = r.ReadUInt16();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                    pOInto.Add(new KeyValuePair<ushort, byte>(r.ReadUInt16(), r.ReadByte()));
+            });
+
+            pyLevel = lyLevel;
+
+            return lbOk;
+        }
+
+        // Host to client: this creature's missile or spell missile flies at you; launch it from your copy.
+        public static byte[] EncodeLaunch(Launch pOLaunch)
+        {
+            return fBuild(Msg.LaunchAtYou, w =>
+            {
+                w.Write(pOLaunch.Creature);
+                w.Write(pOLaunch.ObjectId);
+                w.Write(pOLaunch.DamageType);
+                w.Write(pOLaunch.Pitch);
+                w.Write(pOLaunch.Sound);
+            });
+        }
+
+        public static bool TryDecodeLaunch(byte[] pyPayload, out Launch pOLaunch)
+        {
+            Launch lOLaunch = default;
+            bool lbOk = fRead(pyPayload, Msg.LaunchAtYou, r =>
+            {
+                lOLaunch.Creature = r.ReadByte();
+                lOLaunch.ObjectId = r.ReadUInt16();
+                lOLaunch.DamageType = r.ReadByte();
+                lOLaunch.Pitch = r.ReadInt16();
+                lOLaunch.Sound = r.ReadUInt16();
+            });
+
+            pOLaunch = lOLaunch;
+
+            return lbOk;
+        }
+
+        // Client to host: my blow on this creature did this much.
+        public static byte[] EncodeDamage(Damage pODamage)
+        {
+            return fBuild(Msg.DamageCreature, w =>
+            {
+                w.Write(pODamage.Creature);
+                w.Write(pODamage.Amount);
+                w.Write(pODamage.Type);
+            });
+        }
+
+        public static bool TryDecodeDamage(byte[] pyPayload, out Damage pODamage)
+        {
+            Damage lODamage = default;
+            bool lbOk = fRead(pyPayload, Msg.DamageCreature, r =>
+            {
+                lODamage.Creature = r.ReadByte();
+                lODamage.Amount = r.ReadUInt16();
+                lODamage.Type = r.ReadByte();
+            });
+
+            pODamage = lODamage;
+
+            return lbOk;
+        }
+
+        // Entries are CreatureEntrySize bytes each; split into frames that fit MaxFrame.
+        public static List<byte[]> EncodeCreatures(byte pyLevel, uint puTick, List<byte[]> pOEntries)
+        {
+            List<byte[]> lOFrames = new List<byte[]>();
+
+            for (int liFrom = 0; liFrom < pOEntries.Count; liFrom += CreaturesPerFrame)
+            {
+                int liCount = Math.Min(CreaturesPerFrame, pOEntries.Count - liFrom);
+                int liStart = liFrom;
+
+                lOFrames.Add(fBuild(Msg.Creatures, w =>
+                {
+                    w.Write(pyLevel);
+                    w.Write(puTick);
+                    w.Write((byte)liCount);
+
+                    for (int liAt = 0; liAt < liCount; liAt++)
+                        w.Write(pOEntries[liStart + liAt], 0, CreatureEntrySize);
+                }));
+            }
+
+            return lOFrames;
+        }
+
+        public static bool TryDecodeCreatures(byte[] pyPayload, out byte pyLevel, out uint puTick, List<byte[]> pOInto)
+        {
+            byte lyLevel = 0;
+            uint luTick = 0;
+            bool lbOk = fRead(pyPayload, Msg.Creatures, r =>
+            {
+                lyLevel = r.ReadByte();
+                luTick = r.ReadUInt32();
+
+                int liCount = r.ReadByte();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                {
+                    byte[] lyEntry = r.ReadBytes(CreatureEntrySize);
+
+                    if (lyEntry.Length != CreatureEntrySize)
+                        throw new EndOfStreamException();
+
+                    pOInto.Add(lyEntry);
+                }
+            });
+
+            pyLevel = lyLevel;
+            puTick = luTick;
+
+            return lbOk;
+        }
+
+        public static List<byte[]> EncodeWorld(byte pyLevel, uint puTick, List<byte[]> pOEntries)
+        {
+            List<byte[]> lOFrames = new List<byte[]>();
+            int liFrom = 0;
+
+            while (liFrom < pOEntries.Count)
+            {
+                int liBytes = 0;
+                int liTo = liFrom;
+
+                while (liTo < pOEntries.Count && liBytes + 1 + pOEntries[liTo].Length <= WorldFrameBytes)
+                {
+                    liBytes += 1 + pOEntries[liTo].Length;
+                    liTo++;
+                }
+
+                int liStart = liFrom;
+                int liEnd = liTo;
+
+                lOFrames.Add(fBuild(Msg.World, w =>
+                {
+                    w.Write(pyLevel);
+                    w.Write(puTick);
+                    w.Write((ushort)(liEnd - liStart));
+
+                    for (int liAt = liStart; liAt < liEnd; liAt++)
+                    {
+                        w.Write((byte)pOEntries[liAt].Length);
+                        w.Write(pOEntries[liAt]);
+                    }
+                }));
+
+                liFrom = liTo;
+            }
+
+            return lOFrames;
+        }
+
+        public static bool TryDecodeWorld(byte[] pyPayload, out byte pyLevel, out uint puTick, List<byte[]> pOInto)
+        {
+            byte lyLevel = 0;
+            uint luTick = 0;
+            bool lbOk = fRead(pyPayload, Msg.World, r =>
+            {
+                lyLevel = r.ReadByte();
+                luTick = r.ReadUInt32();
+
+                int liCount = r.ReadUInt16();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                {
+                    int liLength = r.ReadByte();
+                    byte[] lyEntry = r.ReadBytes(liLength);
+
+                    if (lyEntry.Length != liLength)
+                        throw new EndOfStreamException();
+
+                    pOInto.Add(lyEntry);
+                }
+            });
+
+            pyLevel = lyLevel;
+            puTick = luTick;
+
+            return lbOk;
+        }
+
+        // One hash per chunk of static slots.
+        public static byte[] EncodeWorldCheck(byte pyLevel, uint puTick, List<uint> pOChunks)
+        {
+            return fBuild(Msg.WorldCheck, w =>
+            {
+                w.Write(pyLevel);
+                w.Write(puTick);
+                w.Write((byte)pOChunks.Count);
+
+                foreach (uint luChunk in pOChunks)
+                    w.Write(luChunk);
+            });
+        }
+
+        public static bool TryDecodeWorldCheck(byte[] pyPayload, out byte pyLevel, out uint puTick, List<uint> pOInto)
+        {
+            byte lyLevel = 0;
+            uint luTick = 0;
+            bool lbOk = fRead(pyPayload, Msg.WorldCheck, r =>
+            {
+                lyLevel = r.ReadByte();
+                luTick = r.ReadUInt32();
+
+                int liCount = r.ReadByte();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                    pOInto.Add(r.ReadUInt32());
+            });
+
+            pyLevel = lyLevel;
+            puTick = luTick;
+
+            return lbOk;
+        }
+
+        // One checksum per creature index, to prove the client's records match the host's.
+        public static byte[] EncodeCheck(byte pyLevel, uint puTick, List<KeyValuePair<byte, uint>> pOChecks)
+        {
+            return fBuild(Msg.CreatureCheck, w =>
+            {
+                w.Write(pyLevel);
+                w.Write(puTick);
+                w.Write((byte)pOChecks.Count);
+
+                foreach (KeyValuePair<byte, uint> lOCheck in pOChecks)
+                {
+                    w.Write(lOCheck.Key);
+                    w.Write(lOCheck.Value);
+                }
+            });
+        }
+
+        public static bool TryDecodeCheck(byte[] pyPayload, out byte pyLevel, out uint puTick, List<KeyValuePair<byte, uint>> pOInto)
+        {
+            byte lyLevel = 0;
+            uint luTick = 0;
+            bool lbOk = fRead(pyPayload, Msg.CreatureCheck, r =>
+            {
+                lyLevel = r.ReadByte();
+                luTick = r.ReadUInt32();
+
+                int liCount = r.ReadByte();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                    pOInto.Add(new KeyValuePair<byte, uint>(r.ReadByte(), r.ReadUInt32()));
+            });
+
+            pyLevel = lyLevel;
+            puTick = luTick;
+
+            return lbOk;
         }
 
         private static byte[] fBuild(Msg peType, Action<BinaryWriter> pFWrite)

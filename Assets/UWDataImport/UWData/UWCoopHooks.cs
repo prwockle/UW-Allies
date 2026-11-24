@@ -1,0 +1,20 @@
+using System;
+
+namespace UWDataImport.UWData
+{
+	// Co-op: callbacks the co-op layer (Assets/UWCoop) sets; all null in a single-player game.
+	public static class UWCoopHooks
+	{
+		// For a creature (by index): the other machine's player as the creature sees him, or null when the
+		// creature's player is the local one.
+		public static Func<int, CritterTarget?> RemotePlayerFor;
+
+		// A creature's blow on "the player" (creature index, attack, charge, flank): true when it was handed to
+		// the other machine and must not land here.
+		public static Func<int, int, int, int, bool> StrikeRemote;
+
+		// A creature's missile (creature index, object id, damage type, pitch, launch sound): true when it flies on
+		// the other machine instead.
+		public static Func<int, int, int, int, int, bool> LaunchRemote;
+	}
+}

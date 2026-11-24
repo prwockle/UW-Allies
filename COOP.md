@@ -1,71 +1,84 @@
 # Co-op for Underworld Revisited (fork notes)
 
-Shared-level co-op: two players in the same dungeon level. Work in progress on the `coop` branch of a fork
-of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited).
+Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
+`coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited).
 
-## State: spike 1
+## State
 
-What works so far: a host and a client connect over TCP, each draws the other as a creature picture standing
-where that player stands, and they chat. Nothing else is shared yet - creatures, doors and items are
-per-machine.
+Works, each checked by an unattended two-window run on one PC (see "Testing"):
 
-Everything lives in `Assets/UWCoop/` and starts only from the command line, so the game without the switches
-behaves as before.
+| | |
+|---|---|
+| Link | TCP, host + client, either may start first, auto-reconnect |
+| Other player | drawn as a creature picture where they stand (stand-in picture, always front) |
+| Chat | Y opens a line, Enter sends; lines go into the game's message scroll |
+| Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
+| Creature death | puppet removed on the client; remains and loot arrive as world objects |
+| World objects | items, corpses, drops, doors changing kind: host's tile lists mirrored by diff (5 Hz) |
+| Doors | opening swaps the object id (0x140-0x147 closed, 0x148-0x14F open) so the world sync carries it |
+| Creature targets | each creature picks the nearer player; sees the client's player through his pose |
+| Client's blows | blow on a creature lands on the host (one redirect in `UWWorld`) |
+| Creature melee on the client's player | handed to the client, which resolves it with its own character |
+| Creature missiles on the client's player | handed to the client, which launches them from its copy (built; not yet seen in a run) |
+
+Not done yet: the client's own use of doors, switches and items (they work locally and diverge), the client's
+inventory and vitals as a player of the host's world, experience for the client's kills, area and summon spells aimed
+at the client's player, player death and revival, level changes together, conversations, saves and joining a running
+game, sleeping, anything on another level.
+
+All code is in `Assets/UWCoop/` and starts only from the command line.
 
 | Switch | |
 |---|---|
 | `-coop-host [port]` | listen (default 7777) |
 | `-coop-join host[:port]` | connect |
-| `-coop-name NAME` | the name the other player sees |
-| `-coop-chatkey KEY` | key that opens the chat line (default Y); Enter sends, Esc cancels |
-| `-coop-nohud` | no status text in the corner |
-| `-coop-autostart` | test: leave the main menu with a ready-made character |
-| `-coop-say TEXT` | test: send one chat line once both players are in |
-| `-coop-tele DX,DY` | test: teleport near the other player (tile offset, tries nearer spots until the two have a clear line) |
-| `-coop-face` | test: turn to look at the other player once they stand still |
-| `-coop-shot PATH [-coop-shot-delay S]` | test: save a screenshot of the game's own picture |
-| `-coop-quit SECONDS` | test: quit after that long |
+| `-coop-name NAME` | name shown to the other player |
+| `-coop-chatkey KEY` | opens the chat line (default Y) |
+| `-coop-nohud` | no status text |
 
-Two copies on one PC: build the player, copy it to two folders, start each with `-portable` (own settings and
-saves) - `tools/run_pair.ps1` in the project folder beside this repo does that.
-
-### Verified (spike 1, 2026-11-23/24)
-
-Two copies on one PC, unattended: both skip the intro, create a character, enter level 1, join over
-localhost, exchange chat (shown in the game's own message scroll), the client teleports two tiles away and
-both look at each other: each screenshot shows the other player as a "fighter" creature picture standing
-on the floor two tiles ahead (dim in the dark, like any creature there).
-
-Lessons that cost a run each - keep them in mind for the next steps:
-
-- **Anything made after the level was built must be announced to the render path**
-  (`UWRenderPathHost.OnObjectSpawned`), or the Palette mode never draws it (it draws only what it has
-  swapped to palette materials). Parent runtime pictures under the level object.
-- **Turn the view by rotating the player's transform only.** The movement code adds each step's change
-  of the transform's yaw to its own state; setting `Motion.CameraYaw` as well turns twice.
-- **"A level is loaded" does not mean "playing":** the world is built behind the logos and menus. In-game
-  = level + character + no intro playing + no main menu + no character creation.
-- **A peer that sends no poses is not standing anywhere:** poses expire after 1.5 s.
-- `ScreenCapture.CaptureScreenshot` captures only the game's own picture - the way to look at a run
-  nobody watches.
+Test switches (`CoopTest`): `-coop-autostart`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`, `-coop-creature`,
+`-coop-kill`, `-coop-fight`, `-coop-fight-host`, `-coop-door`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
 
 ## Design
 
-- **Shared level first.** A message about the world carries its level, so players on different levels can be
-  told apart later; for now the other player is simply not drawn when the levels differ.
-- **Host-authoritative** is the plan for everything beyond poses: the host runs the real simulation, the
-  client sends its pose and requests and receives snapshots and object events (`UWWorldEdit` is the funnel
-  for object-list changes). The creature brain stays untouched; "the player" (object 1) is resolved per
-  creature to a real player by the host.
-- **Transport** is a thin TCP layer (`CoopNet`) with a length-prefixed binary protocol (`CoopProtocol`),
-  engine-free; it can be replaced by UDP behind the same calls.
+- **Host-authoritative.** The host runs the real simulation. The client mirrors it and sends intents.
+- **Identity.** Creatures: their mobile index. Objects loaded with the level: master index. Objects made while playing
+  have no master slot (the port numbers them at save), so the host hands out net ids from 1024.
+- **Brain untouched.** "The player" is object 1 in the original. Each creature's player is resolved per creature
+  through `UWCoopHooks` (see below), so the brain's rules stay as they are.
+- **The client's defence is the client's.** A blow or missile aimed at the client's player is replayed on the client's
+  copy of the creature, against the client's own character.
+- **Level-tagged.** World messages carry the level index; a player on another level is not drawn and gets no feed.
 
 ## Touch points in the port
 
-Keep this list short and exact, so upstream merges stay cheap.
+Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream files start with `Co-op:`.
 
-1. `Assets/UWScripts/UWTextEntryState.cs`: two lines - the chat line holds the game keys like a text field
-   (`UWCoop.CoopSession.IsTypingChat` as a `KitField` typing source).
-2. Reflection, no file touched: the avatar reads the level loader's two private billboard materials
-   (`CoopAvatar`), and the test auto-start drives the character creation screen's private steps
-   (`CoopSession.fAutoStart`). A public getter and a public "start with this character" would replace both.
+1. `UWTextEntryState.cs`: the chat line holds the game keys (3 lines).
+2. `UWCritterDriver.cs`: no brains on a client with the host's feed (1 line).
+3. `UWWorld.cs` `Bodies.DamageBody`: a client's blow on a creature goes to the host (3 lines).
+4. `UWDoor.cs`: `CoopFollow`, moves the leaf without the triggers (8 lines).
+5. `UWDataImport/UWData/UWCoopHooks.cs` (new, engine-free): `RemotePlayerFor`, `StrikeRemote`, `LaunchRemote`.
+6. `UWCreatureActor.cs`: the player lookup and view tile ask `RemotePlayerFor`; `fStrikePlayer` and
+   `fLaunchProjectile` ask `StrikeRemote` / `LaunchRemote` first, and their bodies are public as
+   `StrikePlayerHere` / `LaunchProjectileHere` so a client can replay them.
+7. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+   private finish step and the character creation screen's private steps (`CoopTest`).
+
+## Testing
+
+`tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended, with
+scenarios `players`, `creature`, `kill`, `fight`, `fighthost`, `door`; logs and screenshots of the game's own picture
+land in `build/run`. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
+logs (`creature check`, `world check`).
+
+Lessons that cost a run each:
+
+- Anything made after the level was built must be announced to the render path (`UWRenderPathHost.OnObjectSpawned`),
+  or the Palette mode never draws it.
+- Turn the view by rotating the player's transform only; the movement code adds the change itself.
+- "A level is loaded" is not "playing": the world stands behind the logos and menus.
+- A peer that sends no poses is not standing anywhere (1.5 s).
+- `TeleportTo` rebuilds the level's pictures: components found earlier are destroyed. Look things up each time.
+- Objects made while playing have no master-list slot; do not key a sync on slots.
+- Opening a door changes its object id.

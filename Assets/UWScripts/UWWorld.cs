@@ -279,6 +279,10 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
 
         public void DamageBody(UWDamageTarget pOTarget, int piDamage, int piDamageType, int piAttacker)
         {
+            // Co-op: a client's blows on the host's creatures go to the host.
+            if (pOTarget.Kind == UWDamageTargetKind.Creature && UWCoop.CoopSession.RedirectDamage(pOTarget.Index, piDamage, piDamageType, piAttacker))
+                return;
+
             UWDamageable lOBody = fBodyOf(pOTarget);
 
             if (lOBody != null)
