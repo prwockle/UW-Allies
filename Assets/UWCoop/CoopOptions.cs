@@ -11,7 +11,9 @@ namespace UWCoop
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
     //   -coop-nohud                no status text
-    //   -coop-xp killer            experience for a kill goes to whoever struck the blow (default: both players get it)
+    //   -coop-downed SECONDS       how long a player stays down before really dying (default 60)
+    //   -coop-revivekey KEY        hold it next to a downed player to revive them (default R)
+    //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -23,7 +25,9 @@ namespace UWCoop
     //   -coop-kill                 with -coop-creature: the host kills it after a while; shots wait for the remains
     //   -coop-fight                with -coop-creature: nearest hostile creature; the host stays, the client goes
     //                              next to it and hits it a few times
-    //   -coop-slay                 with -coop-fight: the client's third blow kills it (experience goes to the client)
+    //   -coop-down                 this player's hit points drop to zero 12 s in (goes down)
+    //   -coop-autorevive           as if the revive key were held whenever the other player is down and near
+    //   -coop-slay                with -coop-fight: the client's third blow kills it (experience goes to the client)
     //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
     //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
     //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
@@ -46,6 +50,10 @@ namespace UWCoop
         public Key ChatKey = Key.Y;
         public bool NoHud;
         public bool XpKillerOnly;
+        public float DownSeconds = 60f;
+        public Key ReviveKey = Key.R;
+        public bool DownSelf;
+        public bool AutoRevive;
 
         public bool AutoStart;
         public bool Female;
@@ -70,7 +78,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || DownSelf || AutoRevive || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -110,7 +118,18 @@ namespace UWCoop
                 lOOptions.ChatKey = leKey;
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
-            lOOptions.XpKillerOnly = string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
+            lOOptions.DownSelf = fHas(pyArgs, "-coop-down");
+            lOOptions.AutoRevive = fHas(pyArgs, "-coop-autorevive");
+
+            if (float.TryParse(fValue(pyArgs, "-coop-downed"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfDown) && lfDown > 0f)
+                lOOptions.DownSeconds = lfDown;
+
+            string lsReviveKey = fValue(pyArgs, "-coop-revivekey");
+
+            if (!string.IsNullOrEmpty(lsReviveKey) && Enum.TryParse(lsReviveKey, true, out Key leReviveKey))
+                lOOptions.ReviveKey = leReviveKey;
+
+            lOOptions.XpKillerOnly =string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
             lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
             lOOptions.Female = fHas(pyArgs, "-coop-female");
             lOOptions.Say = fValue(pyArgs, "-coop-say");

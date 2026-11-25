@@ -20,5 +20,9 @@ namespace UWDataImport.UWData
 		// A creature died by a player's hand (object id, strong individual, dungeon level 1-9), asked before this
 		// machine's character gets the experience: true when it must not (the other player gets it instead).
 		public static Func<int, bool, int, bool> KillRewarded;
+
+		// The player's hit points reached zero and the game is about to start his death: true when the co-op layer takes
+		// it over (the player goes down and can be revived by the other one instead).
+		public static Func<bool> PlayerDown;
 	}
 }

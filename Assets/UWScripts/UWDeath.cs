@@ -100,7 +100,21 @@ public class UWDeath : MonoBehaviour
             return;
         }
 
+        // Co-op: with the other player alive this one goes down and can be revived; the death comes when that fails.
+        if (!mbCoopRelease && UWCoopHooks.PlayerDown != null && UWCoopHooks.PlayerDown())
+            return;
+
+        mbCoopRelease = false;
         StartCoroutine(fDie(leOutcome == UWDeathRules.Outcome.Resurrect));
+    }
+
+    // Co-op: the downed state ended without a revival; the death the game would have had comes now.
+    private bool mbCoopRelease;
+
+    public void CoopDieNow()
+    {
+        mbCoopRelease = true;
+        mbDeathPending = true;
     }
 
     /// <summary>Listens to the character's vitals once they are there. Zero hit points already

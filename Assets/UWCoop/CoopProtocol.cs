@@ -9,7 +9,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 5;
+        public const ushort Version = 6;
 
         public const int MaxFrame = 4096;
 
@@ -30,6 +30,7 @@ namespace UWCoop
             Taken = 13,
             Placed = 14,
             KillReward = 15,
+            Revive = 16,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -64,11 +65,14 @@ namespace UWCoop
             public bool WeaponDrawn;
 
             // Bit 0: the player's character is a woman (decides which picture stands for them).
+            // Bit 1: the player is down (0 hit points, waiting to be revived).
             public byte Flags;
 
             public ushort MaxHitPoints;
 
             public bool Female => (Flags & 1) != 0;
+
+            public bool Downed => (Flags & 2) != 0;
         }
 
         // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
@@ -196,6 +200,12 @@ namespace UWCoop
             pOPose = lOPose;
 
             return lbOk;
+        }
+
+        // To a downed player: the sender has revived you.
+        public static byte[] EncodeRevive()
+        {
+            return fBuild(Msg.Revive, w => { });
         }
 
         public static byte[] EncodeKillReward(KillReward pOReward)

@@ -36,6 +36,8 @@ namespace UWCoop
 
         public CoopLevels Levels { get; } = new CoopLevels();
 
+        public CoopDowned Down { get; } = new CoopDowned();
+
         public int StrikesSent { get; set; }
 
         public int StrikesTaken { get; private set; }
@@ -121,7 +123,6 @@ namespace UWCoop
         private readonly List<KeyValuePair<ushort, byte>> mODoorStates = new List<KeyValuePair<ushort, byte>>();
 
         private float mfNextStatus;
-        private string msHud = string.Empty;
 
         private void Awake()
         {
@@ -132,6 +133,7 @@ namespace UWCoop
         private void Start()
         {
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
+            UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
 
             if (Options.Host)
             {
@@ -156,6 +158,9 @@ namespace UWCoop
                 Keyboard.current.onTextInput -= fOnText;
 
             CoopCombat.Uninstall();
+            UWCoopHooks.PlayerDown = null;
+            Down.Reset();
+            mOHud.Destroy();
             Net.Stop();
         }
 
@@ -202,11 +207,13 @@ namespace UWCoop
                 fHostCreatures(lOLoader);
                 fLevelChange(lOLoader);
                 Levels.Tick(this, lOLoader);
+                Down.Tick(this, lOLoader);
             }
             else
             {
                 InGameSince = -1f;
                 HasLocal = false;
+                Down.Reset();
 
                 if (Avatar != null)
                     Avatar.Hide();
@@ -217,6 +224,7 @@ namespace UWCoop
             fChatInput();
             fStatus();
             fHudText();
+            fDrawHud();
         }
 
         // The world is built behind logos and menus, so a loaded level alone is not "playing".
@@ -360,6 +368,12 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Revive:
+                        if (HelloOk && InGame)
+                            Down.OnRevive(this);
+
+                        break;
+
                     case CoopProtocol.Msg.Bye:
                         Debug.Log("[Coop] the other player said bye");
                         break;
@@ -460,7 +474,7 @@ namespace UWCoop
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.CurrentHP, 0, ushort.MaxValue);
                 pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
-                pOPose.Flags = (byte)(lOCharacter.IsMale ? 0 : 1);
+                pOPose.Flags = (byte)((lOCharacter.IsMale ? 0 : 1) | (Down.IsDown ? 2 : 0));
             }
 
             LocalFeet = lOFeet;
@@ -524,6 +538,7 @@ namespace UWCoop
 
             miAvatarLevel = Remote.Level;
             Avatar.Look(Remote.Yaw);
+            Avatar.SetDowned(Remote.Downed);
             Avatar.Place(new Vector3(Remote.X, Remote.Y, Remote.Z), lbSameLevel, lbSnap);
         }
 
@@ -754,7 +769,7 @@ namespace UWCoop
             mfNextStatus = Time.unscaledTime + 3f;
 
             string lsLocal = HasLocal ? "(" + LocalFeet.x.ToString("F0") + "," + LocalFeet.z.ToString("F0") + ")" : "-";
-            string lsRemote = HasRemote ? "(" + Remote.X.ToString("F0") + "," + Remote.Z.ToString("F0") + ") level " + Remote.Level + " hp " + Remote.HitPoints + "/" + Remote.MaxHitPoints : "-";
+            string lsRemote = HasRemote ? "(" + Remote.X.ToString("F0") + "," + Remote.Z.ToString("F0") + ") level " + Remote.Level + " hp " + Remote.HitPoints + "/" + Remote.MaxHitPoints + (Remote.Downed ? " DOWN" : string.Empty) : "-";
             string lsCreatures = IsHost
                 ? "sent " + Creatures.SentTotal + " (removed " + Creatures.RemovedTotal + "), world sent " + World.SentTotal
                     + ", client took " + World.TakenReceived + " and put " + World.PlacedReceived + ", doors sent " + Doors.SentTotal + ", strikes sent " + StrikesSent + ", missiles sent " + LaunchesSent + ", client blows received " + DamageReceived
@@ -768,54 +783,64 @@ namespace UWCoop
                 + " creatures: " + lsCreatures + " rx=" + Net.BytesReceived + "B tx=" + Net.BytesSent + "B");
         }
 
+
+        // The status text, in lines: what the link is doing and, once together, the other player.
+        private readonly List<string> mlsStatus = new List<string>();
+        private readonly List<string> mlsNotice = new List<string>();
+        private readonly CoopHud mOHud = new CoopHud();
+
         private void fHudText()
         {
+            mlsStatus.Clear();
+
             switch (Net.State)
             {
                 case CoopNet.StateEnum.Listening:
-                    msHud = "CO-OP host: waiting for a player on port " + Options.Port;
+                    mlsStatus.Add("Host: waiting for a player");
+                    mlsStatus.Add("(port " + Options.Port + ")");
                     break;
 
                 case CoopNet.StateEnum.Connecting:
-                    msHud = "CO-OP: looking for the host at " + Options.JoinHost + ":" + Options.Port;
+                    mlsStatus.Add("Looking for the host");
+                    mlsStatus.Add(Options.JoinHost + ":" + Options.Port);
                     break;
 
                 case CoopNet.StateEnum.Connected:
-                    msHud = HelloOk
-                        ? "CO-OP with " + PeerName + (HasRemote ? " (level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP)" : string.Empty)
-                            + " - " + Options.ChatKey + " to chat"
-                        : "CO-OP: connected, greeting...";
+                    if (!HelloOk)
+                    {
+                        mlsStatus.Add("Connected, greeting...");
+                    }
+                    else
+                    {
+                        mlsStatus.Add(PeerName + (HasRemote ? ", level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP"
+                            + (Remote.Downed ? " DOWN" : string.Empty) : string.Empty));
+                        mlsStatus.Add(Options.ChatKey + ": chat");
+                    }
+
                     break;
 
                 default:
-                    msHud = "CO-OP: offline";
+                    mlsStatus.Add("Co-op: offline");
                     break;
             }
         }
 
-        private void OnGUI()
+        // Text on screen in the game's own font (CoopHud); only while in the dungeon.
+        private void fDrawHud()
         {
-            if (Options == null || Options.NoHud)
-                return;
-
-            GUIStyle lOStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
-            Rect lORect = new Rect(8f, 6f, 700f, 24f);
-
-            lOStyle.normal.textColor = Color.black;
-            GUI.Label(new Rect(lORect.x + 1f, lORect.y + 1f, lORect.width, lORect.height), msHud, lOStyle);
-            lOStyle.normal.textColor = new Color(1f, 0.9f, 0.5f);
-            GUI.Label(lORect, msHud, lOStyle);
-
-            if (mbTyping)
+            if (!InGame || Loader == null)
             {
-                Rect lOLine = new Rect(8f, Screen.height - 34f, Screen.width - 16f, 26f);
-                string lsText = "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ");
+                mOHud.Hide();
 
-                lOStyle.normal.textColor = Color.black;
-                GUI.Label(new Rect(lOLine.x + 1f, lOLine.y + 1f, lOLine.width, lOLine.height), lsText, lOStyle);
-                lOStyle.normal.textColor = Color.white;
-                GUI.Label(lOLine, lsText, lOStyle);
+                return;
             }
+
+            mlsNotice.Clear();
+            Down.Overlay(this, mlsNotice);
+
+            string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
+
+            mOHud.Show(Loader, Options.NoHud ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
         }
     }
 }

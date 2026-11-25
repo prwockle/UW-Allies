@@ -35,6 +35,8 @@ namespace UWCoop
         private bool mbWalking;
         private float mfStopped;
         private float mfWalkClock;
+        private bool mbDowned;
+        private float mfDownedAt;
 
         public int ObjectId { get; private set; } = -1;
 
@@ -133,6 +135,17 @@ namespace UWCoop
             mfYaw = pfYawDegrees;
         }
 
+        // Down: lies on the floor in the creature's death pictures, until they are up again.
+        public void SetDowned(bool pbDowned)
+        {
+            if (pbDowned && !mbDowned)
+                mfDownedAt = Time.unscaledTime;
+
+            mbDowned = pbDowned;
+        }
+
+        public bool IsDowned => mbDowned;
+
         public void Hide()
         {
             if (mORenderer != null)
@@ -146,7 +159,7 @@ namespace UWCoop
         // What the figure is doing right now, for the logs.
         public string Motion()
         {
-            return (mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
+            return (mbDowned ? "down" : mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
                 + "), frame " + (mbWalking ? (Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3).ToString() : "0");
         }
 
@@ -194,6 +207,16 @@ namespace UWCoop
             float lfSpeed = Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(mOLastPosition.x, mOLastPosition.z)) / lfDelta;
 
             mOLastPosition = transform.position;
+
+            if (mbDowned)
+            {
+                // The death pictures play once and the last one stays (the animator holds it).
+                mbWalking = false;
+                mOAnimator.CoopDrive(UWHeadings.DegreesToEighth(mfYaw));
+                mOAnimator.ShowMotion(UWCritterBrain.AnimDying, Mathf.FloorToInt((Time.unscaledTime - mfDownedAt) * WalkFramesPerSecond));
+
+                return;
+            }
 
             if (lfSpeed > StartWalkSpeed)
             {

@@ -99,6 +99,7 @@ namespace UWCoop
                 fWatchHealth();
                 fSay();
                 fApproachAndFace(mOSession.Loader);
+                fDownSelf();
                 fPace();
                 fShot(mOSession.Loader);
                 fBurst();
@@ -912,6 +913,27 @@ namespace UWCoop
             mfFacedAt = Time.unscaledTime;
         }
 
+        // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
+        // event, the same path as a killing blow).
+        private bool mbDownDone;
+        private float mfRemoteDownSeen = -1f;
+
+        private void fDownSelf()
+        {
+            if (!mOOptions.DownSelf || mbDownDone || !mOSession.HelloOk || !mOSession.HasRemote || Time.unscaledTime - mOSession.InGameSince < 12f
+                || (mOOptions.HasTele && !mbApproached))
+                return;
+
+            UWCharacter lOPlayer = UWScene.Character;
+
+            if (lOPlayer == null || lOPlayer.Vitals == null)
+                return;
+
+            mbDownDone = true;
+            Debug.Log("[Coop] scenario: this player's hit points go to 0 (were " + lOPlayer.Vitals.CurrentHP + ")");
+            lOPlayer.Vitals.ApplyConversationValues(lOPlayer.Vitals.Hunger, 0, lOPlayer.Vitals.CurrentMana, lOPlayer.Vitals.Poison);
+        }
+
         // Walks about with the game's own easy-movement steps (half a tile, a 45-degree turn): two steps forward, four
         // turns (a half turn), two steps, four turns back. Starts 12 s after the game started.
         private static readonly int[] PaceCommands =
@@ -986,7 +1008,24 @@ namespace UWCoop
                 ? mfItemSeenAt >= 0f && Time.unscaledTime - mfItemSeenAt > 5f
                 : mbPutDown && Time.unscaledTime - mfPutAt > 5f;
 
-            bool lbReady = mOOptions.Levels
+            // Down scenarios: 1.5 s after a player is down (the revival takes about 3 s of holding): that player's own
+            // window, and the other one's, which sees the figure lying.
+            if (mOSession.HasRemote && mOSession.Remote.Downed)
+            {
+                if (mfRemoteDownSeen < 0f)
+                    mfRemoteDownSeen = Time.unscaledTime;
+            }
+            else
+            {
+                mfRemoteDownSeen = -1f;
+            }
+
+            bool lbDownShot = mOSession.Down.IsDown ? Time.unscaledTime - mOSession.Down.DownSince > 1.5f
+                : mfRemoteDownSeen >= 0f && Time.unscaledTime - mfRemoteDownSeen > 1.5f;
+
+            bool lbReady = mOOptions.DownSelf || mOOptions.AutoRevive
+                ? lbDownShot
+                : mOOptions.Levels
                 ? Time.unscaledTime - mOSession.InGameSince > 70f
                 : mOOptions.Items
                 ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterItems) || mbNoItem
