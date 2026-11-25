@@ -14,6 +14,7 @@ namespace UWCoop
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
+    //   -coop-female               with -coop-autostart: make a woman (default: a man)
     //   -coop-say TEXT             one chat line once both are in
     //   -coop-tele DX,DY           teleport near the other player
     //   -coop-face                 turn to the other player (or the creature)
@@ -25,7 +26,11 @@ namespace UWCoop
     //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
     //                              later puts a candle there, the way its pickup and drop would
-    //   -coop-shot PATH            save a screenshot of the game's picture
+    //   -coop-pace                 walk about: two steps forward, a half turn, two steps, a half turn back (the game's own
+    //                              easy-movement steps, from 12 s after the start); the other window sees the walking figure
+    //   -coop-burst N              with -coop-shot: N shots 0.4 s apart (PATH_2.png ...), to catch a walking figure
+    //   -coop-sheet PATH           write a contact sheet of every creature's standing and walking pictures (+ PATH.txt)
+    //   -coop-shot PATH           save a screenshot of the game's picture
     //   -coop-shot-delay SECONDS   wait before the shot
     //   -coop-quit SECONDS         quit after this long
     public sealed class CoopOptions
@@ -38,6 +43,7 @@ namespace UWCoop
         public bool NoHud;
 
         public bool AutoStart;
+        public bool Female;
         public string Say;
         public bool HasTele;
         public int TeleDx = 2, TeleDy;
@@ -48,13 +54,16 @@ namespace UWCoop
         public bool FightHost;
         public bool Door;
         public bool Items;
+        public bool Pace;
+        public int Burst = 1;
+        public string SheetPath;
         public string ShotPath;
         public float ShotDelay = 4f;
         public float QuitAfter;
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -95,12 +104,18 @@ namespace UWCoop
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
             lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
+            lOOptions.Female = fHas(pyArgs, "-coop-female");
             lOOptions.Say = fValue(pyArgs, "-coop-say");
             lOOptions.Face = fHas(pyArgs, "-coop-face");
             lOOptions.Creature = fHas(pyArgs, "-coop-creature");
             lOOptions.Kill = fHas(pyArgs, "-coop-kill");
             lOOptions.Door = fHas(pyArgs, "-coop-door");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
+            lOOptions.Pace = fHas(pyArgs, "-coop-pace");
+
+            if (int.TryParse(fValue(pyArgs, "-coop-burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liBurst) && liBurst > 1)
+                lOOptions.Burst = Math.Min(liBurst, 20);
+            lOOptions.SheetPath = fValue(pyArgs, "-coop-sheet");
             lOOptions.FightHost = fHas(pyArgs, "-coop-fight-host");
             lOOptions.Fight = fHas(pyArgs, "-coop-fight") || lOOptions.FightHost;
             lOOptions.ShotPath = fValue(pyArgs, "-coop-shot");

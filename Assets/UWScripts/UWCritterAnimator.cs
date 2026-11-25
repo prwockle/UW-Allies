@@ -376,6 +376,18 @@ public class UWCritterAnimator : MonoBehaviour
         mODamageable = GetComponent<UWDamageable>();
     }
 
+    // Co-op: a picture with no creature behind it (the other player) is driven from outside: its facing, and ShowMotion
+    // for the animation. It no longer loops by itself.
+    private bool mbCoopDriven;
+
+    private int miCoopFacing;
+
+    public void CoopDrive(int piFacingEighth)
+    {
+        mbCoopDriven = true;
+        miCoopFacing = piFacingEighth & 7;
+    }
+
     /// <summary>The brain's Motion: this slot at this frame until the next update
     /// (deviation 20). The direction pages are chosen in Update by the view.</summary>
     public void ShowMotion(int piAnimation, int piFrame)
@@ -406,7 +418,8 @@ public class UWCritterAnimator : MonoBehaviour
         // the standing cadence; everything else shows exactly what the brain said.
         if (mOCritter == null)
         {
-            fLoopWithoutBrain();
+            if (!mbCoopDriven)
+                fLoopWithoutBrain();
 
             return;
         }
@@ -506,6 +519,10 @@ public class UWCritterAnimator : MonoBehaviour
 
         if (lOCamera != null && mONpcUw2 != null)
             return UWCritterAnimations.GetViewDirection(mONpcUw2.Heading, UWHeadings.DegreesToAngleUnits(lOCamera.transform.eulerAngles.y));
+
+        // Co-op: the other player's picture has no creature; its facing is given.
+        if (mbCoopDriven && lOCamera != null)
+            return UWCritterAnimations.GetViewDirection(miCoopFacing, UWHeadings.DegreesToAngleUnits(lOCamera.transform.eulerAngles.y));
 
         if (lOCamera == null || mOCritter == null)
             return FrontViewDirection;

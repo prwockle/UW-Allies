@@ -9,7 +9,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 3;
+        public const ushort Version = 4;
 
         public const int MaxFrame = 4096;
 
@@ -61,6 +61,11 @@ namespace UWCoop
             public byte Visibility;
             public ushort HitPoints;
             public bool WeaponDrawn;
+
+            // Bit 0: the player's character is a woman (decides which picture stands for them).
+            public byte Flags;
+
+            public bool Female => (Flags & 1) != 0;
         }
 
         public struct Strike
@@ -150,6 +155,7 @@ namespace UWCoop
                 w.Write(pOPose.Visibility);
                 w.Write(pOPose.HitPoints);
                 w.Write(pOPose.WeaponDrawn);
+                w.Write(pOPose.Flags);
             });
         }
 
@@ -171,6 +177,7 @@ namespace UWCoop
                 lOPose.Visibility = r.ReadByte();
                 lOPose.HitPoints = r.ReadUInt16();
                 lOPose.WeaponDrawn = r.ReadBoolean();
+                lOPose.Flags = r.ReadByte();
             });
 
             pOPose = lOPose;

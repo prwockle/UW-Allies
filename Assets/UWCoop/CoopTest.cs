@@ -76,6 +76,10 @@ namespace UWCoop
         private float mfRemoteStillSince;
 
         private bool mbShotDone;
+        private int miBurstTaken = 1;
+        private float mfNextBurst;
+        private int miPaceStep;
+        private float mfNextPace;
 
         private void Update()
         {
@@ -87,13 +91,16 @@ namespace UWCoop
             mOOptions = mOSession.Options;
 
             fAutoStart();
+            fSheet();
 
             if (mOSession.InGame && mOSession.Loader != null)
             {
                 fWatchHealth();
                 fSay();
                 fApproachAndFace(mOSession.Loader);
+                fPace();
                 fShot(mOSession.Loader);
+                fBurst();
             }
 
             if (mOOptions.QuitAfter > 0f && Time.realtimeSinceStartup > mOOptions.QuitAfter)
@@ -104,6 +111,32 @@ namespace UWCoop
         }
 
         // Logs this window's player hit points and the target creature's whenever they change.
+        private bool mbSheetDone;
+
+        // Once the creature pictures are loaded: the contact sheet of them.
+        private void fSheet()
+        {
+            if (string.IsNullOrEmpty(mOOptions.SheetPath) || mbSheetDone)
+                return;
+
+            UWLevelLoader lOLoader = UWScene.LevelLoader;
+            UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
+
+            if (lOData == null || lOData.CritterAnimations == null || !lOData.CritterAnimations.IsLoaded)
+                return;
+
+            mbSheetDone = true;
+
+            try
+            {
+                CoopSheet.Write(lOData, mOOptions.SheetPath);
+            }
+            catch (Exception lOError)
+            {
+                Debug.LogWarning("[Coop] contact sheet failed: " + lOError.GetType().Name + ": " + lOError.Message);
+            }
+        }
+
         // Fight: this side does not move (the host by default; the client in the control run).
         private bool StaysPut => mOOptions.Fight && (mOSession.IsHost != mOOptions.FightHost);
 
@@ -271,7 +304,8 @@ namespace UWCoop
                         continue;
                     }
 
-                    lOChoose.Invoke(lOScreen, new object[] { 0 });
+                    // The first answer to every question, except -coop-female: the second one to "Choose character sex".
+                    lOChoose.Invoke(lOScreen, new object[] { leStage == UWCharacterGeneration.Stage.Sex && mOOptions.Female ? 1 : 0 });
 
                     if (leStage == UWCharacterGeneration.Stage.Confirm)
                     {
@@ -783,6 +817,51 @@ namespace UWCoop
             mfFacedAt = Time.unscaledTime;
         }
 
+        // Walks about with the game's own easy-movement steps (half a tile, a 45-degree turn): two steps forward, four
+        // turns (a half turn), two steps, four turns back. Starts 12 s after the game started.
+        private static readonly int[] PaceCommands =
+        {
+            UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward,
+            UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight,
+            UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward,
+            UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight
+        };
+
+        private void fPace()
+        {
+            if (!mOOptions.Pace || !mOSession.HelloOk || !mOSession.HasRemote || Time.unscaledTime - mOSession.InGameSince < 12f
+                || Time.unscaledTime < mfNextPace || UWScene.Player == null)
+                return;
+
+            UWPlayerMovement lOMovement = UWScene.Player.GetComponent<UWPlayerMovement>();
+
+            if (lOMovement == null)
+                return;
+
+            if (lOMovement.TryEasyMovement(PaceCommands[miPaceStep % PaceCommands.Length]))
+                miPaceStep++;
+
+            mfNextPace = Time.unscaledTime + 0.4f;
+        }
+
+        // The rest of a burst: more shots after the first, with what the other player's figure is doing logged each time.
+        private void fBurst()
+        {
+            if (!mbShotDone || miBurstTaken >= mOOptions.Burst || Time.unscaledTime < mfNextBurst)
+                return;
+
+            miBurstTaken++;
+            mfNextBurst = Time.unscaledTime + 0.4f;
+
+            string lsPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(mOOptions.ShotPath) ?? string.Empty,
+                System.IO.Path.GetFileNameWithoutExtension(mOOptions.ShotPath) + "_" + miBurstTaken + System.IO.Path.GetExtension(mOOptions.ShotPath));
+
+            if (mOSession.Avatar != null)
+                Debug.Log("[Coop] avatar before burst shot " + miBurstTaken + ": " + mOSession.Avatar.Motion());
+
+            ScreenCapture.CaptureScreenshot(lsPath);
+        }
+
         // ------------------------------------------------------------------ screenshot
 
         // The game's own picture; never the desktop.
@@ -826,9 +905,10 @@ namespace UWCoop
                 return;
 
             mbShotDone = true;
+            mfNextBurst = Time.unscaledTime + 0.4f;
 
             if (mOSession.Avatar != null)
-                Debug.Log("[Coop] avatar before the shot: " + mOSession.Avatar.Describe());
+                Debug.Log("[Coop] avatar before the shot: " + mOSession.Avatar.Describe() + "; " + mOSession.Avatar.Motion());
 
             if (mOOptions.Creature && miTargetIndex >= 0)
             {

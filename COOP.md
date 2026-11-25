@@ -10,7 +10,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | | |
 |---|---|
 | Link | TCP, host + client, either may start first, auto-reconnect |
-| Other player | drawn as a creature picture where they stand (stand-in picture, always front) |
+| Other player | drawn as a human creature picture where they stand: a man (object 0x7F "adventurer") or a woman (0x5D "fighter") by the other character's sex; faces the way their view points (seen from the side, back or front as you walk round them) and shows the walking pictures while they move |
 | Chat | Y opens a line, Enter sends; lines go into the game's message scroll |
 | Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
 | Creature death | puppet removed on the client; remains and loot arrive as world objects |
@@ -37,8 +37,12 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-chatkey KEY` | opens the chat line (default Y) |
 | `-coop-nohud` | no status text |
 
-Test switches (`CoopTest`): `-coop-autostart`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`, `-coop-creature`,
-`-coop-kill`, `-coop-fight`, `-coop-fight-host`, `-coop-door`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
+Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
+`-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-fight-host`, `-coop-door`, `-coop-items`, `-coop-pace`,
+`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
+
+Wire protocol version 4. A pose carries the player's position, facing, level, whether a weapon is drawn, and a flags
+byte (bit 0: the character is a woman).
 
 ## Design
 
@@ -63,14 +67,19 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 6. `UWCreatureActor.cs`: the player lookup and view tile ask `RemotePlayerFor`; `fStrikePlayer` and
    `fLaunchProjectile` ask `StrikeRemote` / `LaunchRemote` first, and their bodies are public as
    `StrikePlayerHere` / `LaunchProjectileHere` so a client can replay them.
-7. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+7. `UWCritterAnimator.cs`: `CoopDrive(facingEighth)` for a picture with no creature behind it (the other player): the
+   facing is given, the animation comes from `ShowMotion(animation, frame)`, and it does not loop by itself
+   (3 small edits: the fields and method, the no-brain branch of `Update`, the view direction).
+8. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step and the character creation screen's private steps (`CoopTest`).
 
 ## Testing
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended, with
-scenarios `players`, `creature`, `kill`, `fight`, `fighthost`, `door`; logs and screenshots of the game's own picture
-land in `build/run`. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
+scenarios `players`, `creature`, `kill`, `fight`, `fighthost`, `door`, `items`, `walk` (`-HostFemale` / `-ClientFemale`
+choose a woman); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
+sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`).
 
 Lessons that cost a run each:
@@ -83,3 +92,5 @@ Lessons that cost a run each:
 - `TeleportTo` rebuilds the level's pictures: components found earlier are destroyed. Look things up each time.
 - Objects made while playing have no master-list slot; do not key a sync on slots.
 - Opening a door changes its object id.
+- A creature picture is chosen by animation slot and view direction (`GetSlot`): standing 0x20, walking 0x2C, each
+  with four frames from eight sides. The facing is in eighths, 0 north and clockwise, the same as the camera's yaw.

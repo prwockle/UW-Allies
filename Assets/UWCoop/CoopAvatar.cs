@@ -1,4 +1,3 @@
-using System;
 using System.Reflection;
 using UnityEngine;
 using UWDataImport;
@@ -6,39 +5,48 @@ using UWDataImport.UWData;
 
 namespace UWCoop
 {
-    /// <summary>
-    /// The other player as the game draws a creature: a billboard of one of the game's own creature
-    /// pictures, made by the game's own UWCritterAnimator on a body with no brain, no hit points and no
-    /// collider (the way the Ethereal Void's creatures are made, but they stand still).
-    ///
-    /// WHICH PICTURE: the original has no picture of the player, so this borrows a human creature's -
-    /// the first of "fighter", "outcast", "knight", "warrior", "goblin" the game's own names know
-    /// (CoopSession logs which). It always shows its front: the animator picks the side from the
-    /// creature's facing and this body has none yet (a later step feeds the remote yaw in).
-    ///
-    /// The animator wants the level loader's two billboard materials, which are private fields; they
-    /// are read by reflection here (the only such reach into the port besides the auto-start of the
-    /// tests) - a public getter on UWLevelLoader would replace it.
-    /// </summary>
+    // The other player, drawn with a creature's pictures by the game's own UWCritterAnimator on a body with no brain,
+    // no hit points and no collider. The animator is driven from outside (UWCritterAnimator.CoopDrive): the player's
+    // facing, and standing or walking by how fast the body moves.
+    //
+    // Pictures: the original has none for the player, so two human creature pictures stand in. Man: object 0x7F
+    // "adventurer" (the game's own name for the player's object), a bearded man in chain mail. Woman: object 0x5D
+    // "fighter", long hair and no beard, the same build. Both have four walking pictures from every side.
+    //
+    // The animator wants the loader's two billboard materials, which are private; read by reflection.
     public sealed class CoopAvatar : MonoBehaviour
     {
-        /// <summary>The layer the game puts its sprites on (UWObjectSpawner.SpriteLayer).</summary>
         private const int SpriteLayer = 8;
+        private const int ManObjectId = 0x7F;
+        private const int WomanObjectId = 0x5D;
 
-        private static readonly string[] PreferredNames = { "fighter", "outcast", "knight", "warrior", "goblin" };
+        private const float WalkFramesPerSecond = 4f;
+        private const float StartWalkSpeed = 12f;
+        private const float StopWalkSeconds = 0.25f;
+
+        private static readonly string[] FallbackNames = { "fighter", "outcast", "knight", "warrior", "goblin" };
 
         private MeshRenderer mORenderer;
+        private UWCritterAnimator mOAnimator;
         private Vector3 mOTarget;
+        private Vector3 mOLastPosition;
         private bool mbHasPosition;
+        private float mfYaw;
+        private bool mbWalking;
+        private float mfStopped;
+        private float mfWalkClock;
 
         public int ObjectId { get; private set; } = -1;
 
         public string ObjectName { get; private set; } = string.Empty;
 
-        /// <summary>Whether the picture could be built; false leaves an empty body that never shows.</summary>
+        public bool Female { get; private set; }
+
         public bool HasPicture { get; private set; }
 
-        public static CoopAvatar Create(UWLevelLoader pOLoader, out string psProblem)
+        public bool IsWalking => mbWalking;
+
+        public static CoopAvatar Create(UWLevelLoader pOLoader, bool pbFemale, out string psProblem)
         {
             psProblem = null;
 
@@ -61,7 +69,10 @@ namespace UWCoop
                 return null;
             }
 
-            int liObjectId = fPickObjectId(lOData, out string lsName);
+            int liObjectId = pbFemale ? WomanObjectId : ManObjectId;
+
+            if (lOData.CritterAnimations.GetAnimationForObject(liObjectId) < 0)
+                liObjectId = fFallbackObjectId(lOData);
 
             if (liObjectId < 0)
             {
@@ -79,15 +90,17 @@ namespace UWCoop
             CoopAvatar lOAvatar = lOBody.AddComponent<CoopAvatar>();
 
             lOAvatar.ObjectId = liObjectId;
-            lOAvatar.ObjectName = lsName;
+            lOAvatar.ObjectName = UWText.ObjectName(lOData, liObjectId);
+            lOAvatar.Female = pbFemale;
             lOAvatar.mORenderer = lOBody.GetComponent<MeshRenderer>();
-            lOBody.AddComponent<UWCritterAnimator>().Initialise(lOData, liObjectId, lOOpaque, lOTranslucent);
+            lOAvatar.mOAnimator = lOBody.AddComponent<UWCritterAnimator>();
+            lOAvatar.mOAnimator.Initialise(lOData, liObjectId, lOOpaque, lOTranslucent);
+            lOAvatar.mOAnimator.CoopDrive(0);
             lOAvatar.HasPicture = lOAvatar.mORenderer.sharedMaterial != null && lOBody.GetComponent<MeshFilter>().sharedMesh != null;
             lOAvatar.mORenderer.enabled = false;
 
-            // Under the level object, where the render paths look for pictures to swap, and announced to
-            // the active path: anything made after the level was built stays on the URP material - and
-            // invisible in the Palette mode, which draws only what it has swapped (UWPaletteRenderPath.OnObjectSpawned).
+            // Under the level object, where the render paths look for pictures to swap, and announced to the active
+            // path: anything made after the level was built is not drawn by the Palette mode otherwise.
             lOBody.transform.SetParent(pOLoader.transform, true);
 
             UWRenderPathHost lOPaths = pOLoader.GetComponent<UWRenderPathHost>();
@@ -98,7 +111,7 @@ namespace UWCoop
             return lOAvatar;
         }
 
-        /// <summary>Puts the body at the other player's feet; smooths short moves, snaps long ones.</summary>
+        // Where the other player stands; short moves are smoothed, long ones snap.
         public void Place(Vector3 pOFeet, bool pbVisible, bool pbSnap)
         {
             mOTarget = pOFeet;
@@ -106,11 +119,18 @@ namespace UWCoop
             if (!mbHasPosition || pbSnap || (transform.position - pOFeet).sqrMagnitude > UWWorldScale.TileSize * UWWorldScale.TileSize * 9f)
             {
                 transform.position = pOFeet;
+                mOLastPosition = pOFeet;
                 mbHasPosition = true;
             }
 
             if (mORenderer != null)
                 mORenderer.enabled = pbVisible && HasPicture;
+        }
+
+        // The way the other player's view points, in degrees.
+        public void Look(float pfYawDegrees)
+        {
+            mfYaw = pfYawDegrees;
         }
 
         public void Hide()
@@ -119,12 +139,17 @@ namespace UWCoop
                 mORenderer.enabled = false;
         }
 
-        /// <summary>Whether a camera is drawing it right now (Unity's own isVisible).</summary>
         public bool IsDrawn => mORenderer != null && mORenderer.enabled && mORenderer.isVisible;
 
         public bool IsShown => mORenderer != null && mORenderer.enabled;
 
-        /// <summary>Where it stands and what the cameras make of it - for the log when a picture is missing.</summary>
+        // What the figure is doing right now, for the logs.
+        public string Motion()
+        {
+            return (mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
+                + "), frame " + (mbWalking ? (Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3).ToString() : "0");
+        }
+
         public string Describe()
         {
             if (mORenderer == null)
@@ -154,40 +179,67 @@ namespace UWCoop
             if (!mbHasPosition)
                 return;
 
-            // About 12 per second of catching up: smooth at the 15 poses a second that arrive.
-            float lfBlend = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
+            float lfDelta = Time.unscaledDeltaTime;
+            float lfBlend = 1f - Mathf.Exp(-12f * lfDelta);
 
             transform.position = Vector3.Lerp(transform.position, mOTarget, lfBlend);
+
+            if (mOAnimator == null || mORenderer == null || !mORenderer.enabled || lfDelta <= 0f)
+            {
+                mOLastPosition = transform.position;
+
+                return;
+            }
+
+            float lfSpeed = Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(mOLastPosition.x, mOLastPosition.z)) / lfDelta;
+
+            mOLastPosition = transform.position;
+
+            if (lfSpeed > StartWalkSpeed)
+            {
+                mbWalking = true;
+                mfStopped = 0f;
+            }
+            else
+            {
+                mfStopped += lfDelta;
+
+                if (mfStopped > StopWalkSeconds)
+                    mbWalking = false;
+            }
+
+            // The creature's own numbering: facing in eighths, 0 north and clockwise; animation 0x20 standing, 0x2C walking.
+            mOAnimator.CoopDrive(UWHeadings.DegreesToEighth(mfYaw));
+
+            if (mbWalking)
+            {
+                mfWalkClock += lfDelta;
+                mOAnimator.ShowMotion(UWCritterBrain.AnimWalking, Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3);
+            }
+            else
+            {
+                mfWalkClock = 0f;
+                mOAnimator.ShowMotion(UWCritterBrain.AnimStanding, 0);
+            }
         }
 
-        private static int fPickObjectId(DataImport pOData, out string psName)
+        private static int fFallbackObjectId(DataImport pOData)
         {
-            psName = string.Empty;
-
-            foreach (string lsWanted in PreferredNames)
+            foreach (string lsWanted in FallbackNames)
             {
                 for (int liId = 0x40; liId < 0x80; liId++)
                 {
                     string lsName = UWText.ObjectName(pOData, liId);
 
-                    if (!string.IsNullOrEmpty(lsName) && lsName.ToLowerInvariant().Contains(lsWanted)
-                        && pOData.CritterAnimations.GetAnimationForObject(liId) >= 0)
-                    {
-                        psName = lsName;
-
+                    if (!string.IsNullOrEmpty(lsName) && lsName.ToLowerInvariant().Contains(lsWanted) && pOData.CritterAnimations.GetAnimationForObject(liId) >= 0)
                         return liId;
-                    }
                 }
             }
 
             for (int liId = 0x40; liId < 0x80; liId++)
             {
                 if (pOData.CritterAnimations.GetAnimationForObject(liId) >= 0)
-                {
-                    psName = UWText.ObjectName(pOData, liId);
-
                     return liId;
-                }
             }
 
             return -1;

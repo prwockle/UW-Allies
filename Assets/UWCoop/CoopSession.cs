@@ -443,6 +443,7 @@ namespace UWCoop
                 pOPose.Visibility = (byte)Mathf.Clamp(lOCharacter.Vitals.Visibility, 0, 255);
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.CurrentHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
+                pOPose.Flags = (byte)(lOCharacter.IsMale ? 0 : 1);
             }
 
             LocalFeet = lOFeet;
@@ -474,8 +475,8 @@ namespace UWCoop
                 return;
             }
 
-            // New level = new material swap: build the picture again.
-            if (Avatar != null && miAvatarBuiltLevel != pOLoader.CurrentLevelIndex)
+            // New level = new material swap: build the picture again (also when the other player's character changed sex).
+            if (Avatar != null && (miAvatarBuiltLevel != pOLoader.CurrentLevelIndex || Avatar.Female != Remote.Female))
             {
                 Destroy(Avatar.gameObject);
                 Avatar = null;
@@ -487,7 +488,7 @@ namespace UWCoop
                     return;
 
                 mfNextAvatarTry = Time.unscaledTime + 3f;
-                Avatar = CoopAvatar.Create(pOLoader, out string lsProblem);
+                Avatar = CoopAvatar.Create(pOLoader, Remote.Female, out string lsProblem);
 
                 if (Avatar == null)
                 {
@@ -505,6 +506,7 @@ namespace UWCoop
             bool lbSnap = miAvatarLevel != Remote.Level;
 
             miAvatarLevel = Remote.Level;
+            Avatar.Look(Remote.Yaw);
             Avatar.Place(new Vector3(Remote.X, Remote.Y, Remote.Z), lbSameLevel, lbSnap);
         }
 
