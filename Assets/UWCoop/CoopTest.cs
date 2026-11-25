@@ -44,6 +44,18 @@ namespace UWCoop
         private int miLastTargetHp = int.MinValue;
         private int miWatchIndex = -1;
         private string msLastTargetState = string.Empty;
+        private bool mbNoItem;
+        private bool mbItemChosen;
+        private int miItemTx;
+        private int miItemTy;
+        private int miItemKind;
+        private Vector3 mOItemAt;
+        private string msItemTileHolds = string.Empty;
+        private float mfItemSeenAt = -1f;
+        private bool mbPickedUp;
+        private float mfPickedAt;
+        private bool mbPutDown;
+        private float mfPutAt;
         private UWDoor mODoor;
         private Vector3 mODoorAt;
         private int miDoorTileX;
@@ -293,6 +305,13 @@ namespace UWCoop
             if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f)
                 return;
 
+            if (mOOptions.Items)
+            {
+                fItemScenario(pOLoader);
+
+                return;
+            }
+
             if (mOOptions.Door)
             {
                 fDoorScenario(pOLoader);
@@ -334,6 +353,141 @@ namespace UWCoop
 
             if (Time.unscaledTime - mfRemoteStillSince > 2f && (!mbFaced || Vector3.Distance(lORemoteFlat, mOFacedTarget) > 8f))
                 fFace(lORemoteFeet, "the other player");
+        }
+
+        // Both players go next to the nearest loose item. The client takes it out of the world (what a pickup does to the
+        // data) and four seconds later puts a candle on that tile (what a drop does). Both windows log what that tile holds.
+        private void fItemScenario(UWLevelLoader pOLoader)
+        {
+            if (mbNoItem || (!mOSession.IsHost && !CoopSession.CreaturesArePuppets))
+                return;
+
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (!mbItemChosen)
+            {
+                Vector3 lOFrom = mOSession.IsHost || !mOSession.HasRemote
+                    ? mOSession.LocalFeet
+                    : new Vector3(mOSession.Remote.X, mOSession.Remote.Y, mOSession.Remote.Z);
+                float lfBest = float.MaxValue;
+
+                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                {
+                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    {
+                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+
+                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                            continue;
+
+                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        {
+                            // A loose thing: not a creature, not a door or a fixture (0x140 and up).
+                            if (lOObject == null || lOObject is UWNpc || lOObject.ID == 0 || lOObject.ID >= 0x140)
+                                continue;
+
+                            float lfX = UWUnits.SubTileToWorldAxis(liX, 4);
+                            float lfZ = UWUnits.SubTileToWorldAxis(liY, 4);
+                            float lfDistance = Vector2.Distance(new Vector2(lfX, lfZ), new Vector2(lOFrom.x, lOFrom.z));
+
+                            if (lfDistance < lfBest)
+                            {
+                                lfBest = lfDistance;
+                                miItemTx = liX;
+                                miItemTy = liY;
+                                miItemKind = lOObject.ID;
+                                mOItemAt = new Vector3(lfX, lOFrom.y, lfZ);
+                                mbItemChosen = true;
+                            }
+                        }
+                    }
+                }
+
+                if (!mbItemChosen)
+                {
+                    mbNoItem = true;
+                    Debug.Log("[Coop] scenario: no loose item on this level");
+
+                    return;
+                }
+
+                Debug.Log("[Coop] scenario: target item kind 0x" + miItemKind.ToString("X2") + " ('" + UWText.ObjectName(pOLoader.UWDataImporter, miItemKind)
+                    + "') on tile (" + miItemTx + "," + miItemTy + "), " + (lfBest / UWWorldScale.TileSize).ToString("F1") + " tiles from the start");
+            }
+
+            // What the tile holds, whenever it changes.
+            string lsHolds = fTileHolds(lOLevel);
+
+            if (lsHolds != msItemTileHolds)
+            {
+                msItemTileHolds = lsHolds;
+                Debug.Log("[Coop] tile (" + miItemTx + "," + miItemTy + ") now holds: " + lsHolds);
+            }
+
+            if (!mbApproached)
+            {
+                mbApproached = fApproach(pOLoader, mOItemAt, null, 2, 0);
+
+                return;
+            }
+
+            if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
+                fFace(mOItemAt, "the item");
+
+            if (mOSession.IsHost)
+            {
+                if (mfItemSeenAt < 0f && mOSession.World.PlacedReceived > 0)
+                    mfItemSeenAt = Time.unscaledTime;
+
+                return;
+            }
+
+            if (!mbPickedUp && mbFaced && Time.unscaledTime - mfFirstFaceAt > 4f)
+            {
+                mbPickedUp = true;
+                mfPickedAt = Time.unscaledTime;
+
+                UWObject lOItem = null;
+
+                foreach (UWObject lOObject in lOLevel.GetTile(miItemTx, miItemTy).ObjectsInTile)
+                {
+                    if (lOObject != null && !(lOObject is UWNpc) && lOObject.ID == miItemKind)
+                    {
+                        lOItem = lOObject;
+
+                        break;
+                    }
+                }
+
+                Debug.Log("[Coop] scenario: this player picks the item up -> " + (lOItem != null && pOLoader.WorldEdit.Remove(lOItem)));
+            }
+
+            if (mbPickedUp && !mbPutDown && Time.unscaledTime - mfPickedAt > 4f)
+            {
+                mbPutDown = true;
+                mfPutAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: this player puts a candle down -> " + pOLoader.SpawnObjectById(UWObjectIds.Candle, miItemTx, miItemTy, UWWorldEdit.Arrival.PutDown));
+            }
+        }
+
+        private string fTileHolds(UWLevel pOLevel)
+        {
+            UWTile lOTile = pOLevel.GetTile(miItemTx, miItemTy);
+
+            if (lOTile == null || lOTile.ObjectsInTile == null)
+                return "(no tile)";
+
+            System.Text.StringBuilder lOText = new System.Text.StringBuilder();
+
+            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            {
+                if (lOObject == null)
+                    continue;
+
+                lOText.Append(lOObject is UWNpc ? "creature " : "0x").Append(lOObject.ID.ToString("X2")).Append("  ");
+            }
+
+            return lOText.Length > 0 ? lOText.ToString().Trim() : "nothing";
         }
 
         // Both players go next to the nearest shut, unlocked door and look at it; the host opens it.
@@ -653,7 +807,14 @@ namespace UWCoop
                 ? mbDoorOpened && Time.unscaledTime - mfDoorOpenedAt > 6f
                 : mfDoorSeenOpenAt >= 0f && Time.unscaledTime - mfDoorSeenOpenAt > 4f;
 
-            bool lbReady = mOOptions.Door
+            // Item scenario: the client put the candle down (host: it arrived), and the feed had time to bring it back.
+            bool lbAfterItems = mOSession.IsHost
+                ? mfItemSeenAt >= 0f && Time.unscaledTime - mfItemSeenAt > 5f
+                : mbPutDown && Time.unscaledTime - mfPutAt > 5f;
+
+            bool lbReady = mOOptions.Items
+                ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterItems) || mbNoItem
+                : mOOptions.Door
                 ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterDoor) || mbNoDoor
                 : mOOptions.Creature
                 ? ((mbApproached || (mOOptions.Fight && StaysPut)) && (mbFaced || (mOOptions.Fight && StaysPut))

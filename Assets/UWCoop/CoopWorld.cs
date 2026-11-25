@@ -35,6 +35,23 @@ namespace UWCoop
         private ushort miNext = FirstDynamic;
         private int miSentLevel = -1;
 
+        // Client: forwarding what its own game does to the world.
+        private UWWorldEdit mOEdit;
+        private UWLevelLoader mOLoader;
+        private CoopNet mONet;
+        private bool mbApplying;
+        private readonly List<UWObject> mOLocalPlaced = new List<UWObject>();
+
+        public bool Forwarding { get; set; }
+
+        public int TakenSent { get; private set; }
+
+        public int PlacedSent { get; private set; }
+
+        public int TakenReceived { get; private set; }
+
+        public int PlacedReceived { get; private set; }
+
         public int SentTotal { get; private set; }
 
         public int AppliedTotal { get; private set; }
@@ -194,15 +211,186 @@ namespace UWCoop
             if (lOLevel == null || lOLevel.Masterlist == null || lOEdit == null)
                 return 0;
 
-            foreach (byte[] lyEntry in pOEntries)
+            // The edits below raise the same events as the client's own actions; they are not forwarded.
+            mbApplying = true;
+
+            try
             {
-                if (fApplyOne(pOLoader, lOLevel, lOEdit, lyEntry))
-                    liChanged++;
+                foreach (byte[] lyEntry in pOEntries)
+                {
+                    if (fApplyOne(pOLoader, lOLevel, lOEdit, lyEntry))
+                        liChanged++;
+                }
+            }
+            finally
+            {
+                mbApplying = false;
             }
 
             AppliedTotal += liChanged;
 
             return liChanged;
+        }
+
+        // ------------------------------------------------------------------ client: forward its own world edits
+
+        // Keeps the handlers on the current level's edit object (a level build makes a new one).
+        public void Attach(UWLevelLoader pOLoader, CoopNet pONet)
+        {
+            UWWorldEdit lOEdit = pOLoader.WorldEdit;
+
+            mOLoader = pOLoader;
+            mONet = pONet;
+
+            if (ReferenceEquals(lOEdit, mOEdit))
+                return;
+
+            Detach();
+            mOEdit = lOEdit;
+
+            if (mOEdit != null)
+            {
+                mOEdit.ObjectPlaced += fOnLocalPlaced;
+                mOEdit.ObjectRemoved += fOnLocalRemoved;
+            }
+        }
+
+        public void Detach()
+        {
+            if (mOEdit != null)
+            {
+                mOEdit.ObjectPlaced -= fOnLocalPlaced;
+                mOEdit.ObjectRemoved -= fOnLocalRemoved;
+            }
+
+            mOEdit = null;
+            mOLocalPlaced.Clear();
+        }
+
+        // The client's game took an object out of the world (a pickup, a swapped door): the host takes it out too.
+        private void fOnLocalRemoved(UWObject pOObject)
+        {
+            if (!Forwarding || mbApplying || mONet == null || mOLoader == null || mOLoader.CurrentLevel == null || pOObject == null)
+                return;
+
+            ushort lyId;
+
+            if (mOIdOf.TryGetValue(pOObject, out ushort lyMade))
+            {
+                lyId = lyMade;
+            }
+            else if (fMasterIndex(mOLoader.CurrentLevel).TryGetValue(pOObject, out int liIndex))
+            {
+                lyId = (ushort)liIndex;
+            }
+            else
+            {
+                return;
+            }
+
+            TakenSent++;
+            mONet.Send(CoopProtocol.EncodeTaken((byte)mOLoader.CurrentLevelIndex, lyId));
+            Debug.Log("[Coop] this player took object " + lyId + " (kind 0x" + pOObject.ID.ToString("X2") + ") out of the world - told the host");
+        }
+
+        // The client's game put an object into the world (a drop, a throw landing, a swapped door): the host puts it in, and
+        // this copy goes away so the world holds only the host's (it comes back with the next world feed).
+        private void fOnLocalPlaced(UWObject pOObject, int piTileX, int piTileY)
+        {
+            if (!Forwarding || mbApplying || mONet == null || mOLoader == null || pOObject == null || pOObject is UWNpc)
+                return;
+
+            byte[] lyRecord = new byte[UWObjectRecordCodec.RecordSize];
+
+            UWObjectRecordCodec.Write(lyRecord, 0, pOObject, pOObject.ID, 0, pOObject.Quantity);
+            PlacedSent++;
+            mONet.Send(CoopProtocol.EncodePlaced(new CoopProtocol.PlacedObject
+            {
+                Level = (byte)mOLoader.CurrentLevelIndex,
+                Record = lyRecord,
+                TileX = (byte)piTileX,
+                TileY = (byte)piTileY,
+                XPos = pOObject.XPos,
+                YPos = pOObject.YPos,
+                ZPos = (ushort)Mathf.Clamp(pOObject.ZPos, 0, ushort.MaxValue)
+            }));
+            mOLocalPlaced.Add(pOObject);
+            Debug.Log("[Coop] this player put object 0x" + pOObject.ID.ToString("X2") + " into tile (" + piTileX + "," + piTileY + ") - told the host");
+        }
+
+        // Next frame: take the client's own copy of what it placed out again.
+        public void Tick()
+        {
+            if (mOLocalPlaced.Count == 0 || mOEdit == null)
+                return;
+
+            mbApplying = true;
+
+            try
+            {
+                foreach (UWObject lOObject in mOLocalPlaced)
+                {
+                    if (lOObject != null && mOLoader != null && mOLoader.CurrentLevel != null && fInTile(mOLoader.CurrentLevel, lOObject))
+                        mOEdit.Remove(lOObject);
+                }
+            }
+            finally
+            {
+                mbApplying = false;
+            }
+
+            mOLocalPlaced.Clear();
+        }
+
+        // ------------------------------------------------------------------ host: do what the client's game did
+
+        public void OnTaken(UWLevelLoader pOLoader, ushort pyId)
+        {
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (lOLevel == null || lOLevel.Masterlist == null)
+                return;
+
+            UWObject lOObject = null;
+
+            if (mOObjectOf.TryGetValue(pyId, out UWObject lOMade))
+                lOObject = lOMade;
+            else if (pyId >= UWLevArkLayout.MobileCount && pyId < lOLevel.Masterlist.Count)
+                lOObject = lOLevel.Masterlist[pyId];
+
+            if (lOObject == null || !fInTile(lOLevel, lOObject))
+            {
+                Debug.Log("[Coop] the client took object " + pyId + ", but it is not in the world here (already gone)");
+
+                return;
+            }
+
+            TakenReceived++;
+            pOLoader.WorldEdit.Remove(lOObject);
+            Debug.Log("[Coop] the client took object " + pyId + " (kind 0x" + lOObject.ID.ToString("X2") + ") - removed from the world");
+        }
+
+        public void OnPlaced(UWLevelLoader pOLoader, CoopProtocol.PlacedObject pOPlaced)
+        {
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (lOLevel == null)
+                return;
+
+            ushort lyKind = (ushort)UWObjectRecordCodec.ReadId(pOPlaced.Record, 0);
+            UWObject lOObject = new UWObject(lyKind);
+
+            UWObjectRecordCodec.Read(pOPlaced.Record, 0, lOObject);
+
+            if (pOLoader.UWDataImporter != null)
+                UWObjectAppearance.Apply(lOObject, pOLoader.UWDataImporter.Textures, lOLevel.TextureInfos);
+
+            PlacedReceived++;
+
+            UWWorldEdit.PlaceResult leResult = pOLoader.WorldEdit.Place(lOObject, pOPlaced.TileX, pOPlaced.TileY, pOPlaced.XPos, pOPlaced.YPos, pOPlaced.ZPos,
+                true, UWWorldEdit.Arrival.PutDown);
+
+            Debug.Log("[Coop] the client put object 0x" + lyKind.ToString("X2") + " into tile (" + pOPlaced.TileX + "," + pOPlaced.TileY + ") -> " + leResult);
         }
 
         private UWObject fResolve(UWLevel pOLevel, ushort pyId)

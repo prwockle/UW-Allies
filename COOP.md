@@ -16,15 +16,16 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Creature death | puppet removed on the client; remains and loot arrive as world objects |
 | World objects | items, corpses, drops, doors changing kind: host's tile lists mirrored by diff (5 Hz) |
 | Doors | opening swaps the object id (0x140-0x147 closed, 0x148-0x14F open) so the world sync carries it |
+| Client's pickups, drops, throws, swapped doors | the client's game removes/places objects through `UWWorldEdit`; `CoopWorld` forwards both (`Taken`, `Placed`) to the host, which does the same; the host's feed brings the host's copy back and the client's own copy is dropped |
 | Creature targets | each creature picks the nearer player; sees the client's player through his pose |
 | Client's blows | blow on a creature lands on the host (one redirect in `UWWorld`) |
 | Creature melee on the client's player | handed to the client, which resolves it with its own character |
 | Creature missiles on the client's player | handed to the client, which launches them from its copy (built; not yet seen in a run) |
 
-Not done yet: the client's own use of doors, switches and items (they work locally and diverge), the client's
-inventory and vitals as a player of the host's world, experience for the client's kills, area and summon spells aimed
-at the client's player, player death and revival, level changes together, conversations, saves and joining a running
-game, sleeping, anything on another level.
+Not done yet: switches and levers used by the client (their world effects are forwarded only as the objects they
+change), changes inside a container the client carries, the client's inventory and vitals as a player of the host's
+world, experience for the client's kills, area and summon spells aimed at the client's player, player death and
+revival, level changes together, conversations, saves and joining a running game, sleeping, anything on another level.
 
 All code is in `Assets/UWCoop/` and starts only from the command line.
 

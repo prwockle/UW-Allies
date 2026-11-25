@@ -23,6 +23,8 @@ namespace UWCoop
     //                              next to it and hits it a few times
     //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
     //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
+    //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
+    //                              later puts a candle there, the way its pickup and drop would
     //   -coop-shot PATH            save a screenshot of the game's picture
     //   -coop-shot-delay SECONDS   wait before the shot
     //   -coop-quit SECONDS         quit after this long
@@ -45,13 +47,14 @@ namespace UWCoop
         public bool Fight;
         public bool FightHost;
         public bool Door;
+        public bool Items;
         public string ShotPath;
         public float ShotDelay = 4f;
         public float QuitAfter;
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -97,6 +100,7 @@ namespace UWCoop
             lOOptions.Creature = fHas(pyArgs, "-coop-creature");
             lOOptions.Kill = fHas(pyArgs, "-coop-kill");
             lOOptions.Door = fHas(pyArgs, "-coop-door");
+            lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.FightHost = fHas(pyArgs, "-coop-fight-host");
             lOOptions.Fight = fHas(pyArgs, "-coop-fight") || lOOptions.FightHost;
             lOOptions.ShotPath = fValue(pyArgs, "-coop-shot");

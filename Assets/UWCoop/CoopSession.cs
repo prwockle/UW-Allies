@@ -206,6 +206,7 @@ namespace UWCoop
             }
 
             fPuppetGate(lOLoader);
+            fForwardWorld(lOLoader);
             fChatInput();
             fStatus();
             fHudText();
@@ -302,6 +303,18 @@ namespace UWCoop
 
                     case CoopProtocol.Msg.Doors:
                         fOnDoors(lyMessage);
+                        break;
+
+                    case CoopProtocol.Msg.Taken:
+                        if (IsHost && InGame && CoopProtocol.TryDecodeTaken(lyMessage, out byte lyTakenLevel, out ushort lyTakenId) && lyTakenLevel == Loader.CurrentLevelIndex)
+                            World.OnTaken(Loader, lyTakenId);
+
+                        break;
+
+                    case CoopProtocol.Msg.Placed:
+                        if (IsHost && InGame && CoopProtocol.TryDecodePlaced(lyMessage, out CoopProtocol.PlacedObject lOPlaced) && lOPlaced.Level == Loader.CurrentLevelIndex)
+                            World.OnPlaced(Loader, lOPlaced);
+
                         break;
 
                     case CoopProtocol.Msg.StrikeYou:
@@ -616,6 +629,24 @@ namespace UWCoop
                 Debug.Log("[Coop] creature check #" + Creatures.Checked + " (tick " + luTick + "): " + lsReport);
         }
 
+        // Client: what its own game does to the world (pickups, drops, throws, doors) goes to the host.
+        private void fForwardWorld(UWLevelLoader pOLoader)
+        {
+            bool lbForward = !IsHost && mbPuppets && InGame && pOLoader != null;
+
+            World.Forwarding = lbForward;
+
+            if (lbForward)
+            {
+                World.Attach(pOLoader, Net);
+                World.Tick();
+            }
+            else
+            {
+                World.Detach();
+            }
+        }
+
         // Creatures run their own brains again when the host's feed is not for this level.
         private void fPuppetGate(UWLevelLoader pOLoader)
         {
@@ -693,10 +724,10 @@ namespace UWCoop
             string lsRemote = HasRemote ? "(" + Remote.X.ToString("F0") + "," + Remote.Z.ToString("F0") + ") level " + Remote.Level : "-";
             string lsCreatures = IsHost
                 ? "sent " + Creatures.SentTotal + " (removed " + Creatures.RemovedTotal + "), world sent " + World.SentTotal
-                    + ", doors sent " + Doors.SentTotal + ", strikes sent " + StrikesSent + ", missiles sent " + LaunchesSent + ", client blows received " + DamageReceived
+                    + ", client took " + World.TakenReceived + " and put " + World.PlacedReceived + ", doors sent " + Doors.SentTotal + ", strikes sent " + StrikesSent + ", missiles sent " + LaunchesSent + ", client blows received " + DamageReceived
                 : "applied " + Creatures.AppliedTotal + " (removed " + Creatures.RemovedTotal + "), checks " + Creatures.Checked + " ("
                     + Creatures.ChecksWithDifferences + " with differences), world applied " + World.AppliedTotal + ", world checks " + World.Checked
-                    + " (" + World.ChecksWithDifferences + " with differences), doors moved " + Doors.AppliedTotal + ", strikes taken " + StrikesTaken + ", missiles taken " + LaunchesTaken + ", blows sent to host " + DamageRedirected
+                    + " (" + World.ChecksWithDifferences + " with differences), doors moved " + Doors.AppliedTotal + ", told host: took " + World.TakenSent + " put " + World.PlacedSent + ", strikes taken " + StrikesTaken + ", missiles taken " + LaunchesTaken + ", blows sent to host " + DamageRedirected
                     + ", puppets " + mbPuppets;
 
             Debug.Log("[Coop] status: net=" + Net.State + " hello=" + HelloOk + " inGame=" + InGame + " local=" + lsLocal + " remote=" + lsRemote

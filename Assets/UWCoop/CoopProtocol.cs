@@ -27,6 +27,8 @@ namespace UWCoop
             DamageCreature = 10,
             LaunchAtYou = 11,
             Doors = 12,
+            Taken = 13,
+            Placed = 14,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -67,6 +69,18 @@ namespace UWCoop
             public byte Attack;
             public short Charge;
             public short Flank;
+        }
+
+        // Client to host: an object the client's game put into the world.
+        public struct PlacedObject
+        {
+            public byte Level;
+            public byte[] Record;
+            public byte TileX;
+            public byte TileY;
+            public ushort XPos;
+            public ushort YPos;
+            public ushort ZPos;
         }
 
         public struct Launch
@@ -208,6 +222,69 @@ namespace UWCoop
             });
 
             pOStrike = lOStrike;
+
+            return lbOk;
+        }
+
+        // Client to host: the client's game took this object (net id) out of the world.
+        public static byte[] EncodeTaken(byte pyLevel, ushort pyId)
+        {
+            return fBuild(Msg.Taken, w =>
+            {
+                w.Write(pyLevel);
+                w.Write(pyId);
+            });
+        }
+
+        public static bool TryDecodeTaken(byte[] pyPayload, out byte pyLevel, out ushort pyId)
+        {
+            byte lyLevel = 0;
+            ushort lyId = 0;
+            bool lbOk = fRead(pyPayload, Msg.Taken, r =>
+            {
+                lyLevel = r.ReadByte();
+                lyId = r.ReadUInt16();
+            });
+
+            pyLevel = lyLevel;
+            pyId = lyId;
+
+            return lbOk;
+        }
+
+        public static byte[] EncodePlaced(PlacedObject pOPlaced)
+        {
+            return fBuild(Msg.Placed, w =>
+            {
+                w.Write(pOPlaced.Level);
+                w.Write(pOPlaced.Record, 0, 8);
+                w.Write(pOPlaced.TileX);
+                w.Write(pOPlaced.TileY);
+                w.Write(pOPlaced.XPos);
+                w.Write(pOPlaced.YPos);
+                w.Write(pOPlaced.ZPos);
+            });
+        }
+
+        public static bool TryDecodePlaced(byte[] pyPayload, out PlacedObject pOPlaced)
+        {
+            PlacedObject lOPlaced = default;
+            bool lbOk = fRead(pyPayload, Msg.Placed, r =>
+            {
+                lOPlaced.Level = r.ReadByte();
+                lOPlaced.Record = r.ReadBytes(8);
+
+                if (lOPlaced.Record.Length != 8)
+                    throw new EndOfStreamException();
+
+                lOPlaced.TileX = r.ReadByte();
+                lOPlaced.TileY = r.ReadByte();
+                lOPlaced.XPos = r.ReadUInt16();
+                lOPlaced.YPos = r.ReadUInt16();
+                lOPlaced.ZPos = r.ReadUInt16();
+            });
+
+            pOPlaced = lOPlaced;
 
             return lbOk;
         }
