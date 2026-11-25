@@ -9,7 +9,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 4;
+        public const ushort Version = 5;
 
         public const int MaxFrame = 4096;
 
@@ -29,6 +29,7 @@ namespace UWCoop
             Doors = 12,
             Taken = 13,
             Placed = 14,
+            KillReward = 15,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -65,7 +66,17 @@ namespace UWCoop
             // Bit 0: the player's character is a woman (decides which picture stands for them).
             public byte Flags;
 
+            public ushort MaxHitPoints;
+
             public bool Female => (Flags & 1) != 0;
+        }
+
+        // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
+        public struct KillReward
+        {
+            public ushort ObjectId;
+            public bool Strong;
+            public byte DungeonLevel;
         }
 
         public struct Strike
@@ -156,6 +167,7 @@ namespace UWCoop
                 w.Write(pOPose.HitPoints);
                 w.Write(pOPose.WeaponDrawn);
                 w.Write(pOPose.Flags);
+                w.Write(pOPose.MaxHitPoints);
             });
         }
 
@@ -178,9 +190,35 @@ namespace UWCoop
                 lOPose.HitPoints = r.ReadUInt16();
                 lOPose.WeaponDrawn = r.ReadBoolean();
                 lOPose.Flags = r.ReadByte();
+                lOPose.MaxHitPoints = r.ReadUInt16();
             });
 
             pOPose = lOPose;
+
+            return lbOk;
+        }
+
+        public static byte[] EncodeKillReward(KillReward pOReward)
+        {
+            return fBuild(Msg.KillReward, w =>
+            {
+                w.Write(pOReward.ObjectId);
+                w.Write(pOReward.Strong);
+                w.Write(pOReward.DungeonLevel);
+            });
+        }
+
+        public static bool TryDecodeKillReward(byte[] pyPayload, out KillReward pOReward)
+        {
+            KillReward lOReward = default;
+            bool lbOk = fRead(pyPayload, Msg.KillReward, r =>
+            {
+                lOReward.ObjectId = r.ReadUInt16();
+                lOReward.Strong = r.ReadBoolean();
+                lOReward.DungeonLevel = r.ReadByte();
+            });
+
+            pOReward = lOReward;
 
             return lbOk;
         }

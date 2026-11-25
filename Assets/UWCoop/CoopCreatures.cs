@@ -22,6 +22,9 @@ namespace UWCoop
         private readonly bool[] mOPresent = new bool[256];
         private int miSentLevel = -1;
 
+        // Client: creatures this window has that the host's check list lacks, seen at the last check.
+        private readonly HashSet<int> mOExtraBefore = new HashSet<int>();
+
         public int SentTotal { get; private set; }
 
         public int RemovedTotal { get; private set; }
@@ -60,6 +63,13 @@ namespace UWCoop
         public void ResendAll()
         {
             Array.Clear(mOSent, 0, mOSent.Length);
+        }
+
+        // This machine changed level.
+        public void LevelChanged()
+        {
+            ResendAll();
+            mOExtraBefore.Clear();
         }
 
         // Host side. Returns the number of records sent.
@@ -175,11 +185,51 @@ namespace UWCoop
         }
 
         // Compares the client's live records with the host's hashes; returns a one-line report.
-        public string Check(List<KeyValuePair<byte, uint>> pOExpected, out bool pbDiffers)
+        public string Check(UWLevelLoader pOLoader, List<KeyValuePair<byte, uint>> pOExpected, out bool pbDiffers)
         {
             int liDiffer = 0;
             int liMissing = 0;
             StringBuilder lOWhere = new StringBuilder();
+            HashSet<int> lOExtraNow = new HashSet<int>();
+            HashSet<int> lOHostHas = new HashSet<int>();
+
+            foreach (KeyValuePair<byte, uint> lOExpected in pOExpected)
+                lOHostHas.Add(lOExpected.Key);
+
+            // Creatures here that the host does not have (left from an earlier visit of this level, or made here): after two
+            // checks in a row they are dropped, so the world is the host's.
+            List<UWCritter> lOExtra = null;
+
+            foreach (UWCritter lOCritter in UWCritter.Active)
+            {
+                if (lOCritter == null || lOCritter.Index <= 1 || lOCritter.Index > 255 || lOHostHas.Contains(lOCritter.Index))
+                    continue;
+
+                lOExtraNow.Add(lOCritter.Index);
+
+                if (mOExtraBefore.Contains(lOCritter.Index))
+                {
+                    if (lOExtra == null)
+                        lOExtra = new List<UWCritter>();
+
+                    lOExtra.Add(lOCritter);
+                }
+            }
+
+            if (lOExtra != null)
+            {
+                foreach (UWCritter lOCritter in lOExtra)
+                {
+                    Debug.Log("[Coop] creature " + lOCritter.Index + " is not in the host's world, puppet removed");
+                    pOLoader.WorldEdit.Forget(lOCritter.Record.Npc);
+                    UnityEngine.Object.Destroy(lOCritter.gameObject);
+                    RemovedTotal++;
+                    lOExtraNow.Remove(lOCritter.Index);
+                }
+            }
+
+            mOExtraBefore.Clear();
+            mOExtraBefore.UnionWith(lOExtraNow);
 
             foreach (KeyValuePair<byte, uint> lOExpected in pOExpected)
             {

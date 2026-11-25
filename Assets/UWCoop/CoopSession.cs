@@ -34,6 +34,8 @@ namespace UWCoop
 
         public CoopDoors Doors { get; } = new CoopDoors();
 
+        public CoopLevels Levels { get; } = new CoopLevels();
+
         public int StrikesSent { get; set; }
 
         public int StrikesTaken { get; private set; }
@@ -45,6 +47,8 @@ namespace UWCoop
         public int DamageRedirected { get; private set; }
 
         public int DamageReceived { get; private set; }
+
+        public int RewardsTaken { get; private set; }
 
         public bool IsHost => Options.Host;
 
@@ -110,6 +114,7 @@ namespace UWCoop
         private float mfNextWorldCheck;
         private uint muWorldTick;
         private int miRemoteLevelSeen = -1;
+        private int miLocalLevelSeen = -1;
         private readonly List<byte[]> mOEntries = new List<byte[]>();
         private readonly List<KeyValuePair<byte, uint>> mOChecks = new List<KeyValuePair<byte, uint>>();
         private readonly List<uint> mOWorldChunks = new List<uint>();
@@ -195,6 +200,8 @@ namespace UWCoop
                 fSendPose(lOLoader);
                 fUpdateAvatar(lOLoader);
                 fHostCreatures(lOLoader);
+                fLevelChange(lOLoader);
+                Levels.Tick(this, lOLoader);
             }
             else
             {
@@ -344,6 +351,15 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.KillReward:
+                        if (!IsHost && InGame && CoopProtocol.TryDecodeKillReward(lyMessage, out CoopProtocol.KillReward lOReward))
+                        {
+                            RewardsTaken++;
+                            CoopCombat.OnKillReward(lOReward);
+                        }
+
+                        break;
+
                     case CoopProtocol.Msg.Bye:
                         Debug.Log("[Coop] the other player said bye");
                         break;
@@ -442,6 +458,7 @@ namespace UWCoop
                 pOPose.Loudness = (byte)Mathf.Clamp(lOCharacter.Vitals.Quietness, 0, 255);
                 pOPose.Visibility = (byte)Mathf.Clamp(lOCharacter.Vitals.Visibility, 0, 255);
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.CurrentHP, 0, ushort.MaxValue);
+                pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
                 pOPose.Flags = (byte)(lOCharacter.IsMale ? 0 : 1);
             }
@@ -511,6 +528,20 @@ namespace UWCoop
         }
 
         // ------------------------------------------------------------------ creatures
+
+        // This machine's level changed: what was known about the old level's objects is no use.
+        private void fLevelChange(UWLevelLoader pOLoader)
+        {
+            if (pOLoader.CurrentLevelIndex == miLocalLevelSeen)
+                return;
+
+            if (miLocalLevelSeen >= 0)
+                Debug.Log("[Coop] this player is on level " + (pOLoader.CurrentLevelIndex + 1) + " now (was " + (miLocalLevelSeen + 1) + ")");
+
+            miLocalLevelSeen = pOLoader.CurrentLevelIndex;
+            World.LevelChanged();
+            Creatures.LevelChanged();
+        }
 
         private void fResendAll()
         {
@@ -625,7 +656,7 @@ namespace UWCoop
             if (!CoopProtocol.TryDecodeCheck(pyMessage, out byte lyLevel, out uint luTick, mOChecks) || lyLevel != Loader.CurrentLevelIndex)
                 return;
 
-            string lsReport = Creatures.Check(mOChecks, out bool lbDiffers);
+            string lsReport = Creatures.Check(Loader, mOChecks, out bool lbDiffers);
 
             if (lbDiffers || Creatures.Checked <= 2 || Creatures.Checked % 10 == 0)
                 Debug.Log("[Coop] creature check #" + Creatures.Checked + " (tick " + luTick + "): " + lsReport);
@@ -723,14 +754,14 @@ namespace UWCoop
             mfNextStatus = Time.unscaledTime + 3f;
 
             string lsLocal = HasLocal ? "(" + LocalFeet.x.ToString("F0") + "," + LocalFeet.z.ToString("F0") + ")" : "-";
-            string lsRemote = HasRemote ? "(" + Remote.X.ToString("F0") + "," + Remote.Z.ToString("F0") + ") level " + Remote.Level : "-";
+            string lsRemote = HasRemote ? "(" + Remote.X.ToString("F0") + "," + Remote.Z.ToString("F0") + ") level " + Remote.Level + " hp " + Remote.HitPoints + "/" + Remote.MaxHitPoints : "-";
             string lsCreatures = IsHost
                 ? "sent " + Creatures.SentTotal + " (removed " + Creatures.RemovedTotal + "), world sent " + World.SentTotal
                     + ", client took " + World.TakenReceived + " and put " + World.PlacedReceived + ", doors sent " + Doors.SentTotal + ", strikes sent " + StrikesSent + ", missiles sent " + LaunchesSent + ", client blows received " + DamageReceived
                 : "applied " + Creatures.AppliedTotal + " (removed " + Creatures.RemovedTotal + "), checks " + Creatures.Checked + " ("
                     + Creatures.ChecksWithDifferences + " with differences), world applied " + World.AppliedTotal + ", world checks " + World.Checked
                     + " (" + World.ChecksWithDifferences + " with differences), doors moved " + Doors.AppliedTotal + ", told host: took " + World.TakenSent + " put " + World.PlacedSent + ", strikes taken " + StrikesTaken + ", missiles taken " + LaunchesTaken + ", blows sent to host " + DamageRedirected
-                    + ", puppets " + mbPuppets;
+                    + ", kill rewards " + RewardsTaken + ", puppets " + mbPuppets;
 
             Debug.Log("[Coop] status: net=" + Net.State + " hello=" + HelloOk + " inGame=" + InGame + " local=" + lsLocal + " remote=" + lsRemote
                 + " avatar=" + (Avatar == null ? "none" : "shown:" + Avatar.IsShown + " drawn:" + Avatar.IsDrawn)
@@ -751,7 +782,8 @@ namespace UWCoop
 
                 case CoopNet.StateEnum.Connected:
                     msHud = HelloOk
-                        ? "CO-OP with " + PeerName + (HasRemote ? " (level " + (Remote.Level + 1) + ")" : string.Empty) + " - " + Options.ChatKey + " to chat"
+                        ? "CO-OP with " + PeerName + (HasRemote ? " (level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP)" : string.Empty)
+                            + " - " + Options.ChatKey + " to chat"
                         : "CO-OP: connected, greeting...";
                     break;
 

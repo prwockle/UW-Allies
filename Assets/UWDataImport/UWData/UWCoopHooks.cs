@@ -16,5 +16,9 @@ namespace UWDataImport.UWData
 		// A creature's missile (creature index, object id, damage type, pitch, launch sound): true when it flies on
 		// the other machine instead.
 		public static Func<int, int, int, int, int, bool> LaunchRemote;
+
+		// A creature died by a player's hand (object id, strong individual, dungeon level 1-9), asked before this
+		// machine's character gets the experience: true when it must not (the other player gets it instead).
+		public static Func<int, bool, int, bool> KillRewarded;
 	}
 }

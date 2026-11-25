@@ -25,6 +25,7 @@ namespace UWCoop
             UWCoopHooks.RemotePlayerFor = RemotePlayerFor;
             UWCoopHooks.StrikeRemote = StrikeRemote;
             UWCoopHooks.LaunchRemote = LaunchRemote;
+            UWCoopHooks.KillRewarded = KillRewarded;
         }
 
         public static void Uninstall()
@@ -32,6 +33,7 @@ namespace UWCoop
             UWCoopHooks.RemotePlayerFor = null;
             UWCoopHooks.StrikeRemote = null;
             UWCoopHooks.LaunchRemote = null;
+            UWCoopHooks.KillRewarded = null;
             mOChoice.Clear();
             mOAnnounced.Clear();
         }
@@ -167,6 +169,53 @@ namespace UWCoop
             return true;
         }
 
+        // True while the host applies the client's blow: a death it causes is the client's kill.
+        private static bool mbClientBlow;
+
+        // Host side: a creature died by a player's hand. The client gets the experience too, unless only the killer
+        // is to have it (-coop-xp killer): then a kill by the client's blow is his alone and the host's character gets
+        // none. True = this machine's character gets none.
+        private static bool KillRewarded(int piObjectId, bool pbStrong, int piDungeonLevel)
+        {
+            CoopSession lOSession = CoopSession.Instance;
+
+            if (lOSession == null || !lOSession.IsHost || !lOSession.HelloOk || !lOSession.HasRemote || !lOSession.InGame || lOSession.Loader == null
+                || lOSession.Remote.Level != lOSession.Loader.CurrentLevelIndex)
+                return false;
+
+            if (lOSession.Options.XpKillerOnly && !mbClientBlow)
+                return false;
+
+            lOSession.Net.Send(CoopProtocol.EncodeKillReward(new CoopProtocol.KillReward
+            {
+                ObjectId = (ushort)piObjectId,
+                Strong = pbStrong,
+                DungeonLevel = (byte)Mathf.Clamp(piDungeonLevel, 0, 255)
+            }));
+            Debug.Log("[Coop] kill of object 0x" + piObjectId.ToString("X2") + (mbClientBlow ? " by " + lOSession.PeerName : " by the host") + ": experience sent to "
+                + lOSession.PeerName + (lOSession.Options.XpKillerOnly && mbClientBlow ? " alone" : string.Empty));
+
+            return lOSession.Options.XpKillerOnly && mbClientBlow;
+        }
+
+        // Client side: the experience for a kill the host's world reports.
+        public static void OnKillReward(CoopProtocol.KillReward pOReward)
+        {
+            UWCharacter lOPlayer = UWScene.Character;
+            UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+            if (lOPlayer == null || lOPlayer.Vitals == null || lOLoader == null || lOLoader.UWDataImporter == null
+                || !lOLoader.UWDataImporter.ObjectClassProperties.TryGetCritter(pOReward.ObjectId, out UWObjectClassProperties.Critter lOStats))
+                return;
+
+            int liBefore = lOPlayer.Vitals.Experience;
+            int liLevelBefore = lOPlayer.Vitals.Level;
+
+            lOPlayer.Vitals.AwardKillExperience(lOStats, pOReward.Strong, pOReward.DungeonLevel);
+            Debug.Log("[Coop] experience for the kill of object 0x" + pOReward.ObjectId.ToString("X2") + ": " + liBefore + " -> " + lOPlayer.Vitals.Experience
+                + " (level " + liLevelBefore + " -> " + lOPlayer.Vitals.Level + ")");
+        }
+
         // Client side: the host's creature fires at this machine's player; the missile flies here.
         public static void OnLaunch(CoopProtocol.Launch pOLaunch)
         {
@@ -204,7 +253,17 @@ namespace UWCoop
 
             int liBefore = lOCritter.Record.HitPoints;
 
-            lOCritter.Damageable.ApplyDamage(pODamage.Amount, pODamage.Type, UWCritterBrain.PlayerIndex);
+            mbClientBlow = true;
+
+            try
+            {
+                lOCritter.Damageable.ApplyDamage(pODamage.Amount, pODamage.Type, UWCritterBrain.PlayerIndex);
+            }
+            finally
+            {
+                mbClientBlow = false;
+            }
+
             Debug.Log("[Coop] " + (CoopSession.Instance != null ? CoopSession.Instance.PeerName : "client") + " hits creature " + pODamage.Creature + " for " + pODamage.Amount
                 + " (type " + pODamage.Type + "): hit points " + liBefore + " -> " + lOCritter.Record.HitPoints);
         }

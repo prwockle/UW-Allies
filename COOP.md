@@ -21,11 +21,15 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Client's blows | blow on a creature lands on the host (one redirect in `UWWorld`) |
 | Creature melee on the client's player | handed to the client, which resolves it with its own character |
 | Creature missiles on the client's player | handed to the client, which launches them from its copy (built; not yet seen in a run) |
+| Experience | a creature killed by either player's hand gives both characters its kill experience (the host tells the client, which awards it with its own vitals); `-coop-xp killer` gives it only to whoever struck the blow |
+| Other player's hit points | in the status line at the top (`CO-OP with Guest (level 2, 24/34 HP)`), from the pose |
+| Level changes | one level is shared. When a player changes level (stairs, pit, teleport, spell) the other follows after 1 s and arrives at their tile; the client follows the host when both moved or they never met. The creature and world feeds restart on the new level; the client drops creatures the host's check list lacks after two checks |
+| Inventories and vitals | stay on each player's own machine (each runs a full game of its own character); the host needs only the pose (position, facing, hit points, weapon drawn, sex) |
 
 Not done yet: switches and levers used by the client (their world effects are forwarded only as the objects they
-change), changes inside a container the client carries, the client's inventory and vitals as a player of the host's
-world, experience for the client's kills, area and summon spells aimed at the client's player, player death and
-revival, level changes together, conversations, saves and joining a running game, sleeping, anything on another level.
+change; terrain changes by triggers are not synced), changes inside a container the client carries, creatures the host
+makes while playing (summons, spawns), area and summon spells aimed at the client's player, player death and
+revival, conversations, saves and joining a running game, sleeping.
 
 All code is in `Assets/UWCoop/` and starts only from the command line.
 
@@ -36,13 +40,14 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-name NAME` | name shown to the other player |
 | `-coop-chatkey KEY` | opens the chat line (default Y) |
 | `-coop-nohud` | no status text |
+| `-coop-xp killer` | experience for a kill goes only to whoever struck the blow (default: both) |
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
-`-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-fight-host`, `-coop-door`, `-coop-items`, `-coop-pace`,
-`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
+`-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
+`-coop-levels`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
 
-Wire protocol version 4. A pose carries the player's position, facing, level, whether a weapon is drawn, and a flags
-byte (bit 0: the character is a woman).
+Wire protocol version 5. A pose carries the player's position, facing, level, hit points (now and most), whether a
+weapon is drawn, and a flags byte (bit 0: the character is a woman).
 
 ## Design
 
@@ -66,7 +71,8 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 5. `UWDataImport/UWData/UWCoopHooks.cs` (new, engine-free): `RemotePlayerFor`, `StrikeRemote`, `LaunchRemote`.
 6. `UWCreatureActor.cs`: the player lookup and view tile ask `RemotePlayerFor`; `fStrikePlayer` and
    `fLaunchProjectile` ask `StrikeRemote` / `LaunchRemote` first, and their bodies are public as
-   `StrikePlayerHere` / `LaunchProjectileHere` so a client can replay them.
+   `StrikePlayerHere` / `LaunchProjectileHere` so a client can replay them. `OnDeathStarted` asks
+   `UWCoopHooks.KillRewarded` before giving this machine's character the kill experience (1 line).
 7. `UWCritterAnimator.cs`: `CoopDrive(facingEighth)` for a picture with no creature behind it (the other player): the
    facing is given, the animation comes from `ShowMotion(animation, frame)`, and it does not loop by itself
    (3 small edits: the fields and method, the no-brain branch of `Update`, the view direction).
@@ -76,8 +82,9 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 ## Testing
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended, with
-scenarios `players`, `creature`, `kill`, `fight`, `fighthost`, `door`, `items`, `walk` (`-HostFemale` / `-ClientFemale`
-choose a woman); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
+`items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows)
+(`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`).

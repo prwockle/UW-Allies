@@ -41,6 +41,7 @@ namespace UWCoop
         private int miHits;
         private float mfNextHit;
         private int miLastHp = int.MinValue;
+        private int miLastXp = int.MinValue;
         private int miLastTargetHp = int.MinValue;
         private int miWatchIndex = -1;
         private string msLastTargetState = string.Empty;
@@ -150,6 +151,14 @@ namespace UWCoop
                     Debug.Log("[Coop] my hit points: " + miLastHp + " -> " + lOPlayer.Vitals.CurrentHP);
 
                 miLastHp = lOPlayer.Vitals.CurrentHP;
+            }
+
+            if (lOPlayer != null && lOPlayer.Vitals != null && lOPlayer.Vitals.Experience != miLastXp)
+            {
+                if (miLastXp != int.MinValue)
+                    Debug.Log("[Coop] my experience: " + miLastXp + " -> " + lOPlayer.Vitals.Experience + " (level " + lOPlayer.Vitals.Level + ")");
+
+                miLastXp = lOPlayer.Vitals.Experience;
             }
 
             fPickWatch();
@@ -339,6 +348,13 @@ namespace UWCoop
             if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f)
                 return;
 
+            if (mOOptions.Levels)
+            {
+                fLevelScenario(pOLoader);
+
+                return;
+            }
+
             if (mOOptions.Items)
             {
                 fItemScenario(pOLoader);
@@ -387,6 +403,85 @@ namespace UWCoop
 
             if (Time.unscaledTime - mfRemoteStillSince > 2f && (!mbFaced || Vector3.Distance(lORemoteFlat, mOFacedTarget) > 8f))
                 fFace(lORemoteFeet, "the other player");
+        }
+
+        // Levels: ten seconds in, the host changes to level 2 (what a flight of stairs does to the loader); the client has to
+        // follow by itself. At 35 s the client changes back to level 1's start; the host has to follow.
+        private bool mbLevelOut;
+        private bool mbLevelBack;
+
+        private void fLevelScenario(UWLevelLoader pOLoader)
+        {
+            float lfSince = Time.unscaledTime - mOSession.InGameSince;
+
+            if (mOSession.IsHost && !mbLevelOut && lfSince > 10f && mOSession.HasRemote && mOSession.Remote.Level == pOLoader.CurrentLevelIndex)
+            {
+                mbLevelOut = true;
+
+                if (!fOpenTile(pOLoader, 1, out int liX, out int liY))
+                {
+                    Debug.Log("[Coop] scenario: no open tile found on level 2");
+
+                    return;
+                }
+
+                Debug.Log("[Coop] scenario: the host changes to level 2, tile (" + liX + "," + liY + ")");
+                pOLoader.TravelTo(1, liX, liY);
+            }
+            else if (!mOSession.IsHost && !mbLevelBack && lfSince > 35f && pOLoader.CurrentLevelIndex == 1)
+            {
+                mbLevelBack = true;
+                Debug.Log("[Coop] scenario: the client changes back to level 1");
+                pOLoader.TravelTo(0, 32, 2);
+            }
+        }
+
+        // An open tile with open tiles all round it, nearest the middle of the level's map.
+        private static bool fOpenTile(UWLevelLoader pOLoader, int piLevel, out int piX, out int piY)
+        {
+            piX = 0;
+            piY = 0;
+
+            UWLevel lOLevel = pOLoader.UWDataImporter != null && piLevel < pOLoader.UWDataImporter.Levels.Count ? pOLoader.UWDataImporter.Levels[piLevel] : null;
+
+            if (lOLevel == null)
+                return false;
+
+            for (int liRadius = 0; liRadius < UWWorldScale.TilesPerAxis / 2; liRadius++)
+            {
+                for (int liDy = -liRadius; liDy <= liRadius; liDy++)
+                {
+                    for (int liDx = -liRadius; liDx <= liRadius; liDx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(liDx), Mathf.Abs(liDy)) != liRadius)
+                            continue;
+
+                        int liX = UWWorldScale.TilesPerAxis / 2 + liDx;
+                        int liY = UWWorldScale.TilesPerAxis / 2 + liDy;
+                        bool lbOpen = true;
+
+                        for (int liNy = -1; liNy <= 1 && lbOpen; liNy++)
+                        {
+                            for (int liNx = -1; liNx <= 1 && lbOpen; liNx++)
+                            {
+                                UWTile lOTile = lOLevel.GetTile(liX + liNx, liY + liNy);
+
+                                lbOpen = lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.open;
+                            }
+                        }
+
+                        if (lbOpen)
+                        {
+                            piX = liX;
+                            piY = liY;
+
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
         }
 
         // Both players go next to the nearest loose item. The client takes it out of the world (what a pickup does to the
@@ -702,7 +797,7 @@ namespace UWCoop
                 mfNextHit = Time.unscaledTime + (miHits == 0 ? 10f : 1.5f);
                 miHits++;
                 Debug.Log("[Coop] scenario: blow " + miHits + " on creature " + miTargetIndex + " (its hit points here: " + lOTarget.Record.HitPoints + ")");
-                UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(4));
+                UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(mOOptions.Slay && miHits == 3 ? 250 : 4));
             }
 
             if (mOOptions.Kill && mOSession.IsHost && !mbKilled && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f)
@@ -891,7 +986,9 @@ namespace UWCoop
                 ? mfItemSeenAt >= 0f && Time.unscaledTime - mfItemSeenAt > 5f
                 : mbPutDown && Time.unscaledTime - mfPutAt > 5f;
 
-            bool lbReady = mOOptions.Items
+            bool lbReady = mOOptions.Levels
+                ? Time.unscaledTime - mOSession.InGameSince > 70f
+                : mOOptions.Items
                 ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterItems) || mbNoItem
                 : mOOptions.Door
                 ? (mbApproached && mbFaced && Time.unscaledTime - mfFacedAt > 0.3f && lbAfterDoor) || mbNoDoor

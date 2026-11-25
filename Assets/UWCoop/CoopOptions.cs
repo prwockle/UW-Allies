@@ -11,6 +11,7 @@ namespace UWCoop
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
     //   -coop-nohud                no status text
+    //   -coop-xp killer            experience for a kill goes to whoever struck the blow (default: both players get it)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -22,8 +23,11 @@ namespace UWCoop
     //   -coop-kill                 with -coop-creature: the host kills it after a while; shots wait for the remains
     //   -coop-fight                with -coop-creature: nearest hostile creature; the host stays, the client goes
     //                              next to it and hits it a few times
+    //   -coop-slay                 with -coop-fight: the client's third blow kills it (experience goes to the client)
     //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
     //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
+    //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
+    //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
     //                              later puts a candle there, the way its pickup and drop would
     //   -coop-pace                 walk about: two steps forward, a half turn, two steps, a half turn back (the game's own
@@ -41,6 +45,7 @@ namespace UWCoop
         public string Name = Environment.UserName;
         public Key ChatKey = Key.Y;
         public bool NoHud;
+        public bool XpKillerOnly;
 
         public bool AutoStart;
         public bool Female;
@@ -52,9 +57,11 @@ namespace UWCoop
         public bool Kill;
         public bool Fight;
         public bool FightHost;
+        public bool Slay;
         public bool Door;
         public bool Items;
         public bool Pace;
+        public bool Levels;
         public int Burst = 1;
         public string SheetPath;
         public string ShotPath;
@@ -63,7 +70,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -103,6 +110,7 @@ namespace UWCoop
                 lOOptions.ChatKey = leKey;
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
+            lOOptions.XpKillerOnly = string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
             lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
             lOOptions.Female = fHas(pyArgs, "-coop-female");
             lOOptions.Say = fValue(pyArgs, "-coop-say");
@@ -112,11 +120,13 @@ namespace UWCoop
             lOOptions.Door = fHas(pyArgs, "-coop-door");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");
+            lOOptions.Levels = fHas(pyArgs, "-coop-levels");
 
             if (int.TryParse(fValue(pyArgs, "-coop-burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liBurst) && liBurst > 1)
                 lOOptions.Burst = Math.Min(liBurst, 20);
             lOOptions.SheetPath = fValue(pyArgs, "-coop-sheet");
             lOOptions.FightHost = fHas(pyArgs, "-coop-fight-host");
+            lOOptions.Slay = fHas(pyArgs, "-coop-slay");
             lOOptions.Fight = fHas(pyArgs, "-coop-fight") || lOOptions.FightHost;
             lOOptions.ShotPath = fValue(pyArgs, "-coop-shot");
 

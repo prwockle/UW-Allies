@@ -1524,7 +1524,8 @@ namespace UWDataImport.UWData
 				? World.Player.Vitals
 				: null;
 
-			if (lOVitals != null)
+			// Co-op: the hook sends the other player his share, and may say this one gets none.
+			if (lOVitals != null && (UWCoopHooks.KillRewarded == null || !UWCoopHooks.KillRewarded(mONpc.ID, mORecord.IsStrong, World.LevelIndex + 1)))
 				lOVitals.AwardKillExperience(mOStats, mORecord.IsStrong, World.LevelIndex + 1);
 
 			fCommitDeath(null);

@@ -65,6 +65,16 @@ namespace UWCoop
             mOSent.Clear();
         }
 
+        // This machine changed level: the objects made here (net ids) belong to the old one.
+        public void LevelChanged()
+        {
+            mOSent.Clear();
+            mOIdOf.Clear();
+            mOObjectOf.Clear();
+            mOLocalPlaced.Clear();
+            miNext = FirstDynamic;
+        }
+
         // ------------------------------------------------------------------ host
 
         public int HostTick(CoopNet pONet, UWLevelLoader pOLoader, uint puTick, bool pbWithCheck)
