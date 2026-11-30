@@ -41,7 +41,8 @@ using UnderworldRevisited.Build;
 public static class UWSavegameWriter
 {
     /// <summary>Returns null on success, otherwise an error message.</summary>
-    public static string Save(int piSlot, string psDescription)
+    // Co-op: psFolder writes the game into that folder instead of a slot (the world sent to a joining player).
+    public static string Save(int piSlot, string psDescription, string psFolder = null)
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
@@ -51,7 +52,7 @@ public static class UWSavegameWriter
         DataImport lOData = lOLoader.UWDataImporter;
 
         string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-        string lsTarget = UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot);
+        string lsTarget = psFolder ?? UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot);
 
         Camera lOCamera = Camera.main;
 
@@ -127,6 +128,10 @@ public static class UWSavegameWriter
 
         Debug.Log(string.Format("[Savegame] SAVE{0} \"{1}\" written: level {2}, tile {3}/{4}.",
             piSlot, psDescription, lOLoader.CurrentLevelIndex + 1, lOTile.X, lOTile.Y));
+
+        // Co-op: a save into a slot is news for the other player.
+        if (psFolder == null && UWCoopHooks.GameSaved != null)
+            UWCoopHooks.GameSaved(piSlot, psDescription);
 
         return null;
     }

@@ -11,7 +11,9 @@ namespace UWCoop
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
     //   -coop-nohud                no status text
-    //   -coop-downed SECONDS       how long a player stays down before really dying (default 60)
+    //   -coop-saves FOLDER         save slots of this copy's own (two copies on one PC otherwise share the game's four)
+    //   -coop-join-wait SECONDS    client: time in the dungeon before it fetches the host's world (default 2)
+    //   -coop-downed SECONDS      how long a player stays down before really dying (default 60)
     //   -coop-revivekey KEY        hold it next to a downed player to revive them (default R)
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //
@@ -51,6 +53,11 @@ namespace UWCoop
         public bool NoHud;
         public bool XpKillerOnly;
         public float DownSeconds = 60f;
+        public string SavesFolder;
+        public float JoinWait = 2f;
+        public bool WorldChange;
+        public bool Carry;
+        public bool SaveLoad;
         public Key ReviveKey = Key.R;
         public bool DownSelf;
         public bool AutoRevive;
@@ -78,7 +85,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || DownSelf || AutoRevive || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -118,6 +125,14 @@ namespace UWCoop
                 lOOptions.ChatKey = leKey;
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
+            lOOptions.SavesFolder = fValue(pyArgs, "-coop-saves");
+            lOOptions.WorldChange = fHas(pyArgs, "-coop-world");
+            lOOptions.Carry = fHas(pyArgs, "-coop-carry");
+            lOOptions.SaveLoad = fHas(pyArgs, "-coop-saveload");
+
+            if (float.TryParse(fValue(pyArgs, "-coop-join-wait"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfJoinWait) && lfJoinWait >= 0f)
+                lOOptions.JoinWait = lfJoinWait;
+
             lOOptions.DownSelf = fHas(pyArgs, "-coop-down");
             lOOptions.AutoRevive = fHas(pyArgs, "-coop-autorevive");
 

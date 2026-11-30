@@ -40,7 +40,7 @@ namespace UWCoop
 
         private static bool fActive(CoopSession pOSession)
         {
-            return pOSession != null && pOSession.IsHost && pOSession.HelloOk && pOSession.HasRemote && pOSession.InGame && pOSession.Loader != null
+            return pOSession != null && pOSession.IsHost && pOSession.HelloOk && pOSession.PartnerInWorld && pOSession.InGame && pOSession.Loader != null
                 && pOSession.Remote.Level == pOSession.Loader.CurrentLevelIndex && pOSession.Remote.HitPoints > 0;
         }
 
@@ -179,7 +179,7 @@ namespace UWCoop
         {
             CoopSession lOSession = CoopSession.Instance;
 
-            if (lOSession == null || !lOSession.IsHost || !lOSession.HelloOk || !lOSession.HasRemote || !lOSession.InGame || lOSession.Loader == null
+            if (lOSession == null || !lOSession.IsHost || !lOSession.HelloOk || !lOSession.PartnerInWorld || !lOSession.InGame || lOSession.Loader == null
                 || lOSession.Remote.Level != lOSession.Loader.CurrentLevelIndex)
                 return false;
 

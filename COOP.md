@@ -30,8 +30,24 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 
 Not done yet: switches and levers used by the client (their world effects are forwarded only as the objects they
 change; terrain changes by triggers are not synced), changes inside a container the client carries, creatures the host
-makes while playing (summons, spawns), area and summon spells aimed at the client's player, conversations, saves and
-joining a running game, sleeping.
+makes while playing (summons, spawns), area and summon spells aimed at the client's player, conversations at the same
+time, sleeping.
+
+## Saving and joining
+
+The world is the **host's**; each character belongs to its player.
+
+- A client that is in the dungeon but not yet in the host's world asks for it. The host saves its game into a temporary
+  folder (never a save slot) and sends `LEV.ARK`, `PLAYER.DAT` and `BGLOBALS.DAT`. The client saves its own game into a
+  temporary folder, takes the host's `LEV.ARK` and `BGLOBALS.DAT`, copies the host's place, quest flags, variables,
+  story bits, difficulty, alarm and clock into its own `PLAYER.DAT` (character and inventory stay), and has the game
+  restore that (`CoopJoin`).
+- When either player loads or starts another game, the client fetches the host's world again.
+- Saving: each player uses the game's own save. The host's save is announced in the chat. To go on later, the host loads
+  its save, the client loads its own (or any character) and joins.
+- Until the client is in the host's world, the feeds, level follow, creature targets, experience and downed state treat
+  it as not there.
+- Two copies on one PC share the game's four save slots: `-coop-saves FOLDER` gives a copy its own.
 
 All code is in `Assets/UWCoop/` and starts only from the command line.
 
@@ -43,17 +59,20 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-chatkey KEY` | opens the chat line (default Y) |
 | `-coop-nohud` | no status text |
 | `-coop-xp killer` | experience for a kill goes only to whoever struck the blow (default: both) |
+| `-coop-saves FOLDER` | save slots of this copy's own |
+| `-coop-join-wait SECONDS` | client: time in the dungeon before it fetches the host's world (default 2) |
 | `-coop-downed SECONDS` | how long a player stays down before really dying (default 60) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
-`-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`,
-`-coop-shot-delay S`, `-coop-quit S`.
+`-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-pace`,
+`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
 
-Wire protocol version 6. A pose carries the player's position, facing, level, hit points (now and most), whether a
-weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down). `Revive` (no payload)
-tells a downed player they were revived.
+Wire protocol version 7. A pose carries the player's position, facing, level, hit points (now and most), whether a
+weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
+host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
+deflated file pack) and `WorldChanged` carry the join.
 
 ## Design
 
@@ -84,7 +103,9 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    (3 small edits: the fields and method, the no-brain branch of `Update`, the view direction).
 8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
    would have had when the downed state ends without a revival (about 10 lines).
-9. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+9. `UWSavegameWriter.cs` `Save`: an optional folder instead of a slot (the world to send), and
+   `UWCoopHooks.GameSaved` after a save into a slot (about 6 lines).
+10. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step and the character creation screen's private steps (`CoopTest`).
 
 ## Testing
@@ -93,7 +114,8 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
-revives: the game's death follows) (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
+`saveload` (then the host saves and loads, the client follows). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`).

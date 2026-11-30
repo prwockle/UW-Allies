@@ -38,6 +38,11 @@ namespace UWCoop
 
         public CoopDowned Down { get; } = new CoopDowned();
 
+        public CoopJoin Join { get; } = new CoopJoin();
+
+        // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
+        public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
+
         public int StrikesSent { get; set; }
 
         public int StrikesTaken { get; private set; }
@@ -117,6 +122,8 @@ namespace UWCoop
         private uint muWorldTick;
         private int miRemoteLevelSeen = -1;
         private int miLocalLevelSeen = -1;
+        private bool mbRemoteInWorld;
+        private bool mbAwaitRejoin;
         private readonly List<byte[]> mOEntries = new List<byte[]>();
         private readonly List<KeyValuePair<byte, uint>> mOChecks = new List<KeyValuePair<byte, uint>>();
         private readonly List<uint> mOWorldChunks = new List<uint>();
@@ -135,10 +142,23 @@ namespace UWCoop
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
 
+            // -coop-saves: save slots of this copy's own (two copies on one PC otherwise share the game's four slots).
+            if (!string.IsNullOrEmpty(Options.SavesFolder) && UnderworldRevisited.UWSettings.Instance != null)
+            {
+                System.IO.Directory.CreateDirectory(Options.SavesFolder);
+                UnderworldRevisited.UWSettings.Instance.SavegameFolder = Options.SavesFolder;
+                Debug.Log("[Coop] save slots of this copy: " + UnderworldRevisited.UWSettings.Instance.SavegameRoot);
+            }
+
             if (Options.Host)
             {
                 Net.StartHost(Options.Port);
                 CoopCombat.Install();
+                UWCoopHooks.GameSaved = (piSlot, psName) =>
+                {
+                    if (Instance != null && Instance.HelloOk)
+                        Instance.Say("I saved the game (slot " + piSlot + "). Save yours too.");
+                };
             }
             else
             {
@@ -159,6 +179,7 @@ namespace UWCoop
 
             CoopCombat.Uninstall();
             UWCoopHooks.PlayerDown = null;
+            UWCoopHooks.GameSaved = null;
             Down.Reset();
             mOHud.Destroy();
             Net.Stop();
@@ -201,6 +222,7 @@ namespace UWCoop
                     Debug.Log("[Coop] in the dungeon: level index " + lOLoader.CurrentLevelIndex);
                 }
 
+                Join.Tick(this, lOLoader);
                 fDrainPendingChat();
                 fSendPose(lOLoader);
                 fUpdateAvatar(lOLoader);
@@ -259,6 +281,9 @@ namespace UWCoop
                         HelloOk = false;
                         HasRemote = false;
                         PeerName = string.Empty;
+                        mbRemoteInWorld = false;
+                        mbAwaitRejoin = false;
+                        Join.Disconnected();
 
                         if (Avatar != null)
                             Avatar.Hide();
@@ -283,6 +308,16 @@ namespace UWCoop
                                 miRemoteLevelSeen = lOPose.Level;
                                 fResendAll();
                             }
+
+                            // The other player came into (or left) the host's world: the feeds start over.
+                            if (lOPose.InWorld != mbRemoteInWorld)
+                            {
+                                mbRemoteInWorld = lOPose.InWorld;
+                                fResendAll();
+                            }
+
+                            if (!lOPose.InWorld)
+                                mbAwaitRejoin = false;
 
                             Remote = lOPose;
                             HasRemote = true;
@@ -365,6 +400,24 @@ namespace UWCoop
                             RewardsTaken++;
                             CoopCombat.OnKillReward(lOReward);
                         }
+
+                        break;
+
+                    case CoopProtocol.Msg.WorldRequest:
+                        if (HelloOk)
+                            Join.OnRequest(this);
+
+                        break;
+
+                    case CoopProtocol.Msg.WorldPack:
+                        if (HelloOk && CoopProtocol.TryDecodeWorldPack(lyMessage, out uint luPack, out int liTotal, out int liAt, out byte[] lyPiece))
+                            Join.OnPiece(this, luPack, liTotal, liAt, lyPiece);
+
+                        break;
+
+                    case CoopProtocol.Msg.WorldChanged:
+                        if (HelloOk)
+                            Join.OnWorldChanged(this);
 
                         break;
 
@@ -474,7 +527,7 @@ namespace UWCoop
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.CurrentHP, 0, ushort.MaxValue);
                 pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
-                pOPose.Flags = (byte)((lOCharacter.IsMale ? 0 : 1) | (Down.IsDown ? 2 : 0));
+                pOPose.Flags = (byte)((lOCharacter.IsMale ? 0 : 1) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0));
             }
 
             LocalFeet = lOFeet;
@@ -565,9 +618,29 @@ namespace UWCoop
             Doors.ResendAll();
         }
 
+        // Another game was loaded or started on this machine: what was known about the old one's objects is no use.
+        public void ForgetWorld()
+        {
+            mbPuppets = false;
+            miLocalLevelSeen = -1;
+            miAvatarBuiltLevel = -1;
+            World.LevelChanged();
+            Creatures.LevelChanged();
+            Levels.Reset();
+            fResendAll();
+        }
+
+        // Host: the other player has to fetch the world again; until their pose says they know, they are not in it.
+        public void TellWorldChanged()
+        {
+            mbAwaitRejoin = true;
+            Net.Send(CoopProtocol.EncodeWorldChanged());
+            Debug.Log("[Coop] another game here now: told " + PeerName);
+        }
+
         private void fHostCreatures(UWLevelLoader pOLoader)
         {
-            if (!IsHost || !HelloOk || !HasRemote || Remote.Level != pOLoader.CurrentLevelIndex)
+            if (!IsHost || !HelloOk || !PartnerInWorld || Remote.Level != pOLoader.CurrentLevelIndex)
                 return;
 
             if (Time.unscaledTime >= mfNextCreatureTick)
@@ -643,7 +716,7 @@ namespace UWCoop
 
         private void fOnCreatures(byte[] pyMessage)
         {
-            if (IsHost || !HelloOk || !InGame)
+            if (IsHost || !HelloOk || !InGame || !Join.InWorld)
                 return;
 
             mOEntries.Clear();
@@ -701,7 +774,7 @@ namespace UWCoop
             if (!mbPuppets)
                 return;
 
-            if (!InGame || !HelloOk || !HasRemote || pOLoader == null || pOLoader.CurrentLevelIndex != miPuppetLevel)
+            if (!InGame || !HelloOk || !HasRemote || !Join.InWorld || pOLoader == null || pOLoader.CurrentLevelIndex != miPuppetLevel)
             {
                 mbPuppets = false;
                 Debug.Log("[Coop] creatures run on their own again");
@@ -814,7 +887,7 @@ namespace UWCoop
                     {
                         mlsStatus.Add(PeerName + (HasRemote ? ", level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP"
                             + (Remote.Downed ? " DOWN" : string.Empty) : string.Empty));
-                        mlsStatus.Add(Options.ChatKey + ": chat");
+                        mlsStatus.Add(!IsHost && InGame && !Join.InWorld ? "Joining " + PeerName + "'s world..." : Options.ChatKey + ": chat");
                     }
 
                     break;

@@ -41,7 +41,7 @@ namespace UWCoop
         // The game asks (UWCoopHooks.PlayerDown): true = this player goes down instead of dying.
         public bool TryTakeDeath(CoopSession pOSession)
         {
-            if (IsDown || pOSession == null || !pOSession.HelloOk || !pOSession.HasRemote || pOSession.Remote.Downed || pOSession.Remote.HitPoints <= 0)
+            if (IsDown || pOSession == null || !pOSession.HelloOk || !pOSession.PartnerInWorld || !pOSession.Join.InWorld || pOSession.Remote.Downed || pOSession.Remote.HitPoints <= 0)
                 return false;
 
             IsDown = true;
@@ -195,7 +195,7 @@ namespace UWCoop
 
             UWCharacter lOPlayer = UWScene.Character;
 
-            if (!pOSession.HelloOk || !pOSession.HasRemote || !pOSession.Remote.Downed || pOLoader == null || lOPlayer == null || lOPlayer.Vitals == null
+            if (!pOSession.HelloOk || !pOSession.PartnerInWorld || !pOSession.Join.InWorld || !pOSession.Remote.Downed || pOLoader == null || lOPlayer == null || lOPlayer.Vitals == null
                 || lOPlayer.Vitals.CurrentHP <= 0 || pOSession.Remote.Level != pOLoader.CurrentLevelIndex)
             {
                 mfReviveHeld = 0f;

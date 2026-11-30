@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 
 namespace UWCoop
@@ -9,7 +10,12 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 6;
+        public const ushort Version = 7;
+
+        // The whole world sent to a joining player, deflated; larger is not a world.
+        public const int MaxWorldPack = 4 * 1024 * 1024;
+
+        private const int WorldPackPiece = 3800;
 
         public const int MaxFrame = 4096;
 
@@ -31,6 +37,9 @@ namespace UWCoop
             Placed = 14,
             KillReward = 15,
             Revive = 16,
+            WorldRequest = 17,
+            WorldPack = 18,
+            WorldChanged = 19,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -73,6 +82,9 @@ namespace UWCoop
             public bool Female => (Flags & 1) != 0;
 
             public bool Downed => (Flags & 2) != 0;
+
+            // Bit 2: this player is playing in the host's world (the host always; a joining player once it has it).
+            public bool InWorld => (Flags & 4) != 0;
         }
 
         // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
@@ -203,6 +215,133 @@ namespace UWCoop
         }
 
         // To a downed player: the sender has revived you.
+        // ------------------------------------------------------------------ joining the host's world
+
+        // Client to host: send me your world.
+        public static byte[] EncodeWorldRequest()
+        {
+            return fBuild(Msg.WorldRequest, w => { });
+        }
+
+        // Host to client: the host now plays another game (a load, a new game); ask for the world again.
+        public static byte[] EncodeWorldChanged()
+        {
+            return fBuild(Msg.WorldChanged, w => { });
+        }
+
+        // The world pack in pieces: pack number, whole length, where this piece goes, the piece.
+        public static List<byte[]> EncodeWorldPack(uint puPack, byte[] pyBlob)
+        {
+            List<byte[]> lOFrames = new List<byte[]>();
+
+            for (int liAt = 0; liAt < pyBlob.Length; liAt += WorldPackPiece)
+            {
+                int liFrom = liAt;
+                int liLength = Math.Min(WorldPackPiece, pyBlob.Length - liFrom);
+
+                lOFrames.Add(fBuild(Msg.WorldPack, w =>
+                {
+                    w.Write(puPack);
+                    w.Write(pyBlob.Length);
+                    w.Write(liFrom);
+                    w.Write((ushort)liLength);
+                    w.Write(pyBlob, liFrom, liLength);
+                }));
+            }
+
+            return lOFrames;
+        }
+
+        public static bool TryDecodeWorldPack(byte[] pyPayload, out uint puPack, out int piTotal, out int piAt, out byte[] pyPiece)
+        {
+            uint luPack = 0;
+            int liTotal = 0;
+            int liAt = 0;
+            byte[] lyPiece = null;
+            bool lbOk = fRead(pyPayload, Msg.WorldPack, r =>
+            {
+                luPack = r.ReadUInt32();
+                liTotal = r.ReadInt32();
+                liAt = r.ReadInt32();
+
+                int liLength = r.ReadUInt16();
+
+                lyPiece = r.ReadBytes(liLength);
+
+                if (lyPiece.Length != liLength)
+                    lyPiece = null;
+            });
+
+            puPack = luPack;
+            piTotal = liTotal;
+            piAt = liAt;
+            pyPiece = lyPiece;
+
+            return lbOk && lyPiece != null;
+        }
+
+        // Named files, deflated into one blob (a savegame is mostly zeros).
+        public static byte[] PackFiles(List<KeyValuePair<string, byte[]>> pOFiles)
+        {
+            using (MemoryStream lOOut = new MemoryStream())
+            {
+                using (DeflateStream lODeflate = new DeflateStream(lOOut, CompressionLevel.Fastest, true))
+                using (BinaryWriter lOWriter = new BinaryWriter(lODeflate, Encoding.UTF8))
+                {
+                    lOWriter.Write(pOFiles.Count);
+
+                    foreach (KeyValuePair<string, byte[]> lOFile in pOFiles)
+                    {
+                        lOWriter.Write(lOFile.Key);
+                        lOWriter.Write(lOFile.Value.Length);
+                        lOWriter.Write(lOFile.Value);
+                    }
+                }
+
+                return lOOut.ToArray();
+            }
+        }
+
+        // Null when the blob is not a pack. Names come back as sent; the caller takes only the ones it knows.
+        public static Dictionary<string, byte[]> UnpackFiles(byte[] pyBlob)
+        {
+            try
+            {
+                using (MemoryStream lOIn = new MemoryStream(pyBlob, false))
+                using (DeflateStream lODeflate = new DeflateStream(lOIn, CompressionMode.Decompress))
+                using (BinaryReader lOReader = new BinaryReader(lODeflate, Encoding.UTF8))
+                {
+                    Dictionary<string, byte[]> lOFiles = new Dictionary<string, byte[]>();
+                    int liCount = lOReader.ReadInt32();
+
+                    if (liCount < 0 || liCount > 8)
+                        return null;
+
+                    for (int liAt = 0; liAt < liCount; liAt++)
+                    {
+                        string lsName = lOReader.ReadString();
+                        int liLength = lOReader.ReadInt32();
+
+                        if (liLength < 0 || liLength > MaxWorldPack)
+                            return null;
+
+                        byte[] lyData = lOReader.ReadBytes(liLength);
+
+                        if (lyData.Length != liLength)
+                            return null;
+
+                        lOFiles[lsName] = lyData;
+                    }
+
+                    return lOFiles;
+                }
+            }
+            catch (Exception lOError) when (lOError is EndOfStreamException || lOError is IOException || lOError is InvalidDataException)
+            {
+                return null;
+            }
+        }
+
         public static byte[] EncodeRevive()
         {
             return fBuild(Msg.Revive, w => { });

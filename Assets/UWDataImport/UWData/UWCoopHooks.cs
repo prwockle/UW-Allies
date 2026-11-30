@@ -24,5 +24,8 @@ namespace UWDataImport.UWData
 		// The player's hit points reached zero and the game is about to start his death: true when the co-op layer takes
 		// it over (the player goes down and can be revived by the other one instead).
 		public static Func<bool> PlayerDown;
+
+		// The game was saved into a slot (slot 1-4, the name typed).
+		public static Action<int, string> GameSaved;
 	}
 }

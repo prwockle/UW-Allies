@@ -32,7 +32,7 @@ namespace UWCoop
 
         public void Tick(CoopSession pOSession, UWLevelLoader pOLoader)
         {
-            if (!pOSession.HelloOk || !pOSession.HasRemote || !pOSession.InGame || pOLoader == null || pOLoader.CurrentLevel == null)
+            if (!pOSession.HelloOk || !pOSession.PartnerInWorld || !pOSession.Join.InWorld || !pOSession.InGame || pOLoader == null || pOLoader.CurrentLevel == null)
             {
                 mfSplitSince = -1f;
 

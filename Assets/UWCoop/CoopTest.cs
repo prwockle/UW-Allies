@@ -99,6 +99,7 @@ namespace UWCoop
                 fWatchHealth();
                 fSay();
                 fApproachAndFace(mOSession.Loader);
+                fJoinScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
                 fShot(mOSession.Loader);
@@ -911,6 +912,167 @@ namespace UWCoop
             mbFaced = true;
             mOFacedTarget = new Vector3(pOTarget.x, 0f, pOTarget.z);
             mfFacedAt = Time.unscaledTime;
+        }
+
+        // ------------------------------------------------------------------ joining and keeping one world
+
+        private int miWorldStep;
+        private bool mbCarried;
+        private float mfTogetherSince = -1f;
+        private int miSummaries;
+        private int miSaveStep;
+        private float mfSaveStepAt;
+
+        private void fJoinScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.WorldChange && !mOOptions.Carry && !mOOptions.SaveLoad)
+                return;
+
+            float lfSince = Time.unscaledTime - mOSession.InGameSince;
+
+            // Host, before the other player comes: a quest flag, a variable, torches by the start, then off to level 2.
+            if (mOOptions.WorldChange && mOSession.IsHost)
+            {
+                if (miWorldStep == 0 && lfSince > 5f)
+                {
+                    miWorldStep = 1;
+                    UWQuestFlags.Set(5, 1);
+                    UWGameVariables.Set(10, 7);
+
+                    bool lbA = pOLoader.SpawnObjectById(UWObjectIds.Torch, 31, 2, UWWorldEdit.Arrival.PutDown);
+                    bool lbB = pOLoader.SpawnObjectById(UWObjectIds.Torch, 33, 2, UWWorldEdit.Arrival.PutDown);
+
+                    Debug.Log("[Coop] scenario: host set quest flag 5 and variable 10, torches " + lbA + " " + lbB);
+                }
+                else if (miWorldStep == 1 && lfSince > 7f && fOpenTile(pOLoader, 1, out int liX, out int liY))
+                {
+                    miWorldStep = 2;
+                    Debug.Log("[Coop] scenario: host changes to level 2, tile (" + liX + "," + liY + ")");
+                    pOLoader.TravelTo(1, liX, liY);
+                }
+            }
+
+            // Client, before it has the host's world: something in the backpack and some experience of its own.
+            if (mOOptions.Carry && !mOSession.IsHost && !mbCarried && !mOSession.Join.InWorld && lfSince > 1f)
+            {
+                mbCarried = true;
+
+                UWObject lOItem = null;
+
+                for (int liY = 0; liY < UWWorldScale.TilesPerAxis && lOItem == null; liY++)
+                {
+                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis && lOItem == null; liX++)
+                    {
+                        UWTile lOTile = pOLoader.CurrentLevel.GetTile(liX, liY);
+
+                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                            continue;
+
+                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        {
+                            // Something plain to carry: a light, food, a weapon (0x80-0xBF), no container.
+                            if (lOObject != null && !(lOObject is UWNpc) && ((lOObject.ID >= 0x90 && lOObject.ID < 0xC0) || (lOObject.ID > 0 && lOObject.ID < 0x20)))
+                            {
+                                lOItem = lOObject;
+
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                bool lbTaken = lOItem != null && pOLoader.WorldEdit.Remove(lOItem) && UWScene.Inventory.TryAddToBackpack(lOItem);
+
+                UWScene.Character.Vitals.ChangeExperience(321, 1);
+                Debug.Log("[Coop] scenario: carrying object 0x" + (lOItem != null ? lOItem.ID.ToString("X2") : "--") + " -> " + lbTaken);
+                Debug.Log("[Coop] scenario: before joining: " + fSummary(pOLoader));
+            }
+
+            // Both, a few seconds after they are in one world: what each sees.
+            bool lbTogether = mOSession.IsHost ? mOSession.PartnerInWorld : mOSession.Join.InWorld;
+
+            if (!lbTogether)
+            {
+                mfTogetherSince = -1f;
+            }
+            else
+            {
+                if (mfTogetherSince < 0f)
+                    mfTogetherSince = Time.unscaledTime;
+                else if (Time.unscaledTime - mfTogetherSince > 6f && miSummaries == mOSession.Join.Joins + mOSession.Join.Sent - 1)
+                {
+                    miSummaries++;
+                    Debug.Log("[Coop] scenario: together (" + miSummaries + "): " + fSummary(pOLoader));
+                }
+            }
+
+            // Save and load: the host saves into slot 1 (its own save folder in tests), changes the world, loads slot 1.
+            if (mOOptions.SaveLoad && mOSession.IsHost && miSummaries >= 1)
+            {
+                if (miSaveStep == 0)
+                {
+                    miSaveStep = 1;
+                    mfSaveStepAt = Time.unscaledTime;
+
+                    string lsRoot = UnderworldRevisited.UWSettings.Instance.SavegameRoot;
+
+                    // Never into the game's real slots.
+                    if (string.IsNullOrEmpty(mOOptions.SavesFolder) || lsRoot == null || !lsRoot.StartsWith(mOOptions.SavesFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    {
+                        Debug.LogWarning("[Coop] scenario: no save folder of this copy's own, not saving (" + lsRoot + ")");
+                        miSaveStep = 99;
+
+                        return;
+                    }
+
+                    Debug.Log("[Coop] scenario: host saves into slot 1 of " + lsRoot + " -> " + (UWSavegameWriter.Save(1, "coop test") ?? "ok"));
+                }
+                else if (miSaveStep == 1 && Time.unscaledTime - mfSaveStepAt > 3f)
+                {
+                    miSaveStep = 2;
+                    mfSaveStepAt = Time.unscaledTime;
+                    UWQuestFlags.Set(6, 1);
+                    UWGameVariables.Set(10, 9);
+                    Debug.Log("[Coop] scenario: host changes the world after saving (quest flag 6, variable 10 = 9)");
+                }
+                else if (miSaveStep == 2 && Time.unscaledTime - mfSaveStepAt > 3f)
+                {
+                    miSaveStep = 3;
+                    Debug.Log("[Coop] scenario: host loads slot 1 -> " + UWSavegameSlots.Restore(UnderworldRevisited.UWSettings.Instance.SavegameRoot, 1));
+                }
+            }
+        }
+
+        private static string fSummary(UWLevelLoader pOLoader)
+        {
+            UWCharacter lOPlayer = UWScene.Character;
+            UWInventory lOInventory = UWScene.Inventory;
+            UWPlayerData lOData = pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.InitialPlayer : null;
+            System.Text.StringBuilder lOCarried = new System.Text.StringBuilder();
+
+            if (lOInventory != null)
+            {
+                foreach (UWObject lOObject in lOInventory.Backpack)
+                {
+                    if (lOObject != null)
+                        lOCarried.Append("0x").Append(lOObject.ID.ToString("X2")).Append(' ');
+                }
+            }
+
+            UWTilePos lOTile = UWScene.Player != null ? pOLoader.WorldPositionToTile(UWScene.Player.transform.position) : default;
+            UWTile lOStart = pOLoader.UWDataImporter.Levels[0].GetTile(31, 2);
+            int liTorches = 0;
+
+            foreach (UWObject lOObject in lOStart.ObjectsInTile)
+            {
+                if (lOObject != null && lOObject.ID == UWObjectIds.Torch)
+                    liTorches++;
+            }
+
+            return "name '" + (lOData != null ? lOData.Name : "?") + "', male " + (lOPlayer != null && lOPlayer.IsMale) + ", experience "
+                + (lOPlayer != null ? lOPlayer.Vitals.Experience : -1) + ", backpack [" + lOCarried.ToString().Trim() + "], quest 5=" + UWQuestFlags.Get(5)
+                + " 6=" + UWQuestFlags.Get(6) + ", variable 10=" + UWGameVariables.Get(10) + ", level " + (pOLoader.CurrentLevelIndex + 1)
+                + " tile (" + lOTile.X + "," + lOTile.Y + "), torches on level 1 tile (31,2): " + liTorches;
         }
 
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
