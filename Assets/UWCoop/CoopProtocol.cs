@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 7;
+        public const ushort Version = 8;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -40,6 +40,8 @@ namespace UWCoop
             WorldRequest = 17,
             WorldPack = 18,
             WorldChanged = 19,
+            MapNotes = 20,
+            Flights = 21,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -340,6 +342,131 @@ namespace UWCoop
             {
                 return null;
             }
+        }
+
+        // ------------------------------------------------------------------ map notes
+
+        // One change to a page of map notes: a note that went (Gone) or came.
+        public struct Note
+        {
+            public bool Gone;
+            public int X;
+            public int Y;
+            public string Text;
+        }
+
+        private const int NotesPerFrame = 30;
+
+        public static List<byte[]> EncodeNotes(byte pyPage, List<Note> pONotes)
+        {
+            List<byte[]> lOFrames = new List<byte[]>();
+
+            for (int liAt = 0; liAt < pONotes.Count; liAt += NotesPerFrame)
+            {
+                int liFrom = liAt;
+                int liCount = Math.Min(NotesPerFrame, pONotes.Count - liFrom);
+
+                lOFrames.Add(fBuild(Msg.MapNotes, w =>
+                {
+                    w.Write(pyPage);
+                    w.Write((byte)liCount);
+
+                    for (int liNote = liFrom; liNote < liFrom + liCount; liNote++)
+                    {
+                        string lsText = pONotes[liNote].Text ?? string.Empty;
+
+                        w.Write(pONotes[liNote].Gone);
+                        w.Write((short)pONotes[liNote].X);
+                        w.Write((short)pONotes[liNote].Y);
+                        w.Write(lsText.Length > 60 ? lsText.Substring(0, 60) : lsText);
+                    }
+                }));
+            }
+
+            return lOFrames;
+        }
+
+        public static bool TryDecodeNotes(byte[] pyPayload, out byte pyPage, List<Note> pOInto)
+        {
+            byte lyPage = 0;
+            bool lbOk = fRead(pyPayload, Msg.MapNotes, r =>
+            {
+                lyPage = r.ReadByte();
+
+                int liCount = r.ReadByte();
+
+                for (int liNote = 0; liNote < liCount; liNote++)
+                    pOInto.Add(new Note { Gone = r.ReadBoolean(), X = r.ReadInt16(), Y = r.ReadInt16(), Text = r.ReadString() });
+            });
+
+            pyPage = lyPage;
+
+            return lbOk;
+        }
+
+        // ------------------------------------------------------------------ things in flight
+
+        // One thing in the air on the sender's machine: its own number for it, the object and where it is now.
+        public struct Flight
+        {
+            public ushort Id;
+            public ushort ObjectId;
+            public float X, Y, Z;
+            public byte Heading;
+        }
+
+        public const int MaxFlights = 64;
+
+        // Everything in the air now; what is not listed has stopped.
+        public static byte[] EncodeFlights(byte pyLevel, List<Flight> pOFlights)
+        {
+            int liCount = Math.Min(MaxFlights, pOFlights.Count);
+
+            return fBuild(Msg.Flights, w =>
+            {
+                w.Write(pyLevel);
+                w.Write((byte)liCount);
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                {
+                    Flight lOFlight = pOFlights[liAt];
+
+                    w.Write(lOFlight.Id);
+                    w.Write(lOFlight.ObjectId);
+                    w.Write(lOFlight.X);
+                    w.Write(lOFlight.Y);
+                    w.Write(lOFlight.Z);
+                    w.Write(lOFlight.Heading);
+                }
+            });
+        }
+
+        public static bool TryDecodeFlights(byte[] pyPayload, out byte pyLevel, List<Flight> pOInto)
+        {
+            byte lyLevel = 0;
+            bool lbOk = fRead(pyPayload, Msg.Flights, r =>
+            {
+                lyLevel = r.ReadByte();
+
+                int liCount = r.ReadByte();
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                {
+                    pOInto.Add(new Flight
+                    {
+                        Id = r.ReadUInt16(),
+                        ObjectId = r.ReadUInt16(),
+                        X = r.ReadSingle(),
+                        Y = r.ReadSingle(),
+                        Z = r.ReadSingle(),
+                        Heading = r.ReadByte()
+                    });
+                }
+            });
+
+            pyLevel = lyLevel;
+
+            return lbOk;
         }
 
         public static byte[] EncodeRevive()

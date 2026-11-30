@@ -40,6 +40,10 @@ namespace UWCoop
 
         public CoopJoin Join { get; } = new CoopJoin();
 
+        public CoopNotes Notes { get; } = new CoopNotes();
+
+        public CoopFlights Flights { get; } = new CoopFlights();
+
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
 
@@ -124,6 +128,8 @@ namespace UWCoop
         private int miLocalLevelSeen = -1;
         private bool mbRemoteInWorld;
         private bool mbAwaitRejoin;
+        private readonly List<CoopProtocol.Note> mONoteChanges = new List<CoopProtocol.Note>();
+        private readonly List<CoopProtocol.Flight> mOFlightList = new List<CoopProtocol.Flight>();
         private readonly List<byte[]> mOEntries = new List<byte[]>();
         private readonly List<KeyValuePair<byte, uint>> mOChecks = new List<KeyValuePair<byte, uint>>();
         private readonly List<uint> mOWorldChunks = new List<uint>();
@@ -230,6 +236,12 @@ namespace UWCoop
                 fLevelChange(lOLoader);
                 Levels.Tick(this, lOLoader);
                 Down.Tick(this, lOLoader);
+                Notes.Tick(this, lOLoader);
+
+                if (HelloOk && PartnerInWorld && Join.InWorld && Remote.Level == lOLoader.CurrentLevelIndex)
+                    Flights.Send(this, lOLoader);
+
+                Flights.Tick();
             }
             else
             {
@@ -284,6 +296,7 @@ namespace UWCoop
                         mbRemoteInWorld = false;
                         mbAwaitRejoin = false;
                         Join.Disconnected();
+                        Flights.Clear();
 
                         if (Avatar != null)
                             Avatar.Hide();
@@ -400,6 +413,23 @@ namespace UWCoop
                             RewardsTaken++;
                             CoopCombat.OnKillReward(lOReward);
                         }
+
+                        break;
+
+                    case CoopProtocol.Msg.MapNotes:
+                        mONoteChanges.Clear();
+
+                        if (HelloOk && InGame && CoopProtocol.TryDecodeNotes(lyMessage, out byte lyPage, mONoteChanges))
+                            Notes.Apply(this, Loader, lyPage, mONoteChanges);
+
+                        break;
+
+                    case CoopProtocol.Msg.Flights:
+                        mOFlightList.Clear();
+
+                        if (HelloOk && InGame && Join.InWorld && CoopProtocol.TryDecodeFlights(lyMessage, out byte lyFlightLevel, mOFlightList)
+                            && lyFlightLevel == Loader.CurrentLevelIndex)
+                            Flights.OnMessage(Loader, mOFlightList);
 
                         break;
 
@@ -627,6 +657,8 @@ namespace UWCoop
             World.LevelChanged();
             Creatures.LevelChanged();
             Levels.Reset();
+            Notes.Forget();
+            Flights.Clear();
             fResendAll();
         }
 
@@ -913,7 +945,10 @@ namespace UWCoop
 
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
 
-            mOHud.Show(Loader, Options.NoHud ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
+            // The status text would lie across the open map.
+            bool lbMap = UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.IsMapVisible;
+
+            mOHud.Show(Loader, Options.NoHud || lbMap ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
         }
     }
 }

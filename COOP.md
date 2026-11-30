@@ -27,6 +27,8 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Death and revival | with the other player alive, a player whose hit points reach zero goes **down** instead of dying: no input, 0 hit points, drawn lying (the creature's death pictures) in the other window, 60 s on the clock. The other player stands within 2.5 tiles and holds R for 3 s: the downed player is up with half their hit points. When the time runs out, the other is down or dead too, or the other is gone for 3 s, the game's own death follows (the silver tree, or the end). Creatures ignore a downed player |
 | Level changes | one level is shared. When a player changes level (stairs, pit, teleport, spell) the other follows after 1 s and arrives at their tile; the client follows the host when both moved or they never met. The creature and world feeds restart on the new level; the client drops creatures the host's check list lacks after two checks |
 | Inventories and vitals | stay on each player's own machine (each runs a full game of its own character); the host needs only the pose (position, facing, hit points, weapon drawn, sex) |
+| Map notes | one set for both: what either writes or erases appears on the other's map, also while it is open (`CoopNotes`). Explored map areas stay each player's own (seeing a tile first gives exploration experience); a joining player starts with the host's map |
+| Things in flight | each machine sends where its thrown objects, arrows, spell bolts and creature missiles are (20 a second); the other draws them with the game's projectile pictures, which hit and leave nothing. The object that comes to rest arrives by the world sync (`CoopFlights`) |
 
 Not done yet: switches and levers used by the client (their world effects are forwarded only as the objects they
 change; terrain changes by triggers are not synced), changes inside a container the client carries, creatures the host
@@ -66,13 +68,15 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
-`-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-pace`,
-`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
+`-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
+`-coop-throw`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
+`-coop-quit S`.
 
-Wire protocol version 7. A pose carries the player's position, facing, level, hit points (now and most), whether a
+Wire protocol version 8. A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
-deflated file pack) and `WorldChanged` carry the join.
+deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
+(everything in the air now) go both ways.
 
 ## Design
 
@@ -115,7 +119,8 @@ scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a cre
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
 revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
-`saveload` (then the host saves and loads, the client follows). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+`saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown
+both ways). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`).
@@ -136,3 +141,7 @@ Lessons that cost a run each:
   fonts the game never uses.
 - With 0 hit points the game's regeneration, poison and creatures do nothing more to a player, so a downed player stays
   at 0 until revived; the downed state is the co-op layer's flag plus the game's input hold (`UWControlScheme.HoldInput`).
+- Map notes are a struct list found by position while one is being written: while the map is open, apply the other
+  player's erasures by blanking in place, and take blanks out when it shuts.
+- Every test run now joins first (the client restores the host's world a few seconds in): scenario steps of the client
+  wait for `Join.InWorld`.

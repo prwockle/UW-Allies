@@ -58,6 +58,8 @@ namespace UWCoop
         public bool WorldChange;
         public bool Carry;
         public bool SaveLoad;
+        public bool Notes;
+        public bool Throw;
         public Key ReviveKey = Key.R;
         public bool DownSelf;
         public bool AutoRevive;
@@ -85,7 +87,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -129,6 +131,8 @@ namespace UWCoop
             lOOptions.WorldChange = fHas(pyArgs, "-coop-world");
             lOOptions.Carry = fHas(pyArgs, "-coop-carry");
             lOOptions.SaveLoad = fHas(pyArgs, "-coop-saveload");
+            lOOptions.Notes = fHas(pyArgs, "-coop-notes");
+            lOOptions.Throw = fHas(pyArgs, "-coop-throw");
 
             if (float.TryParse(fValue(pyArgs, "-coop-join-wait"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfJoinWait) && lfJoinWait >= 0f)
                 lOOptions.JoinWait = lfJoinWait;

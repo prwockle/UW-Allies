@@ -140,6 +140,9 @@ namespace UWCoop
                     return;
                 }
 
+                // The other player gets the map notes as they are now; what is written from here on is sent after.
+                pOSession.Notes.Baseline(pOSession.Loader);
+
                 List<KeyValuePair<string, byte[]>> lOFiles = new List<KeyValuePair<string, byte[]>>();
 
                 foreach (string lsName in new[] { LevelFile, PlayerFile, GlobalsFile })

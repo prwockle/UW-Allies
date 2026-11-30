@@ -100,6 +100,8 @@ namespace UWCoop
                 fSay();
                 fApproachAndFace(mOSession.Loader);
                 fJoinScenario(mOSession.Loader);
+                fNoteScenario(mOSession.Loader);
+                fThrowScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
                 fShot(mOSession.Loader);
@@ -347,7 +349,8 @@ namespace UWCoop
 
         private void fApproachAndFace(UWLevelLoader pOLoader)
         {
-            if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f)
+            // The client moves about only once it is in the host's world (joining puts it beside the host).
+            if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f || (!mOSession.IsHost && !mOSession.Join.InWorld))
                 return;
 
             if (mOOptions.Levels)
@@ -1075,6 +1078,77 @@ namespace UWCoop
                 + " tile (" + lOTile.X + "," + lOTile.Y + "), torches on level 1 tile (31,2): " + liTorches;
         }
 
+        // ------------------------------------------------------------------ map notes and throws
+
+        private int miNoteStep;
+        private int miThrows;
+        private float mfNextThrow;
+
+        // -coop-notes: each writes a note on page 1 (the host at 12 s, the client at 15 s), the host erases the client's at
+        // 20 s, both log the page at 24 s and open the map.
+        private void fNoteScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Notes || !mOSession.HelloOk || !mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+                return;
+
+            float lfSince = Time.unscaledTime - mOSession.InGameSince;
+            System.Collections.Generic.List<UWLevel.MapNote> lONotes = pOLoader.UWDataImporter.GetMapNotes(0);
+
+            if (miNoteStep == 0 && lfSince > (mOSession.IsHost ? 12f : 15f))
+            {
+                miNoteStep = 1;
+                lONotes.Add(new UWLevel.MapNote { Text = mOSession.IsHost ? "HOST WAS HERE" : "GUEST WAS HERE", X = 60, Y = mOSession.IsHost ? 150 : 130 });
+                Debug.Log("[Coop] scenario: wrote a map note");
+            }
+            else if (miNoteStep == 1 && mOSession.IsHost && lfSince > 20f)
+            {
+                miNoteStep = 2;
+                Debug.Log("[Coop] scenario: host erases the client's note -> " + (lONotes.RemoveAll(pONote => pONote.Text == "GUEST WAS HERE") > 0));
+                lONotes.Add(new UWLevel.MapNote { Text = "SECOND HOST NOTE", X = 60, Y = 110 });
+            }
+            else if (miNoteStep >= 1 && miNoteStep < 3 && lfSince > 24f)
+            {
+                miNoteStep = 3;
+
+                System.Text.StringBuilder lOPage = new System.Text.StringBuilder();
+
+                foreach (UWLevel.MapNote lONote in lONotes)
+                    lOPage.Append('[').Append(lONote.Text).Append(" @").Append(lONote.X).Append(',').Append(lONote.Y).Append(']');
+
+                Debug.Log("[Coop] scenario: map page 1 holds " + lOPage);
+
+                if (UWScene.GameUi != null)
+                    Debug.Log("[Coop] scenario: map opened -> " + UWScene.GameUi.Map.ShowMap(0));
+            }
+        }
+
+        // -coop-throw: from 14 s (the client from 16 s) this player throws a torch toward the other one every 4 s, as the
+        // game's throw does (UWMissiles.LaunchFromPlayer).
+        private void fThrowScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Throw || !mOSession.HelloOk || !mOSession.PartnerInWorld || !mOSession.Join.InWorld || miThrows >= 3
+                || Time.unscaledTime - mOSession.InGameSince < (mOSession.IsHost ? 14f : 16f) || Time.unscaledTime < mfNextThrow)
+                return;
+
+            UWObject lOTorch = UWObjectFactory.Create(UWObjectIds.Torch, pOLoader.UWDataImporter);
+            UWMissiles lOMissiles = UWMissiles.Ensure(pOLoader);
+
+            if (lOTorch == null || lOMissiles == null)
+                return;
+
+            miThrows++;
+            mfNextThrow = Time.unscaledTime + 4f;
+
+            Vector3 lOToward = new Vector3(mOSession.Remote.X - mOSession.LocalFeet.x, 0f, mOSession.Remote.Z - mOSession.LocalFeet.z);
+
+            UWMissiles.AimFromDirection(lOToward.normalized, 0xF, out int liHeading, out int _);
+
+            bool lbFlies = lOMissiles.LaunchFromPlayer(lOTorch, lOTorch.ID, liHeading, 6, 0xF, UWAttackResolution.NoMissileDamage, UWDamageTypes.Missile, -1,
+                UWScene.Interaction, 0x28) != null;
+
+            Debug.Log("[Coop] scenario: throw " + miThrows + " toward the other player -> " + lbFlies);
+        }
+
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
         // event, the same path as a killing blow).
         private bool mbDownDone;
@@ -1082,7 +1156,7 @@ namespace UWCoop
 
         private void fDownSelf()
         {
-            if (!mOOptions.DownSelf || mbDownDone || !mOSession.HelloOk || !mOSession.HasRemote || Time.unscaledTime - mOSession.InGameSince < 12f
+            if (!mOOptions.DownSelf || mbDownDone || !mOSession.HelloOk || !mOSession.PartnerInWorld || !mOSession.Join.InWorld || Time.unscaledTime - mOSession.InGameSince < 12f
                 || (mOOptions.HasTele && !mbApproached))
                 return;
 
@@ -1185,7 +1259,11 @@ namespace UWCoop
             bool lbDownShot = mOSession.Down.IsDown ? Time.unscaledTime - mOSession.Down.DownSince > 1.5f
                 : mfRemoteDownSeen >= 0f && Time.unscaledTime - mfRemoteDownSeen > 1.5f;
 
-            bool lbReady = mOOptions.DownSelf || mOOptions.AutoRevive
+            bool lbReady = mOOptions.Throw
+                ? mOSession.Flights.InTheAir > 0
+                : mOOptions.Notes
+                ? miNoteStep == 3
+                : mOOptions.DownSelf || mOOptions.AutoRevive
                 ? lbDownShot
                 : mOOptions.Levels
                 ? Time.unscaledTime - mOSession.InGameSince > 70f
