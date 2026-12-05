@@ -33,6 +33,7 @@ namespace UWCoop
     //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
     //   -coop-door                 both go next to the nearest shut door; the host opens it; shots wait for it
     //   -coop-door-client          with -coop-door: the client opens it instead
+    //   -coop-slots                the client carries a thing, the host puts a torch down under the freed number
     //   -coop-lever                the client uses a lever and a switch, then the host two others; both log the level
     //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
@@ -80,6 +81,7 @@ namespace UWCoop
         public bool Door;
         public bool DoorByClient;
         public bool Lever;
+        public bool Slots;
         public bool Items;
         public bool Pace;
         public bool Levels;
@@ -91,7 +93,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Slots || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -162,6 +164,7 @@ namespace UWCoop
             lOOptions.Door = fHas(pyArgs, "-coop-door");
             lOOptions.DoorByClient = fHas(pyArgs, "-coop-door-client");
             lOOptions.Lever = fHas(pyArgs, "-coop-lever");
+            lOOptions.Slots = fHas(pyArgs, "-coop-slots");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");
             lOOptions.Levels = fHas(pyArgs, "-coop-levels");

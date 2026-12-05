@@ -111,12 +111,18 @@ of what is built was also read out of the original's executable.
   again against the original, the waits of wands and potions on the game's clock
 - Fixes from players' reports (0.30.0), most for the modern motion in Ultima Underworld II, a
   vertical sync switch and a frame limit, and the second part of the second code cleanup
+- A start that could hang from the desktop icon fixed, walking through peaceful people in both games
+  and on every level, and the third part of the second code cleanup (0.30.1)
+- Melee attacks, doors and putting things down on the original's own calculation, the night's ambush
+  over a bridge, and the fourth part of the second code cleanup: the world's creatures, flights,
+  doors and the pointer's pick in the engine-free core, without the engine's physics (0.30.2)
 
 ## Next
 
 - **Ultima Underworld II in beta**: what players report, fixed as it comes in. [Docs/UW2-PLAN.md](Docs/UW2-PLAN.md) has
   the plan.
-- Ultima Underworld II: walking through peaceful people on Britannia's first level, as an aid.
+- Walking through peaceful people, as an aid with a switch per game, on every level (in Ultima Underworld II at first
+  only on Britannia's first level).
 
 ## Open: gameplay parity
 

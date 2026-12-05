@@ -226,8 +226,18 @@ namespace UWCoop
 
             try
             {
+                Dictionary<int, UWObject> lOCarried = fCarriedNumbers(lOLevel, lOEdit);
+
                 foreach (byte[] lyEntry in pOEntries)
                 {
+                    int liId = lyEntry[0] | (lyEntry[1] << 8);
+
+                    if (lyEntry[2] != 0 && lOCarried.TryGetValue(liId, out UWObject lOHeld))
+                    {
+                        fRenumber(lOLevel, lOHeld, liId);
+                        lOCarried.Remove(liId);
+                    }
+
                     if (fApplyOne(pOLoader, lOLevel, lOEdit, lyEntry))
                         liChanged++;
                 }
@@ -240,6 +250,42 @@ namespace UWCoop
             AppliedTotal += liChanged;
 
             return liChanged;
+        }
+
+        // What this player carries lives in the level's own object slots, as in the original. The host numbers its objects
+        // knowing nothing of that, so a new object of the host's may come under the number of a carried thing.
+        private static Dictionary<int, UWObject> fCarriedNumbers(UWLevel pOLevel, UWWorldEdit pOEdit)
+        {
+            Dictionary<int, UWObject> lONumbers = new Dictionary<int, UWObject>();
+
+            if (pOEdit.CarriedRoots == null)
+                return lONumbers;
+
+            // Things just taken up get their carried number now.
+            pOEdit.SettleLeftSlots();
+
+            foreach (UWObject lOObject in UWObjectLimitRules.WithContents(pOEdit.CarriedRoots()))
+            {
+                int liNumber = lOObject.SlotIndex > 0 ? lOObject.SlotIndex : pOLevel.Masterlist.IndexOf(lOObject);
+
+                if (liNumber >= UWLevArkLayout.MobileCount)
+                    lONumbers[liNumber] = lOObject;
+            }
+
+            return lONumbers;
+        }
+
+        // The carried thing moves to a free number; the old one is the host's object's now.
+        private static void fRenumber(UWLevel pOLevel, UWObject pOCarried, int piNumber)
+        {
+            pOLevel.ClaimStaticSlot(piNumber);
+
+            if (piNumber < pOLevel.Masterlist.Count && ReferenceEquals(pOLevel.Masterlist[piNumber], pOCarried))
+                pOLevel.Masterlist[piNumber] = null;
+
+            pOCarried.SlotIndex = pOLevel.TakeStaticSlot();
+            Debug.Log("[Coop] the host's new object takes number " + piNumber + " of a carried thing (kind 0x" + pOCarried.ID.ToString("X2")
+                + "), which moves to " + pOCarried.SlotIndex);
         }
 
         // ------------------------------------------------------------------ client: forward its own world edits

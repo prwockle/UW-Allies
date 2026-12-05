@@ -17,6 +17,18 @@ namespace UWDataImport.UWData
 		/// which hold the second game's 80 too.</summary>
 		public const int MapNoteLevelCount = UWLevArkFile.Uw1MapNoteLevelCount;
 
+		/// <summary>The creatures in the world, in the tick's order and by index (cleanup plan 2, phase D step W2) - what the
+		/// scene kept as UWCritter.Active until then.</summary>
+		public UWLevelActors Actors { get; } = new UWLevelActors();
+
+		/// <summary>The bodies of the things of the level in play, by their object (cleanup plan 2, phase D step W8) - a
+		/// creature's is its actor's.</summary>
+		public UWBodies Bodies { get; } = new UWBodies();
+
+		/// <summary>The doors and portcullises of the level in play, in the order the level build made them (cleanup plan
+		/// 2, phase D step W9).</summary>
+		public UWDoorActors Doors { get; } = new UWDoorActors();
+
 		/// <summary>The level the player is on - set by the level loader whenever it builds one.</summary>
 		public UWLevel CurrentLevel { get; set; }
 
@@ -24,16 +36,13 @@ namespace UWDataImport.UWData
 		/// second game's 80, null where LEV.ARK has no map block (UW2 plan phase 2 step 2).</summary>
 		public List<UWLevel> Levels { get; internal set; }
 
-		/// <summary>The second game's LEV.ARK as read (null for the first game's, whose blocks are found
-		/// through BlockOffsets).</summary>
+		/// <summary>LEV.ARK's blocks: what the levels, automaps and notes are read from and what a save writes into,
+		/// in both games (the second game's from the start, the first game's since cleanup plan 2 step W13b). A
+		/// block the model does not know stays in it as read.</summary>
 		public UWArk Ark { get; internal set; }
 
-		/// <summary>LEV.ARK as it was last read or written - the base every save rebuilds from
-		/// (UWSaveCodec.SaveWorld copies every block the model does not know byte for byte).</summary>
+		/// <summary>LEV.ARK's bytes as last read or written.</summary>
 		public byte[] RawLevelData { get; internal set; }
-
-		/// <summary>The block starts of RawLevelData's header, zero for a block that does not exist.</summary>
-		public List<uint> BlockOffsets { get; internal set; }
 
 		/// <summary>Folder of the loaded save game, or empty for a fresh world from the data folder.</summary>
 		public string SavegamePath { get; internal set; }

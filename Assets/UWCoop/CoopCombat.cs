@@ -116,7 +116,13 @@ namespace UWCoop
             };
         }
 
-        public static bool StrikeRemote(int piCreatureIndex, int piAttack, int piCharge, int piFlank)
+        // How far a creature's swing reaches the other player, in eighths of a tile from its middle to his: the probe of
+        // the original's blow (2 and 3 eighths ahead, radius 3) and his own radius of 2. And how far off its facing.
+        private const float ReachEighths = 10f;
+        private const float ReachDegrees = 75f;
+        private const int ReachHeight = 24;
+
+        public static bool StrikeRemote(int piCreatureIndex, int piAttack, int piCharge, int piFlank, int piNinth)
         {
             CoopSession lOSession = CoopSession.Instance;
 
@@ -125,7 +131,7 @@ namespace UWCoop
 
             UWCritter lOCritter = UWCritter.AtIndex(piCreatureIndex);
 
-            if (lOCritter == null || !fChoosesRemote(lOSession, lOCritter))
+            if (lOCritter == null || lOCritter.Record == null || !fChoosesRemote(lOSession, lOCritter) || !fReaches(lOCritter, lOSession.Remote))
                 return false;
 
             CoopProtocol.Strike lOStrike = new CoopProtocol.Strike
@@ -133,7 +139,8 @@ namespace UWCoop
                 Creature = (byte)piCreatureIndex,
                 Attack = (byte)piAttack,
                 Charge = (short)Mathf.Clamp(piCharge, short.MinValue, short.MaxValue),
-                Flank = (short)Mathf.Clamp(piFlank, short.MinValue, short.MaxValue)
+                Flank = (short)Mathf.Clamp(piFlank, short.MinValue, short.MaxValue),
+                Ninth = (byte)Mathf.Clamp(piNinth, 0, 255)
             };
 
             lOSession.Net.Send(CoopProtocol.EncodeStrike(lOStrike));
@@ -141,6 +148,20 @@ namespace UWCoop
             Debug.Log("[Coop] creature " + piCreatureIndex + " strikes " + lOSession.PeerName + " (attack " + piAttack + ", charge " + piCharge + ", flank " + piFlank + ")");
 
             return true;
+        }
+
+        private static bool fReaches(UWCritter pOCritter, CoopProtocol.Pose pOPose)
+        {
+            UWCritterRecord lORecord = pOCritter.Record;
+            float lfAcross = UWTileQueries.WorldToEighths(pOPose.X) - ((lORecord.TileX * 8) + lORecord.FineX);
+            float lfAlong = UWTileQueries.WorldToEighths(pOPose.Z) - ((lORecord.TileY * 8) + lORecord.FineY);
+            float lfDistance = Mathf.Sqrt((lfAcross * lfAcross) + (lfAlong * lfAlong));
+
+            if (lfDistance > ReachEighths || Mathf.Abs(pOPose.FeetZ - lORecord.ZPos) > ReachHeight)
+                return false;
+
+            // On top of him there is no direction to speak of. 0 is north, clockwise.
+            return lfDistance <= 3f || Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(lfAcross, lfAlong) * Mathf.Rad2Deg, pOCritter.FacingDegrees)) <= ReachDegrees;
         }
 
         public static bool LaunchRemote(int piCreatureIndex, int piObjectId, int piDamageType, int piPitch, int piSound)
@@ -239,7 +260,7 @@ namespace UWCoop
 
             int liBefore = lOPlayer.Vitals.CurrentHP;
 
-            lOCritter.Actor.StrikePlayerHere(pOStrike.Attack, pOStrike.Charge, pOStrike.Flank);
+            lOCritter.Actor.StrikePlayerHere(pOStrike.Attack, pOStrike.Charge, pOStrike.Flank, pOStrike.Ninth);
             Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOPlayer.Vitals.CurrentHP);
         }
 

@@ -80,6 +80,82 @@ namespace UnderworldRevisited.Tools
             fCheckActorBlows(pOData, lOLevel, lOWalkers, lORows);
             fCheckActorReactions(pOData, lOLevel, lOWalkers[0], lORows[0]);
             fCheckActorEvents(pOData, lOLevel, lOWalkers[0], lORows[0]);
+            fCheckLevelActors(pOData, lOLevel, lOWalkers, lORows);
+        }
+
+        /// <summary>THE CORE'S CREATURE LIST (UWLevelActors, cleanup plan 2 phase D step W2): the order of joining, a creature
+        /// coming back joins at the end, no creature twice, the index table keeps the newest and a former's leaving does not
+        /// take it out, the player's index and 0 answer nothing.</summary>
+        private static void fCheckLevelActors(DataImport pOData, UWLevel pOLevel, List<UWNpc> pOWalkers, List<UWObjectClassProperties.Critter> pORows)
+        {
+            FakeCreatureWorld lOWorld = fActorWorld(pOData, pOLevel);
+            UWCreatureActor lOOne = fMakeActor(lOWorld, pOWalkers[0], pORows[0]).Actor;
+            UWCreatureActor lOOther = fMakeActor(lOWorld, pOWalkers[1], pORows[1]).Actor;
+            UWCreatureActor lOOneAgain = fMakeActor(lOWorld, pOWalkers[0], pORows[0]).Actor;
+            UWLevelActors lOList = new UWLevelActors();
+
+            string Order()
+            {
+                List<string> lsAt = new List<string>();
+
+                foreach (UWCreatureActor lOActor in lOList.Active)
+                    lsAt.Add(lOActor == lOOne ? "one" : lOActor == lOOther ? "other" : lOActor == lOOneAgain ? "again" : "?");
+
+                return string.Join(",", lsAt);
+            }
+
+            lOList.Join(lOOne);
+            lOList.Join(lOOther);
+            lOList.Join(lOOne);
+            Check.Str("level actors: in the order of joining, none twice", Order(), "one,other");
+            fExpectBool("level actors: the index answers", lOList.AtIndex(lOOne.Index) == lOOne && lOList.AtIndex(lOOther.Index) == lOOther, true);
+
+            lOList.Leave(lOOne);
+            lOList.Join(lOOne);
+            Check.Str("level actors: one coming back joins at the end", Order(), "other,one");
+
+            lOList.Join(lOOneAgain);
+            fExpectBool("level actors: the newest of an index answers", lOList.AtIndex(lOOne.Index) == lOOneAgain, true);
+            lOList.Leave(lOOne);
+            fExpectBool("level actors: the former's leaving keeps the newest", lOList.AtIndex(lOOne.Index) == lOOneAgain, true);
+            Check.Str("level actors: the former is out of the order", Order(), "other,again");
+
+            lOList.Leave(lOOneAgain);
+            fExpectBool("level actors: the last of an index gone, nothing answers", lOList.AtIndex(lOOne.Index) == null, true);
+            fExpectBool("level actors: the player's index and 0 answer nothing", lOList.AtIndex(UWLevelActors.PlayerIndex) == null
+                && lOList.AtIndex(0) == null, true);
+            fExpectInt("level actors: one left", lOList.Count, 1);
+
+            // THE SEARCH OVER THE LIST (phase D step W3): the creature as the search sees it, the area search and the actor
+            // of an object.
+            UWLevelActors lOWorldList = new UWLevelActors();
+
+            lOWorldList.Join(lOOne);
+            lOWorldList.Join(lOOther);
+
+            UWCreatureRef lORef = lOOne.SearchRef;
+            UWCritterRecord lORecord = lOOne.Record;
+
+            fExpectBool("level actors: the search's reference is its object, record and index", lORef.Object == pOWalkers[0]
+                && lORef.Record == lORecord && lORef.Index == lOOne.Index && !lORef.IsDead, true);
+            fExpectBool("level actors: its body tile is the record's", lORef.BodyTile.X == lORecord.TileX && lORef.BodyTile.Y == lORecord.TileY, true);
+
+            List<UWCreatureRef> lOFound = new List<UWCreatureRef>();
+            List<UWCreatureActor> lOFoundActors = new List<UWCreatureActor>();
+            UWTileArea lOAround = UWTileArea.Around(new UWTilePos(lORecord.TileX, lORecord.TileY), 0, 0, UWCreatureTile.Body);
+            bool lbSameTile = lOOther.Record.TileX == lORecord.TileX && lOOther.Record.TileY == lORecord.TileY;
+
+            fExpectInt("level actors: the search finds the one on its tile", lOWorldList.FindCreatures(lOAround, UWCreatureFilter.Any, lOFound),
+                lbSameTile ? 2 : 1);
+            fExpectBool("level actors: ... first in the list's order", lOFound.Count > 0 && lOFound[0].Record == lORecord, true);
+            fExpectInt("level actors: the actors' search finds the same", lOWorldList.FindActors(lOAround, UWCreatureFilter.Any, lOFoundActors),
+                lOFound.Count);
+            fExpectInt("level actors: the whole level holds both",
+                lOWorldList.FindCreatures(UWTileArea.WholeLevel, UWCreatureFilter.Any, lOFound), 2);
+            fExpectBool("level actors: the actor of its object", lOWorldList.ActorOf(pOWalkers[0]) == lOOne
+                && lOWorldList.ActorOf(pOWalkers[1]) == lOOther, true);
+            fExpectBool("level actors: an object that is no creature in the list has none",
+                lOWorldList.ActorOf(new UWObject(0x20)) == null && lOWorldList.ActorOf(null) == null, true);
         }
 
         private static FakeCreatureWorld fActorWorld(DataImport pOData, UWLevel pOLevel)
@@ -105,6 +181,31 @@ namespace UnderworldRevisited.Tools
             UWCritterRecord lORecord = lOOne.Actor.Record;
 
             fExpectInt("setup: the index is the master list's", lOOne.Actor.Index, pOLevel.Masterlist.IndexOf(pONpc));
+
+            // THE INDEX THE WORLD'S CREATURE MEMBERS GO BY (cleanup plan 2 phase D2 step W13d): the level's answer for the
+            // creature's object is the actor's index; no creature is 0; a level made without a file gets a store to
+            // give a creature one.
+            fExpectInt("index: the level's creature index of the object is the actor's", pOLevel.CreatureIndexOf(pONpc), lOOne.Actor.Index);
+            fExpectInt("index: the world's for a level object is the same", UWWorldCreatures.IndexOf(lOWorld.WorldFake, pONpc), lOOne.Actor.Index);
+            fExpectBool("index: nothing, a thing in no list, a static slot's thing and the player's slot are no creature",
+                pOLevel.CreatureIndexOf(null) == 0 && pOLevel.CreatureIndexOf(new UWNpc(pONpc.ID)) == 0
+                && pOLevel.CreatureIndexOf(pOLevel.Masterlist[UWLevArkLayout.MobileCount]) == 0
+                && pOLevel.CreatureIndexOf(pOLevel.Masterlist[UWLevelActors.PlayerIndex]) == 0
+                && UWWorldCreatures.IndexOf(null, pONpc) == 0, true);
+
+            UWLevel lOMadeUp = new UWLevel(0);
+            UWNpc lOPut = new UWNpc(pONpc.ID);
+            bool lbMade = lOMadeUp.MakeObjectStore();
+
+            fExpectBool("index: a level made without a file gets its store once, every slot free",
+                lbMade && !lOMadeUp.MakeObjectStore() && lOMadeUp.Masterlist.Count == UWLevArkLayout.ObjectCount
+                && lOMadeUp.FreeMobileSlots.Count == UWLevArkLayout.MobileCount - UWLevArkLayout.FirstFreeMobileSlot
+                && lOMadeUp.FreeStaticSlots.Count == UWLevArkLayout.ObjectCount - UWLevArkLayout.MobileCount
+                && lOMadeUp.ActiveMobiles.Count == 0, true);
+            fExpectBool("index: a creature put into it takes the top slot and answers to it",
+                lOMadeUp.TryPlaceInFreeMobileSlot(lOPut, out int liPut) && liPut == UWLevArkLayout.MobileCount - 1
+                && lOMadeUp.CreatureIndexOf(lOPut) == liPut, true);
+            fExpectBool("index: a level read from a file keeps its store", pOLevel.MakeObjectStore(), false);
             fExpectBool("setup: no stored path (clear_paths)", lORecord.HasPath, false);
             fExpectBool("setup: it has not moved", lOOne.Actor.HasMoved, false);
             fExpectBool("setup: the body reads the record", lOOne.Health.HasStore && lOOne.Health.CurrentHealth == lORecord.HitPoints, true);
@@ -317,7 +418,7 @@ namespace UnderworldRevisited.Tools
 
                 UWRandom.UseSeed(liSeed);
                 UWAttackOutcome lOExpected = UWAttackResolution.CreatureBlow(pORows[0], true, liSeed % 3, lOOne.Actor.Record.IsStrong,
-                    lOOne.Actor.Index, 160, liSeed % 5, lOOne.Actor.Record.ZPos, liOwnHeight, lOOther.Actor,
+                    lOOne.Actor.Index, 160, liSeed % 5, lOOne.Actor.Record.ZPos, liOwnHeight, 0, lOOther.Actor,
                     lOOther.Actor.Record.ZPos, lOOther.Actor.Record.ZPos + liOtherHeight, out UWAttackerStats lOStats);
                 int liExpectedAfter = UWRandom.Next(1000);
 
@@ -496,6 +597,29 @@ namespace UnderworldRevisited.Tools
                 lIHost.Teleport(liTileX, liTileY) && lORecord.FineX == 4 && lORecord.FineY == 4
                 && lORecord.ZPos == (pOLevel.GetTile(liTileX, liTileY).FloorHeight >> 4) << 3
                 && lOWorld.Log.Contains("relink " + liTileX + "/" + liTileY) && lOOne.View.Log.Contains("body now"), true);
+
+            // The sleep ambush's landing (2026-12-03): can_place with its kind, ITS OWN INDEX, its kind's flier bit and the
+            // range; then the record at exactly the spot and height handed - whatever ground the tile has (a bridge's
+            // square has its floor far below). Until then: the tile's floor, and no land creature onto a water tile.
+            int liOldZ = lORecord.ZPos;
+            UWTilePos lOOwn = new UWTilePos(liTileX, liTileY);
+
+            lOWorld.WorldFake.Log.Clear();
+            lOWorld.WorldFake.CreaturesFit = false;
+            fExpectBool("ambush landing: no room, nothing moves",
+                !lOOne.Actor.PlaceAtSpot(lOOwn, 6, 1, 96, UWSleepRules.AmbushPlaceRange) && lORecord.FineX == 4 && lORecord.FineY == 4
+                && lORecord.ZPos == liOldZ, true);
+            lOWorld.WorldFake.CreaturesFit = true;
+            fExpectBool("ambush landing: where it fits, the record at the spot and the height handed",
+                lOOne.Actor.PlaceAtSpot(lOOwn, 6, 1, 96, UWSleepRules.AmbushPlaceRange) && lORecord.FineX == 6 && lORecord.FineY == 1
+                && lORecord.ZPos == 96 && lORecord.TileX == liTileX && lORecord.TileY == liTileY, true);
+            Check.Str("ambush landing: can_place asked with its kind, its own index, the point, the height and the range",
+                lOWorld.WorldFake.Log.Count > 0 ? lOWorld.WorldFake.Log[lOWorld.WorldFake.Log.Count - 1] : "",
+                "fits " + pONpc.ID + " #" + lOOne.Actor.Index + " at " + ((liTileX << 3) + 6) + "/" + ((liTileY << 3) + 1) + " z 96"
+                + (lOOne.Actor.IsFlying ? " flier" : "") + " range 8");
+            lORecord.FineX = 4;
+            lORecord.FineY = 4;
+            lORecord.ZPos = liOldZ;
 
             // The talk: only when a conversation can start.
             lOWorld.Talks = false;

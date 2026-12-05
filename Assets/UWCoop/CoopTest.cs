@@ -40,6 +40,7 @@ namespace UWCoop
         private float mfFirstFaceAt;
         private int miHits;
         private float mfNextHit;
+        private float mfNextClose;
         private int miLastHp = int.MinValue;
         private int miLastXp = int.MinValue;
         private int miLastTargetHp = int.MinValue;
@@ -66,9 +67,6 @@ namespace UWCoop
         private bool mbDoorOpened;
         private float mfDoorOpenedAt;
         private float mfDoorSeenOpenAt = -1f;
-        private int miPokes;
-        private float mfNextPoke;
-        private float mfWatchedAt = -1f;
 
         private bool mbFaced;
         private float mfFacedAt;
@@ -103,6 +101,7 @@ namespace UWCoop
                 fNoteScenario(mOSession.Loader);
                 fThrowScenario(mOSession.Loader);
                 fLeverScenario(mOSession.Loader);
+                fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
                 fShot(mOSession.Loader);
@@ -167,7 +166,6 @@ namespace UWCoop
             }
 
             fPickWatch();
-            fPoke();
 
             if (miTargetIndex >= 0 || miWatchIndex >= 0)
             {
@@ -194,30 +192,6 @@ namespace UWCoop
                     }
                 }
             }
-        }
-
-        // Fight, host side: three synthetic blows from the watched creature on the client's player, through the same
-        // hand-over the brain's melee uses. Proves the message and the client's replay without depending on the creature's
-        // own choices (a caster keeps its distance).
-        private void fPoke()
-        {
-            if (!mOOptions.Fight || mOOptions.FightHost || !mOSession.IsHost || miWatchIndex < 0 || miPokes >= 3 || Time.unscaledTime < mfNextPoke)
-                return;
-
-            if (mfWatchedAt < 0f)
-            {
-                mfWatchedAt = Time.unscaledTime;
-                mfNextPoke = Time.unscaledTime + 6f;
-
-                return;
-            }
-
-            mfNextPoke = Time.unscaledTime + 2f;
-            miPokes++;
-
-            bool lbSent = CoopCombat.StrikeRemote(miWatchIndex, 0, 128, 0);
-
-            Debug.Log("[Coop] scenario: synthetic blow " + miPokes + " from creature " + miWatchIndex + " handed to the client -> " + lbSent);
         }
 
         // Fight, host side: it stays put, so it only watches the hostile creature the client has come next to.
@@ -740,7 +714,8 @@ namespace UWCoop
                     if (lOCritter.Index <= 1 || lOCritter.Record == null || lOCritter.Record.HitPoints <= 0)
                         continue;
 
-                    if (mOOptions.Fight && lOCritter.Record.Attitude != UWNpc.AttitudeHostile)
+                    // Not the acid slug: it spits from a distance, and the fight is to show blows.
+                    if (mOOptions.Fight && (lOCritter.Record.Attitude != UWNpc.AttitudeHostile || lOCritter.Record.ItemId == 0x45))
                         continue;
 
                     Vector3 lOAt = lOCritter.transform.position;
@@ -795,15 +770,27 @@ namespace UWCoop
             if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
                 fFace(lOBody + Vector3.up * 20f, "creature " + miTargetIndex);
 
+            // Fight: stay within its reach (a teleport to its tile lands beside it).
+            if (mOOptions.Fight && miHits > 0 && Time.unscaledTime >= mfNextClose
+                && Vector2.Distance(new Vector2(mOSession.LocalFeet.x, mOSession.LocalFeet.z), new Vector2(lOBody.x, lOBody.z)) > 1.1f * UWWorldScale.TileSize)
+            {
+                mfNextClose = Time.unscaledTime + 4f;
+
+                UWTilePos lOBeside = UWTileQueries.WorldToTile(lOBody.x, lOBody.z);
+
+                Debug.Log("[Coop] scenario: closing in on creature " + miTargetIndex + " at tile (" + lOBeside.X + "," + lOBeside.Y + ")");
+                pOLoader.TeleportTo(pOLoader.CurrentLevelIndex, lOBeside.X, lOBeside.Y);
+            }
+
             // Fight: after a few seconds the client hits it now and then, the way its own attack would (a player's blow
             // through the world's damage routing).
             // The first blow wakes it up; the rest come ten seconds later, so it has time to hit back.
-            if (mOOptions.Fight && mbFaced && miHits < 8 && Time.unscaledTime - mfFirstFaceAt > 4f && Time.unscaledTime >= mfNextHit)
+            if (mOOptions.Fight && mbFaced && miHits < (mOOptions.Slay ? 8 : 1) && Time.unscaledTime - mfFirstFaceAt > 4f && Time.unscaledTime >= mfNextHit)
             {
                 mfNextHit = Time.unscaledTime + (miHits == 0 ? 10f : 1.5f);
                 miHits++;
                 Debug.Log("[Coop] scenario: blow " + miHits + " on creature " + miTargetIndex + " (its hit points here: " + lOTarget.Record.HitPoints + ")");
-                UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(mOOptions.Slay && miHits == 3 ? 250 : 4));
+                UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(!mOOptions.Slay ? 1 : miHits == 3 ? 250 : 4));
             }
 
             if (mOOptions.Kill && mOSession.IsHost && !mbKilled && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f)
@@ -1150,6 +1137,104 @@ namespace UWCoop
             Debug.Log("[Coop] scenario: throw " + miThrows + " toward the other player -> " + lbFlies);
         }
 
+        // ------------------------------------------------------------------ object numbers
+
+        private int miSlotStep;
+        private float mfSlotSince = -1f;
+        private UWObject mOSlotItem;
+
+        // -coop-slots: the client takes a loose thing into its backpack; the host then puts a torch down, which takes the
+        // number the thing freed there. The client must keep its thing, and the two worlds must agree.
+        private void fSlotScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Slots || miSlotStep >= 3 || !mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+                return;
+
+            if (mfSlotSince < 0f)
+                mfSlotSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfSlotSince;
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (miSlotStep == 0 && lfSince > 6f)
+            {
+                miSlotStep = 1;
+
+                if (mOSession.IsHost)
+                    return;
+
+                for (int liY = 0; liY < UWWorldScale.TilesPerAxis && mOSlotItem == null; liY++)
+                {
+                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis && mOSlotItem == null; liX++)
+                    {
+                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+
+                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                            continue;
+
+                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        {
+                            if (lOObject != null && !(lOObject is UWNpc) && lOObject.ID >= 0x90 && lOObject.ID < 0xC0)
+                            {
+                                mOSlotItem = lOObject;
+
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (mOSlotItem == null)
+                {
+                    Debug.Log("[Coop] scenario: nothing loose to carry");
+
+                    return;
+                }
+
+                int liNumber = lOLevel.Masterlist.IndexOf(mOSlotItem);
+                bool lbTaken = pOLoader.WorldEdit.Remove(mOSlotItem) && UWScene.Inventory.TryAddToBackpack(mOSlotItem);
+
+                Debug.Log("[Coop] scenario: carrying kind 0x" + mOSlotItem.ID.ToString("X2") + " number " + liNumber + " -> " + lbTaken);
+            }
+            else if (miSlotStep == 1 && lfSince > 11f)
+            {
+                miSlotStep = 2;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: host puts a torch down -> " + pOLoader.SpawnObjectById(UWObjectIds.Torch, 32, 3, UWWorldEdit.Arrival.PutDown));
+            }
+            else if (miSlotStep == 2 && lfSince > 18f)
+            {
+                miSlotStep = 3;
+
+                System.Text.StringBuilder lOTorches = new System.Text.StringBuilder();
+
+                foreach (UWObject lOObject in lOLevel.GetTile(32, 3).ObjectsInTile)
+                {
+                    if (lOObject != null && lOObject.ID == UWObjectIds.Torch)
+                        lOTorches.Append(' ').Append(lOLevel.Masterlist.IndexOf(lOObject));
+                }
+
+                string lsMine = "-";
+
+                if (!mOSession.IsHost && mOSlotItem != null)
+                {
+                    bool lbCarried = System.Array.IndexOf(UWScene.Inventory.Backpack, mOSlotItem) >= 0;
+                    bool lbLying = false;
+
+                    foreach (UWTile lOTile in lOLevel.TileData)
+                    {
+                        if (lOTile != null && lOTile.ObjectsInTile != null && lOTile.ObjectsInTile.Contains(mOSlotItem))
+                            lbLying = true;
+                    }
+
+                    lsMine = "kind 0x" + mOSlotItem.ID.ToString("X2") + " carried " + lbCarried + ", lying " + lbLying + ", number " + mOSlotItem.SlotIndex;
+                }
+
+                Debug.Log("[Coop] scenario: torches on (32,3) numbered" + lOTorches + "; my thing: " + lsMine);
+            }
+        }
+
         // ------------------------------------------------------------------ levers and switches
 
         private int miLeverStep;
@@ -1349,7 +1434,7 @@ namespace UWCoop
 
             // Fight: the client shoots after its blows, the host a little later.
             bool lbAfterFight = !mOOptions.Fight
-                || (StaysPut ? Time.unscaledTime - mOSession.InGameSince > 40f : mbFaced && miHits >= 2 && Time.unscaledTime - mfNextHit > 4f);
+                || (StaysPut ? Time.unscaledTime - mOSession.InGameSince > 40f : mbFaced && miHits >= 1 && Time.unscaledTime - mfNextHit > 4f);
 
             // Door scenario: the host has opened it (or this window's door has followed) and the leaf had time to swing.
             bool lbAfterDoor = mOSession.IsHost != mOOptions.DoorByClient

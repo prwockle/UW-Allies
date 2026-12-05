@@ -21,6 +21,9 @@ namespace UWCoop
 
         public static bool IsTypingChat => Instance != null && Instance.mbTyping;
 
+        // Two players are in one world: reading the map must not stop it for the other (UWHudMap).
+        public static bool WorldRunsOn => Instance != null && Instance.HelloOk && Instance.PartnerInWorld && Instance.Join.InWorld;
+
         // Client with a host's creature feed for this level: UWCritterDriver runs no brains.
         public static bool CreaturesArePuppets => Instance != null && Instance.mbPuppets;
 

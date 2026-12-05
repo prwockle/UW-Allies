@@ -1,6 +1,4 @@
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UWDataImport.UWData;
 
@@ -29,7 +27,6 @@ namespace UWCoop
         private readonly List<ushort> mOGone = new List<ushort>();
         private readonly Dictionary<UWProjectileFlight, ushort> mOIds = new Dictionary<UWProjectileFlight, ushort>();
         private ushort miLastId;
-        private FieldInfo mOFlightList;
         private float mfNextSend;
         private float mfLastHeard;
         private bool mbSentAny;
@@ -51,35 +48,23 @@ namespace UWCoop
             mfNextSend = Time.unscaledTime + SendSeconds;
             mOOwn.Clear();
 
-            UWMotionHost lOHost = UWMotionHost.Instance;
-
-            if (lOHost != null)
+            // The views of what flies: every flight on screen carries this component.
+            foreach (UWProjectileFlight lOFlight in Object.FindObjectsByType<UWProjectileFlight>(FindObjectsInactive.Exclude))
             {
-                if (mOFlightList == null)
-                    mOFlightList = typeof(UWMotionHost).GetField("mOFlights", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (lOFlight == null || lOFlight.Record == null)
+                    continue;
 
-                if (mOFlightList != null && mOFlightList.GetValue(lOHost) is IList lOFlights)
+                Vector3 lOAt = lOFlight.transform.position;
+
+                mOOwn.Add(new CoopProtocol.Flight
                 {
-                    foreach (object lOEntry in lOFlights)
-                    {
-                        UWProjectileFlight lOFlight = lOEntry as UWProjectileFlight;
-
-                        if (lOFlight == null || lOFlight.Record == null)
-                            continue;
-
-                        Vector3 lOAt = lOFlight.transform.position;
-
-                        mOOwn.Add(new CoopProtocol.Flight
-                        {
-                            Id = fId(lOFlight),
-                            ObjectId = (ushort)lOFlight.Record.ItemId,
-                            X = lOAt.x,
-                            Y = lOAt.y,
-                            Z = lOAt.z,
-                            Heading = (byte)lOFlight.Record.HeadingByte
-                        });
-                    }
-                }
+                    Id = fId(lOFlight),
+                    ObjectId = (ushort)lOFlight.Record.ItemId,
+                    X = lOAt.x,
+                    Y = lOAt.y,
+                    Z = lOAt.z,
+                    Heading = (byte)lOFlight.Record.HeadingByte
+                });
             }
 
             if (mOOwn.Count == 0)

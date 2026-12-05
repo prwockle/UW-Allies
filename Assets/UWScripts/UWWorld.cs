@@ -113,85 +113,180 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             Loader.Uw2Teleport(pOTarget, true);
     }
 
-    public bool RedrawObject(UWObject pOObject)
+    /// <summary>The object in a slot of the level's list - what the presentation members' index names (cleanup plan 2,
+    /// phase D2 step W13e; they took the level object until then).</summary>
+    private UWObject fObjectAt(int piObject)
+    {
+        UWLevel lOLevel = Level;
+
+        return lOLevel != null ? lOLevel.ObjectAt(piObject) : null;
+    }
+
+    public bool RedrawObject(int piObject)
+    {
+        UWObject lOObject = fObjectAt(piObject);
+
+        return lOObject != null && Loader != null && Loader.RedrawObject(lOObject);
+    }
+
+    /// <summary>A thing without a place in the level's list: its look from its new kind, the pack drawn again
+    /// (UWLevelLoader.RedrawObject, which does that for a thing that has no picture).</summary>
+    public bool RedrawCarriedObject(UWObject pOObject)
     {
         return Loader != null && Loader.RedrawObject(pOObject);
     }
 
-    public void SetObjectHidden(UWObject pOObject, bool pbHidden)
+    /// <summary>The picture only; the invisible bit is written by the rule (UWWorldObjects.SetHidden).</summary>
+    public void SetObjectHidden(int piObject, bool pbHidden)
     {
-        if (pOObject == null)
-            return;
-
-        pOObject.IsHidden = pbHidden;
-
-        if (Loader != null && Loader.TryGetEntity(pOObject, out UWEntityInfo lOEntity) && lOEntity != null)
+        if (Loader != null && Loader.TryGetEntityAt(piObject, out UWEntityInfo lOEntity) && lOEntity != null)
             lOEntity.gameObject.SetActive(!pbHidden);
+    }
+
+    /// <summary>
+    /// THE GUARD OF THE SMOKE RUN FOR W13e: the pictures' registry and the things' bodies are kept by the slot of
+    /// their object in the level's list (by the object's reference until then; the two ways stood side by side for
+    /// one commit and held the same for every object, b756bd25). For every object in the level's tile lists that has a
+    /// picture: the picture is that object's own, it is kept under the slot the object holds (a lying object always
+    /// has one, D15), and the slot's number finds the same picture - the way IUWWorld's presentation members go.
+    /// A lying thing's body likewise. Null when so, else the first that differs; the counts say how many are kept and
+    /// how many of them by reference for want of a slot (what flies, an effect).
+    /// </summary>
+    public string CheckSlotTables(out int piPictures, out int piPicturesWithoutSlot, out int piBodies, out int piBodiesWithoutSlot)
+    {
+        UWWorldView lOView = Loader != null ? Loader.WorldViewForChecks : null;
+        UWBodies lOBodies = UWGameSession.Current != null ? UWGameSession.Current.World.Bodies : null;
+
+        piPictures = lOView != null ? lOView.BySlotCount + lOView.WithoutSlotCount : 0;
+        piPicturesWithoutSlot = lOView != null ? lOView.WithoutSlotCount : 0;
+        piBodies = lOBodies != null ? lOBodies.Count : 0;
+        piBodiesWithoutSlot = lOBodies != null ? lOBodies.WithoutSlot : 0;
+
+        if (lOView == null || lOBodies == null)
+            return "no view or no bodies";
+
+        UWLevel lOLevel = Level;
+
+        if (lOLevel == null || lOLevel.TileData == null)
+            return "no level";
+
+        foreach (UWTile lOTile in lOLevel.TileData)
+        {
+            if (lOTile == null || lOTile.ObjectsInTile == null)
+                continue;
+
+            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            {
+                if (lOObject == null)
+                    continue;
+
+                string lsWhich = "0x" + lOObject.ID.ToString("X") + " on " + lOObject.TileX + "/" + lOObject.TileY;
+                int liIndex = lOLevel.ObjectIndexOf(lOObject);
+
+                if (lOView.TryGetEntity(lOObject, out UWEntityInfo lOEntity) && lOEntity != null)
+                {
+                    if (!ReferenceEquals(lOEntity.ObjectData, lOObject))
+                        return "the object " + lsWhich + " finds another object's picture";
+
+                    if (!lOView.IsKeptBySlot(lOObject))
+                        return "the picture of the object " + lsWhich + " is not kept under its slot (index " + liIndex + ")";
+
+                    if (!lOView.TryGetEntityAt(liIndex, out UWEntityInfo lOByIndex) || !ReferenceEquals(lOByIndex, lOEntity))
+                        return "the index " + liIndex + " of the object " + lsWhich + " does not find its picture";
+                }
+
+                if (!(lOObject is UWNpc) && lOBodies.Of(lOObject, null, lOLevel) != null && !lOBodies.IsKeptBySlot(lOObject, lOLevel))
+                    return "the body of the thing " + lsWhich + " is not kept under its slot (index " + liIndex + ")";
+            }
+        }
+
+        return null;
     }
 
     // ------------------------------------------------- Creatures
 
+    /// <summary>The core's search over its creature list (UWLevelActors.FindCreatures, cleanup plan 2 phase D step W3; a
+    /// walk of the views with RefOf until then - the same creatures, the same order, the same references).</summary>
     public int FindCreatures(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCreatureRef> pOInto)
     {
-        pOInto.Clear();
+        UWLevelActors lOActors = fActors;
 
-        IReadOnlyList<UWCritter> lOActive = UWCritter.Active;
-
-        for (int liAt = 0; liAt < lOActive.Count; liAt++)
+        if (lOActors == null)
         {
-            UWCritter lOCritter = lOActive[liAt];
+            pOInto.Clear();
 
-            if (lOCritter == null)
-                continue;
-
-            UWCreatureRef lOCreature = RefOf(lOCritter);
-
-            if (UWCreatureSearch.Matches(lOCreature, pOArea, peFilter))
-                pOInto.Add(lOCreature);
+            return 0;
         }
 
-        return pOInto.Count;
+        return lOActors.FindCreatures(pOArea, peFilter, pOInto);
     }
+
+    /// <summary>The session's creature list (UWSessionWorld.Actors), null without a session.</summary>
+    private static UWLevelActors fActors => UWGameSession.Current != null ? UWGameSession.Current.World.Actors : null;
+
+    private readonly List<UWCreatureActor> mOFoundActors = new List<UWCreatureActor>();
 
     /// <summary>
     /// FindCreatures for the Unity hosts that act on the creature's component (its sight, its
     /// anger, its path, its place): the same walk and the same test, handing out the UWCritter.
     /// Clears pOInto and returns how many.
     ///
-    /// THE WALK IS UWCritter.Active (cleanup step 3.2, 2026-10-17), the list OnEnable and OnDisable
-    /// keep - the same set as the scene search it replaces (FindObjectsByType without inactive
-    /// objects; nothing disables a UWCritter component on an active object), in the order the
-    /// creatures came into the scene instead of no promised order. pOInto is a snapshot: a caller
-    /// may remove a creature while it walks the result, as the special deaths do.
+    /// THE WALK IS THE CORE'S CREATURE LIST (UWLevelActors.FindActors, cleanup plan 2 phase D step W3; UWCritter.Active
+    /// since cleanup step 3.2, 2026-10-17, the scene search before) - the creatures in the world in the order they came
+    /// into it, each handed out as its view. pOInto is a snapshot: a caller may remove a creature while it walks the
+    /// result, as the special deaths do.
     /// </summary>
     public int FindCritters(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCritter> pOInto)
     {
         pOInto.Clear();
 
-        IReadOnlyList<UWCritter> lOActive = UWCritter.Active;
+        UWLevelActors lOActors = fActors;
 
-        for (int liAt = 0; liAt < lOActive.Count; liAt++)
+        if (lOActors == null)
+            return 0;
+
+        lOActors.FindActors(pOArea, peFilter, mOFoundActors);
+
+        foreach (UWCreatureActor lOActor in mOFoundActors)
         {
-            UWCritter lOCritter = lOActive[liAt];
+            UWCritter lOCritter = lOActor.View as UWCritter;
 
-            if (lOCritter != null && UWCreatureSearch.Matches(RefOf(lOCritter), pOArea, peFilter))
+            if (lOCritter != null)
                 pOInto.Add(lOCritter);
         }
+
+        mOFoundActors.Clear();
 
         return pOInto.Count;
     }
 
     /// <summary>A creature as the engine-free search sees it. The object is its entity's
     /// (UWEntityInfo on the creature's own object, UWObjectSpawner - the theft search's
-    /// GetComponentInChildren found that same one first); the body tile is the transform's, by
-    /// the loader's WorldPositionToTile arithmetic (UWTileQueries.WorldToTile).</summary>
+    /// GetComponentInChildren found that same one first).
+    ///
+    /// THE TILE IS THE RECORD'S (2026-12-01, cleanup plan 2 phase D step W3, a fix on main per user): the tile the
+    /// motion core moved it to, the tile whose list holds it in the original. Until then the transform's, which shows the
+    /// picture gliding behind the record over the interval after each step (deviation 17) - so for that moment a search
+    /// measured by the body (UWCreatureTile.Body: a creation trap's crowding test in both games, the theft's anger of the
+    /// race) found the creature on the tile it had left; the searches by the record were right already. A creature without
+    /// data keeps the transform's tile.</summary>
     public static UWCreatureRef RefOf(UWCritter pOCritter)
     {
         UWEntityInfo lOEntity = pOCritter.GetComponent<UWEntityInfo>();
-        Vector3 lOBody = pOCritter.transform.position;
+        UWCritterRecord lORecord = pOCritter.Record;
+        UWTilePos lOTile;
 
-        return new UWCreatureRef(lOEntity != null ? lOEntity.ObjectData : null, pOCritter.Record,
-            UWTileQueries.WorldToTile(lOBody.x, lOBody.z), pOCritter.IsDead, pOCritter.Index);
+        // The record is the creature's own data (not the scratch record of a creature without any).
+        if (lORecord != null && lOEntity != null && lOEntity.ObjectData != null && lOEntity.ObjectData == lORecord.Npc)
+            lOTile = new UWTilePos(lORecord.TileX, lORecord.TileY);
+        else
+        {
+            Vector3 lOBody = pOCritter.transform.position;
+
+            lOTile = UWTileQueries.WorldToTile(lOBody.x, lOBody.z);
+        }
+
+        return new UWCreatureRef(lOEntity != null ? lOEntity.ObjectData : null, lORecord, lOTile, pOCritter.IsDead, pOCritter.Index);
     }
 
     // ------------------------------------------------- Damage (cleanup step 3.3)
@@ -213,24 +308,26 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// either - the blow falls on nothing, as the site's own call on a null body did.</summary>
     private static readonly object NoBody = new object();
 
-    /// <summary>A creature as the target of a blow, with the body the site holds (its
-    /// UWDamageable).</summary>
+    /// <summary>A creature as the target of a blow, with the body the site holds (the core's
+    /// behind its UWDamageable).</summary>
     public static UWDamageTarget TargetOf(UWCritter pOCritter, UWDamageable pOBody)
     {
-        return UWDamageTarget.Creature(pOCritter != null ? pOCritter.Index : 0, (object)pOBody ?? NoBody);
+        return UWDamageTarget.Creature(pOCritter != null ? pOCritter.Index : 0, pOBody != null ? (object)pOBody.Body : NoBody);
     }
 
     /// <summary>A door, a chest or another object with hit points as the target of a blow, with the
-    /// body the site holds.</summary>
+    /// body the site holds (the core's behind its UWDamageable).</summary>
     public static UWDamageTarget TargetOf(UWDamageable pOBody)
     {
-        return UWDamageTarget.ObjectOf(null, (object)pOBody ?? NoBody);
+        return UWDamageTarget.ObjectOf(null, pOBody != null ? (object)pOBody.Body : NoBody);
     }
 
     /// <summary>
-    /// The bodies of the Unity scene behind UWBlowRouting: each member does exactly what the
-    /// damage sites did themselves until 2026-10-17. A target without a body is looked up - a
-    /// creature by its index (UWCritter.AtIndex), an object through its entity.
+    /// The bodies behind UWBlowRouting: each member does exactly what the damage sites did
+    /// themselves until 2026-10-17. A target without a body is looked up in the core (phase D step
+    /// W8, 2026-12-02) - a creature's by its index (UWLevelActors.AtIndex, its actor's body), a
+    /// thing's by its object's slot (UWBodies, W13e); through the views (UWCritter.AtIndex, the object's entity)
+    /// until then.
     /// </summary>
     private sealed class Bodies : IUWBlowBodies
     {
@@ -241,29 +338,28 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             mOWorld = pOWorld;
         }
 
-        private UWDamageable fBodyOf(UWDamageTarget pOTarget)
+        private UWBody fBodyOf(UWDamageTarget pOTarget)
         {
-            if (pOTarget.Body is UWDamageable lOBody)
+            if (pOTarget.Body is UWBody lOBody)
                 return lOBody;
 
             if (pOTarget.Body == NoBody)
                 return null;
 
+            UWSessionWorld lOWorld = UWGameSession.Current != null ? UWGameSession.Current.World : null;
+
+            if (lOWorld == null)
+                return null;
+
             if (pOTarget.Kind == UWDamageTargetKind.Creature)
             {
                 // The registry by index (cleanup step 4.8, 2026-10-18; a walk of Active until then).
-                UWCritter lOCritter = UWCritter.AtIndex(pOTarget.Index);
+                UWCreatureActor lOActor = lOWorld.Actors.AtIndex(pOTarget.Index);
 
-                return lOCritter != null ? lOCritter.Damageable : null;
+                return lOActor != null ? lOActor.Body : null;
             }
 
-            UWLevelLoader lOLoader = mOWorld.Loader;
-
-            if (pOTarget.Object != null && lOLoader != null && lOLoader.TryGetEntity(pOTarget.Object, out UWEntityInfo lOEntity)
-                && lOEntity != null)
-                return lOEntity.GetComponentInParent<UWDamageable>();
-
-            return null;
+            return lOWorld.Bodies.Of(pOTarget.Object, lOWorld.Actors, mOWorld.Level);
         }
 
         /// <summary>The body there takes blows: a creature until its death machine removes it, the
@@ -273,7 +369,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         /// player's blow neither.</summary>
         public bool CreatureTakesBlows(UWDamageTarget pOTarget)
         {
-            UWDamageable lOBody = fBodyOf(pOTarget);
+            UWBody lOBody = fBodyOf(pOTarget);
 
             return lOBody != null && lOBody.TakesBlows;
         }
@@ -284,7 +380,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             if (pOTarget.Kind == UWDamageTargetKind.Creature && UWCoop.CoopSession.RedirectDamage(pOTarget.Index, piDamage, piDamageType, piAttacker))
                 return;
 
-            UWDamageable lOBody = fBodyOf(pOTarget);
+            UWBody lOBody = fBodyOf(pOTarget);
 
             if (lOBody != null)
                 lOBody.ApplyDamage(piDamage, piDamageType, piAttacker);
@@ -343,22 +439,33 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             mOWorld = pOWorld;
         }
 
-        public IReadOnlyList<IUWDoor> All => UWDoor.All;
+        /// <summary>The session world's doors (UWDoorActors, phase D step W9); the UWDoor components until then.</summary>
+        private static UWDoorActors fDoors => UWGameSession.Current != null ? UWGameSession.Current.World.Doors : null;
 
-        /// <summary>The door component on the door object's entity or above it - the lookup the
-        /// trap host's FireDoorTrap and gronk_door (UWTriggerSystem.TrySetDoorState) made each
-        /// until cleanup step 3.6 (2026-10-17). Null without a level or an entity.</summary>
+        public IReadOnlyList<IUWDoor> All => fDoors != null ? fDoors.All : System.Array.Empty<IUWDoor>();
+
+        /// <summary>The door of a door object - the lookup the trap host's FireDoorTrap and gronk_door
+        /// (UWTriggerSystem.TrySetDoorState) made each until cleanup step 3.6 (2026-10-17); through the entity's UWDoor
+        /// component until W9. Null without one.</summary>
         public IUWDoor Find(UWObject pODoorData)
         {
-            UWLevelLoader lOLoader = mOWorld.Loader;
+            return fDoors != null ? fDoors.Find(pODoorData) : null;
+        }
 
-            if (lOLoader == null || lOLoader.CurrentLevel == null
-                || !lOLoader.TryGetEntity(pODoorData, out UWEntityInfo lOEntity))
-                return null;
+        public void RunFrames(int piFrames)
+        {
+            if (fDoors != null)
+                fDoors.RunFrames(piFrames);
+        }
 
-            UWDoor lODoor = lOEntity.GetComponentInParent<UWDoor>();
-
-            return lODoor != null ? lODoor : null;
+        public bool Quiet
+        {
+            get => fDoors != null && fDoors.Quiet;
+            set
+            {
+                if (fDoors != null)
+                    fDoors.Quiet = value;
+            }
         }
     }
 
@@ -512,6 +619,12 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         return Loader == null || Loader.ObjectFitsAt(piItemId, piX8, piY8, piZ, pbFlier, piRange);
     }
 
+    /// <summary>can_place for an object of the level, by its index in the level's list (it is not in its own way).</summary>
+    public bool CanPlace(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+    {
+        return Loader == null || Loader.ObjectFitsAt(piItemId, piIndex, piX8, piY8, piZ, pbFlier, piRange);
+    }
+
     /// <summary>The magic satellite through the missiles (UWMissiles.LaunchSatellite); the player's is shot as his own
     /// spell missiles are (UWAttackUw2 as the shooter).</summary>
     public bool LaunchSatellite(int piX8, int piY8, int piZ, int piHeading, int piSpeedByte, int piOwner)
@@ -523,12 +636,8 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     // ------------------------------------------------- Area spells (cleanup step 3.6)
 
     /// <summary>
-    /// The creature behind a level object an area spell's walk hands over (UWAreaWalk over the
-    /// squares' lists): the entity the loader made for it. Since cleanup step 4.0 (2026-10-18,
-    /// decision 11 of the cleanup plan) the rules choose the creatures by the tile lists, as
-    /// process_area does; until then this world collected the area targets with the physics
-    /// (CollectAreaTargets: everything damageable within (radius + 2) * 1.5 tiles of the centre,
-    /// each on the tile its transform stood on).
+    /// The picture of a level object: the entity the loader made for it. For the presentation members; the creature
+    /// members went by it too until cleanup plan 2 phase D2 step W13d (fActorAt).
     /// </summary>
     private UWEntityInfo fEntityOf(UWObject pOCreature)
     {
@@ -537,42 +646,111 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             : null;
     }
 
-    public UWTargetSpellRules.Result ConfuseCreature(UWObject pOCreature)
+    /// <summary>
+    /// THE CREATURE BEHIND AN INDEX (cleanup plan 2, phase D2 step W13d, 2026-12-03, decision D17): the actor the core's
+    /// list has at that place of the level's mobile list (UWLevelActors.AtIndex), null for 0, the player's 1 and a slot
+    /// no creature in the world holds. The rules hand the index of the level object their walk found
+    /// (UWWorldCreatures.IndexOf; since cleanup step 4.0, 2026-10-18, they choose the creatures by the tile lists, as
+    /// process_area does).
+    ///
+    /// UNTIL THEN the world was handed the level object and went object -> its picture (UWLevelLoader.TryGetEntity) ->
+    /// the picture's UWCritter -> that one's actor: the presentation's dictionary answered who a creature is. The actor
+    /// is the same one - its index is its object's place in the list (the smoke run's UWCritter.CheckCoreActors holds
+    /// both ways against each other).
+    ///
+    /// ONLY WHILE ITS OBJECT HOLDS THE SLOT: an actor still leaving the world (its view goes at the frame's end) whose
+    /// slot another object took in that frame does not answer for the newcomer - the way by the object's own picture
+    /// could not confuse the two either.
+    /// </summary>
+    private UWCreatureActor fActorAt(int piCreature)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWLevelActors lOActors = fActors;
+        UWCreatureActor lOActor = lOActors != null ? lOActors.AtIndex(piCreature) : null;
+        UWLevel lOLevel = lOActor != null ? Level : null;
 
-        return lOCritter != null ? lOCritter.Confuse() : UWTargetSpellRules.Result.Missed;
+        if (lOLevel != null && lOLevel.Masterlist != null && piCreature < lOLevel.Masterlist.Count
+            && lOLevel.Masterlist[piCreature] != lOActor.Npc)
+            return null;
+
+        return lOActor;
     }
 
-    public UWTargetSpellRules.Result CastTargetSpellOnCreature(UWObject pOCreature, int piMinorClass)
+    /// <summary>
+    /// THE INDEX FINDS THE CREATURE ITS PICTURE FOUND (the smoke run's check, cleanup plan 2 phase D2 step W13d): for
+    /// every creature object in the level's tile lists, the actor behind its index (fActorAt - what the creature
+    /// members act on) is the one behind its picture (object -> entity -> UWCritter -> actor, the way those members
+    /// went until then), none where there was none. Null when so, else the first that differs; piCreatures counts
+    /// the creature objects looked at.
+    /// </summary>
+    public string CheckCreaturesByIndex(out int piCreatures)
     {
-        return UWTargetSpell.Cast(piMinorClass, fEntityOf(pOCreature));
+        UWLevel lOLevel = Level;
+
+        piCreatures = 0;
+
+        if (lOLevel == null || lOLevel.TileData == null)
+            return "no level";
+
+        foreach (UWTile lOTile in lOLevel.TileData)
+        {
+            if (lOTile == null || lOTile.ObjectsInTile == null)
+                continue;
+
+            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            {
+                if (!(lOObject is UWNpc))
+                    continue;
+
+                UWEntityInfo lOEntity = fEntityOf(lOObject);
+                UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+                UWCreatureActor lOByPicture = lOCritter != null ? lOCritter.Actor : null;
+                int liIndex = lOLevel.CreatureIndexOf(lOObject);
+
+                piCreatures++;
+
+                if (fActorAt(liIndex) != lOByPicture)
+                    return "the creature 0x" + lOObject.ID.ToString("X") + " on " + lOObject.TileX + "/" + lOObject.TileY + " (index " + liIndex
+                        + ") has " + (lOByPicture != null ? "an actor" : "no actor") + " by its picture and "
+                        + (fActorAt(liIndex) != null ? "another" : "none") + " by its index";
+            }
+        }
+
+        return null;
     }
 
-    public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+    public UWTargetSpellRules.Result ConfuseCreature(int piCreature)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWCreatureActor lOActor = fActorAt(piCreature);
 
-        return lOCritter != null && lOCritter.Actor != null ? lOCritter.Actor.HitCritterGoal(piGoal, piGTarg, piAttitude, "mind")
-            : UWTargetSpellRules.Result.Missed;
+        return lOActor != null ? lOActor.Confuse() : UWTargetSpellRules.Result.Missed;
     }
 
-    public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+    public UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWCreatureActor lOActor = fActorAt(piCreature);
 
-        return lOCritter != null && lOCritter.Actor != null && lOCritter.Actor.SetGoalBySpell(piGoal, piGTarg, piAttitude);
+        return UWTargetSpell.Cast(piMinorClass, lOActor != null ? lOActor.View as UWCritter : null);
     }
 
-    public int CreatureHitPoints(UWObject pOCreature)
+    public UWTargetSpellRules.Result HitCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWCreatureActor lOActor = fActorAt(piCreature);
 
-        return lOCritter != null && lOCritter.Actor != null ? lOCritter.Actor.CurrentHitPoints : 0;
+        return lOActor != null ? lOActor.HitCritterGoal(piGoal, piGTarg, piAttitude, "mind") : UWTargetSpellRules.Result.Missed;
+    }
+
+    public bool SetCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
+    {
+        UWCreatureActor lOActor = fActorAt(piCreature);
+
+        return lOActor != null && lOActor.SetGoalBySpell(piGoal, piGTarg, piAttitude);
+    }
+
+    public int CreatureHitPoints(int piCreature)
+    {
+        UWCreatureActor lOActor = fActorAt(piCreature);
+
+        return lOActor != null ? lOActor.CurrentHitPoints : 0;
     }
 
     /// <summary>put_effect on a creature (EFFECT.C, both games): at the creature's spot, its feet plus piEighths
@@ -581,32 +759,34 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// Confusion beside the original: ours stood above the heads); before, the middle of the creature's collider,
     /// which stays the answer without the creature's numbers. An object without a body of its own (the second game's
     /// invisible line-of-power marker, 2026-11-22) takes the record's spot as well, as put_effect does.</summary>
-    public void ShowEffectAtCreature(UWObject pOCreature, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
+    public void ShowEffectAtObject(int piObject, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
     {
-        if (Loader == null || pOCreature == null)
+        UWObject lOObject = fObjectAt(piObject);
+
+        if (Loader == null || lOObject == null)
             return;
 
         UWCommonObjectProperties lOProperties = Loader.UWDataImporter != null ? Loader.UWDataImporter.CommonObjectProperties : null;
 
-        if (pOCreature != null && lOProperties != null && lOProperties.TryGet(pOCreature.ID, out UWCommonObjectProperties.Entry lOEntry))
+        if (lOObject != null && lOProperties != null && lOProperties.TryGet(lOObject.ID, out UWCommonObjectProperties.Entry lOEntry))
         {
-            UWSpot lOSpot = new UWSpot(new UWTilePos(pOCreature.TileX, pOCreature.TileY), pOCreature.XPos, pOCreature.YPos,
-                UWAreaSpellRules.CreatureEffectZPos(pOCreature.ZPos, lOEntry.Height, piEighths));
+            UWSpot lOSpot = new UWSpot(new UWTilePos(lOObject.TileX, lOObject.TileY), lOObject.XPos, lOObject.YPos,
+                UWAreaSpellRules.CreatureEffectZPos(lOObject.ZPos, lOEntry.Height, piEighths));
 
             Loader.SpawnEffectAt(piEffectObjectId, PointOf(lOSpot), pfSeconds);
 
             return;
         }
 
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
+        UWEntityInfo lOEntity = fEntityOf(lOObject);
 
         if (lOEntity == null)
             return;
 
-        Collider lOCollider = lOEntity.GetComponentInChildren<Collider>();
+        UWPickTarget lOShape = UWPickTarget.ShapeOf(lOEntity);
 
         Loader.SpawnEffectAt(piEffectObjectId,
-            lOCollider != null ? lOCollider.bounds.center : lOEntity.transform.position, pfSeconds);
+            lOShape != null ? lOShape.WorldBounds.center : lOEntity.transform.position, pfSeconds);
     }
 
     /// <summary>UWTileBlast on the tile - the area spells' DamageObjectsInTile.</summary>
@@ -622,34 +802,35 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// cleanup step 3.6 (2026-10-17).</summary>
     public void TalkTo(UWCreatureRef pOCreature)
     {
-        UWCritter lOCritter = CritterOf(pOCreature);
+        UWCreatureActor lOActor = fActorOf(pOCreature);
 
-        if (lOCritter != null && lOCritter.Actor != null)
-            lOCritter.Actor.Talk();
+        if (lOActor != null)
+            lOActor.Talk();
     }
 
-    /// <summary>The creature behind a reference: the active creature that carries its record (the
-    /// record is the creature's own, made once per body). Null when none does any more.</summary>
-    public static UWCritter CritterOf(UWCreatureRef pOCreature)
+    /// <summary>The creature behind a reference: the actor in the world that carries its record (the
+    /// record is the creature's own, made once per body). Null when none does any more. The core's list answers
+    /// (cleanup plan 2 phase D2 step W13d); the views' list, UWCritter.Active and AtIndex, until then.</summary>
+    private static UWCreatureActor fActorOf(UWCreatureRef pOCreature)
     {
-        if (pOCreature.Record == null)
+        UWLevelActors lOActors = fActors;
+
+        if (pOCreature.Record == null || lOActors == null)
             return null;
 
-        // The registry by index first (cleanup step 4.8, 2026-10-18); a creature without an index
+        // By index first (cleanup step 4.8, 2026-10-18); a creature without an index
         // (no data) is still walked for.
-        UWCritter lOByIndex = UWCritter.AtIndex(pOCreature.Index);
+        UWCreatureActor lOByIndex = lOActors.AtIndex(pOCreature.Index);
 
         if (lOByIndex != null && lOByIndex.Record == pOCreature.Record)
             return lOByIndex;
 
-        IReadOnlyList<UWCritter> lOActive = UWCritter.Active;
+        IReadOnlyList<UWCreatureActor> lOActive = lOActors.Active;
 
         for (int liAt = 0; liAt < lOActive.Count; liAt++)
         {
-            UWCritter lOCritter = lOActive[liAt];
-
-            if (lOCritter != null && lOCritter.Record == pOCreature.Record)
-                return lOCritter;
+            if (lOActive[liAt] != null && lOActive[liAt].Record == pOCreature.Record)
+                return lOActive[liAt];
         }
 
         return null;
@@ -657,42 +838,40 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
 
     public int CreatureTravelRange(UWCreatureRef pOCreature)
     {
-        UWCritter lOCritter = CritterOf(pOCreature);
+        UWCreatureActor lOActor = fActorOf(pOCreature);
 
-        return lOCritter != null ? lOCritter.TravelRange : 0;
+        return lOActor != null ? lOActor.TravelRange : 0;
     }
 
-    public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath)
+    public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
     {
-        UWCritter lOCritter = CritterOf(pOCreature);
+        UWCreatureActor lOActor = fActorOf(pOCreature);
 
-        return lOCritter != null && lOCritter.TryGetPathTo(pOTo, piToHeight, pOPath);
+        return lOActor != null && lOActor.TryGetPathTo(pOTo, piToHeight, pOPath, pOHeights);
     }
 
-    public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY)
+    public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
     {
-        UWCritter lOCritter = CritterOf(pOCreature);
+        UWCreatureActor lOActor = fActorOf(pOCreature);
 
-        return lOCritter != null && lOCritter.PlaceAtSpot(pOTile, piSubX, piSubY);
+        return lOActor != null && lOActor.PlaceAtSpot(pOTile, piSubX, piSubY, piZPos, piRange);
     }
 
-    public bool KillCreature(UWObject pOCreature)
+    public bool KillCreature(int piCreature)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWCreatureActor lOActor = fActorAt(piCreature);
 
-        return lOCritter != null && lOCritter.Actor != null && lOCritter.Actor.KillOutright();
+        return lOActor != null && lOActor.KillOutright();
     }
 
     /// <summary>The schedule host of the second game's session (UWScheduleHostUw2.ForTraps), null otherwise.</summary>
     public IUWScheduleHost Schedules => UWScheduleHostUw2.ForTraps(mOLoader);
 
-    public bool TeleportCreature(UWObject pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
+    public bool TeleportCreature(int piCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
     {
-        UWEntityInfo lOEntity = fEntityOf(pOCreature);
-        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+        UWCreatureActor lOActor = fActorAt(piCreature);
 
-        return lOCritter != null && lOCritter.Actor != null && lOCritter.Actor.TeleportTo(pOTile, piSubX, piSubY, piZPos);
+        return lOActor != null && lOActor.TeleportTo(pOTile, piSubX, piSubY, piZPos);
     }
 
     // ------------------------------------------------- The level's own time (cleanup step 3.6)

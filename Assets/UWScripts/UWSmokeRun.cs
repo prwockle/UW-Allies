@@ -27,6 +27,8 @@ using UWDataImport.UWData;
 /// second game's conversation is opened, answered and closed too (UWConversationScreenUw2.Close). Later the same day:
 /// a stack split through the count prompt (its hold, a scripted answer of one), the save name typed and aborted (nothing
 /// saved), and the nearest free door opened and closed from a tile beside it.
+/// 2026-12-02 (decision D14 of cleanup plan 2): the pick step - rays through single pixels of the nearest creature's
+/// frame, every drawn pixel must give the creature, beside its body's box too, and no empty one (fPick).
 ///
 /// Without a save given, Tools/Smoke/RunSmoke.ps1 takes each game's fixed smoke save (SaveArchive\smoke), so the run
 /// does not change with the test slots.
@@ -276,17 +278,53 @@ public sealed class UWSmokeRun : MonoBehaviour
         UWTilePos lOStart = fPlayerTile();
 
         fOk("start", "level " + (liStartLevel + 1) + ", tile " + lOStart.X + "/" + lOStart.Y);
+        fActors("actors after the load");
 
         yield return fWalk();
         yield return fCast();
+        fPick();
         yield return fFight();
+        fActors("actors after the fight");
+        yield return fWear();
+        yield return fFlight();
+        yield return fCreate();
         yield return fTakeAndPutDown();
         yield return fTalk();
         yield return fInterface();
         yield return fDoor();
         yield return fLevelChange(liStartLevel, lOStart);
+        fActors("actors after the level change");
         yield return fSaveAndLoad();
+        fActors("actors after save and load");
         yield return fLeave();
+    }
+
+    /// <summary>The core's creature list (UWSessionWorld.Actors) holds the scene's creatures, each once, each view showing
+    /// its actor (cleanup plan 2, phase D step W2; the comparison with the scene's former list passed in both games) - and
+    /// every creature object of the tiles answers by its index as by its picture (phase D2 step W13d,
+    /// UWWorld.CheckCreaturesByIndex: the world's creature members go by the index).</summary>
+    private void fActors(string psStep)
+    {
+        string lsDiffers = UWCritter.CheckCoreActors();
+        int liByIndex = 0;
+        int liPictures = 0;
+        int liPicturesWithoutSlot = 0;
+        int liBodies = 0;
+        int liBodiesWithoutSlot = 0;
+
+        if (lsDiffers == null)
+            lsDiffers = UWScene.World != null ? UWScene.World.CheckCreaturesByIndex(out liByIndex) : "no world";
+
+        // The pictures and the bodies of what lies in the level are kept under their object's slot (phase D2 step W13e).
+        if (lsDiffers == null)
+            lsDiffers = UWScene.World.CheckSlotTables(out liPictures, out liPicturesWithoutSlot, out liBodies, out liBodiesWithoutSlot);
+
+        if (lsDiffers == null)
+            fOk(psStep, UWGameSession.Current.World.Actors.Count + " creatures, the core's list holds the scene's; "
+                + liByIndex + " in the tiles answer by index as by picture; " + liPictures + " pictures by their object's slot ("
+                + liPicturesWithoutSlot + " without a slot), " + liBodies + " bodies (" + liBodiesWithoutSlot + " without)");
+        else
+            fFail(psStep, lsDiffers);
     }
 
     // ------------------------------------------------- Steps
@@ -453,15 +491,383 @@ public sealed class UWSmokeRun : MonoBehaviour
         while (!lOTarget.IsDead && Time.realtimeSinceStartup < lfUntil)
             yield return new WaitForSecondsRealtime(0.25f);
 
-        // The death animation runs, then the corpse and the belongings.
-        yield return new WaitForSecondsRealtime(3f);
+        // The death animation runs, then the corpse and the belongings: until the creature has left the world (its view
+        // gone from the core's list), at most 10 s - the time it took is reported.
+        float lfDiedAt = Time.realtimeSinceStartup;
+        UWCreatureActor lODying = lOTarget != null ? lOTarget.Actor : null;
+
+        while (lODying != null && UWGameSession.Current != null && UWGameSession.Current.World.Actors.Contains(lODying)
+            && Time.realtimeSinceStartup - lfDiedAt < 10f)
+            yield return new WaitForSecondsRealtime(0.1f);
+
+        float lfGoneAfter = Time.realtimeSinceStartup - lfDiedAt;
+        bool lbGone = lODying == null || UWGameSession.Current == null || !UWGameSession.Current.World.Actors.Contains(lODying);
+
+        yield return new WaitForSecondsRealtime(0.5f);
 
         int liExperienceAfter = lOVitals != null ? lOVitals.Experience : 0;
 
-        if (lOTarget.IsDead)
-            fOk("fight", lsName + " killed by the player's blows, experience " + liExperienceBefore + " -> " + liExperienceAfter);
+        // A dying creature ends only on its own updates, and the distance cull freezes one more than ten tiles from the player
+        // and the view (UWCritterRules.IsFarFromBoth, the original's rule): such a one stays dying, as in the original.
+        UWCritterRecord lODyingRecord = lODying != null ? lODying.Record : null;
+        UWTilePos lOPlayerTile = UWScene.PlayerMovement != null && UWScene.PlayerMovement.UsesMotionCore
+            ? new UWTilePos(UWScene.PlayerMovement.Motion.TileX, UWScene.PlayerMovement.Motion.TileY) : fPlayerTile();
+        int liDx = lODyingRecord != null ? lODyingRecord.TileX - lOPlayerTile.X : 0;
+        int liDy = lODyingRecord != null ? lODyingRecord.TileY - lOPlayerTile.Y : 0;
+        bool lbCulled = lODyingRecord != null && UWCritterRules.IsFarFromBoth(liDx, liDy, liDx, liDy);
+
+        if (lOTarget.IsDead && !lbGone && lbCulled)
+            fOk("fight", lsName + " killed by the player's blows, experience " + liExperienceBefore + " -> " + liExperienceAfter
+                + ", stays dying " + liDx + "/" + liDy + " tiles away (beyond the distance cull, as in the original)");
+        else if (lOTarget.IsDead && !lbGone)
+            fFail("fight", lsName + " died but was still in the world 10 s later, " + liDx + "/" + liDy + " tiles from the player");
+        else if (lOTarget.IsDead)
+            fOk("fight", lsName + " killed by the player's blows, experience " + liExperienceBefore + " -> " + liExperienceAfter
+                + ", gone from the world " + lfGoneAfter.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s after its death");
         else
             fFail("fight", lsName + " did not die from eight blows of 60");
+    }
+
+    /// <summary>
+    /// SOMETHING FLIES (cleanup plan 2, phase D step W5): an arrow launched as an arrow trap launches it (UWMissiles.LaunchFromSpot,
+    /// nobody's) from the player's eighth at his feet, along his facing, with the ammunition table's speed - the flight is on
+    /// the host's list, ends (it comes to rest or leaves the world) within 10 s, and is off the list then.
+    /// </summary>
+    private IEnumerator fFlight()
+    {
+        UWPlayerMovement lOMovement = UWScene.PlayerMovement;
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWMissiles lOMissiles = lOLoader != null ? UWMissiles.Ensure(lOLoader) : null;
+
+        if (lOMovement == null || !lOMovement.UsesMotionCore || lOMissiles == null || UWMotionHost.Instance == null)
+        {
+            fFail("flight", "no player motion or no missiles");
+            yield break;
+        }
+
+        const int Arrow = 0x12;
+
+        UWPlayerMotion lOMotion = lOMovement.Motion;
+        int liX8 = lOMotion.Params.X >> 5;
+        int liY8 = lOMotion.Params.Y >> 5;
+        int liHeading = (lOMotion.MotionYaw >> 8) & 0xFF;
+        int liSpeed = lOLoader.UWDataImporter.ObjectProperties.GetRangedSpeed(Arrow);
+        UWProjectileFlight lOFlight = lOMissiles.LaunchFromSpot(Arrow, liX8 >> 3, liY8 >> 3, liX8 & 7, liY8 & 7, lOMotion.FeetZPos + 8,
+            liHeading, 0, liSpeed, 0, UWDamageTypes.Physical, -1);
+
+        if (lOFlight == null)
+        {
+            fFail("flight", "the arrow was not launched (no picture or no room)");
+            yield break;
+        }
+
+        int liIndex = lOFlight.Record.Index;
+        bool lbListed = UWMotionHost.Instance.FlightAt(liIndex) != null;
+        float lfStarted = Time.realtimeSinceStartup;
+
+        while (UWMotionHost.Instance.FlightAt(liIndex) != null && Time.realtimeSinceStartup - lfStarted < 10f)
+            yield return new WaitForSecondsRealtime(0.1f);
+
+        float lfSeconds = Time.realtimeSinceStartup - lfStarted;
+
+        if (!lbListed)
+            fFail("flight", "the arrow was launched but is not on the flights' list");
+        else if (UWMotionHost.Instance.FlightAt(liIndex) != null)
+            fFail("flight", "the arrow still flies after 10 s");
+        else
+            fOk("flight", "an arrow from " + (liX8 >> 3) + "/" + (liY8 >> 3) + " heading " + liHeading + " ended after "
+                + lfSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s, off the flights' list");
+    }
+
+    /// <summary>
+    /// A CREATURE PUT INTO THE WORLD JOINS AT ONCE (cleanup plan 2, phase D step W6): a copy of the nearest living creature,
+    /// put as a creation trap puts its copy (UWObject.Clone, UWLevelLoader.PutAtTemplatePosition with put_at's range 4) on the
+    /// nearest open tile within three of it with no body in it (a trap's template lies out of the way; the living one would
+    /// fill every spot in reach), is in the core's actor list and among the motion world's bodies of its tile in the same frame - the gap the bridge
+    /// UWMotionHost.NoteJustPlaced stood in for until W6 (the next copy of the same press found the spot free). Taken out
+    /// again, it leaves the list.
+    /// </summary>
+    private IEnumerator fCreate()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWMotionHost lOHost = lOLoader != null ? UWMotionHost.Ensure(lOLoader) : null;
+        UWCritter lOTemplate = fNearestCreature(c => !c.IsDead && c.Record != null && c.Record.Npc != null);
+
+        if (lOTemplate == null || lOHost == null || lOLoader.CurrentLevel == null)
+        {
+            fSkip("create", "no living creature on this level");
+            yield break;
+        }
+
+        UWNpc lONpc = lOTemplate.Record.Npc;
+        UWTilePos lOFree = UWSpot.Nowhere.Tile;
+        int liFloor = 0;
+        List<UWMotionBody> lOInTile = new List<UWMotionBody>();
+
+        for (int liRing = 1; liRing <= 3 && !lOFree.IsOnMap; liRing++)
+        {
+            for (int liDy = -liRing; liDy <= liRing && !lOFree.IsOnMap; liDy++)
+            {
+                for (int liDx = -liRing; liDx <= liRing && !lOFree.IsOnMap; liDx++)
+                {
+                    int liX = lONpc.TileX + liDx;
+                    int liY = lONpc.TileY + liDy;
+
+                    lOInTile.Clear();
+                    lOHost.Mobile.GetBodiesInTile(liX, liY, lOInTile);
+
+                    if (lOInTile.Count == 0 && lOHost.Mobile.TryGetTile(liX, liY, out int liType, out int liNibble, out int liTerrain)
+                        && liType == 1 && liTerrain == 0)
+                    {
+                        lOFree = new UWTilePos(liX, liY);
+                        liFloor = liNibble << 3;
+                    }
+                }
+            }
+        }
+
+        if (!lOFree.IsOnMap)
+        {
+            fSkip("create", "no empty open tile within three of 0x" + lONpc.ID.ToString("X") + " on " + lONpc.TileX + "/" + lONpc.TileY);
+            yield break;
+        }
+
+        UWObject lOCopy = UWObject.Clone(lONpc, lOLoader.CurrentLevel.Masterlist);
+
+        if (lOCopy == null)
+        {
+            fFail("create", "no copy of 0x" + lONpc.ID.ToString("X"));
+            yield break;
+        }
+
+        lOCopy.XPos = 4;
+        lOCopy.YPos = 4;
+        lOCopy.ZPos = liFloor;
+
+        if (!lOLoader.PutAtTemplatePosition(lOCopy, lOFree.X, lOFree.Y, 4))
+        {
+            fFail("create", "the copy of 0x" + lONpc.ID.ToString("X") + " found no spot on the empty tile " + lOFree.X + "/" + lOFree.Y);
+            yield break;
+        }
+
+        UWLevelActors lOActors = UWGameSession.Current.World.Actors;
+        UWCreatureActor lOActor = lOActors.ActorOf(lOCopy);
+        List<UWMotionBody> lOBodies = new List<UWMotionBody>();
+
+        lOHost.Mobile.GetBodiesInTile(lOCopy.TileX, lOCopy.TileY, lOBodies);
+
+        bool lbBody = lOActor != null && lOBodies.Exists(b => b.IsCreature && b.Index == lOActor.Index);
+        string lsWhere = "0x" + lOCopy.ID.ToString("X") + " on " + lOCopy.TileX + "/" + lOCopy.TileY;
+
+        lOLoader.RemoveObjectFromWorld(lOCopy);
+
+        yield return null;
+        yield return null;
+
+        bool lbLeft = lOActor == null || !lOActors.Contains(lOActor);
+
+        if (lOActor == null)
+            fFail("create", lsWhere + " was placed but is not in the core's actor list in the same frame");
+        else if (!lbBody)
+            fFail("create", lsWhere + " is in the actor list but not among the bodies of its tile");
+        else if (!lbLeft)
+            fFail("create", lsWhere + " was taken out again but is still in the actor list");
+        else
+            fOk("create", lsWhere + " joined the actors and the tile's bodies in the same frame, left them when taken out");
+    }
+
+    /// <summary>How many of the nearest creatures the pick step tries until one's picture reaches beside its body.</summary>
+    private const int PickCandidates = 8;
+
+    /// <summary>The most pixels across and up that the pick step aims at in one frame.</summary>
+    private const int PickSamplesPerAxis = 24;
+
+    /// <summary>
+    /// THE POINTER PICKS A CREATURE BY ITS PICTURE (decision D14 of cleanup plan 2, 2026-12-02; UWWorldPicker.
+    /// fAddCreaturesByPicture): the camera turned level towards one of the nearest living creatures, rays from the eye
+    /// through single pixels of its current frame as drawn. Every opaque pixel must give the creature among the
+    /// measurement's hits - also where the ray passes beside its body's box, which is the rule's point - and no
+    /// transparent pixel may. The pixels are read here from the frame itself, not through the picker. Nothing moves:
+    /// the camera's rotation is put back in the same frame.
+    /// </summary>
+    private void fPick()
+    {
+        Camera lOCamera = Camera.main;
+
+        if (lOCamera == null)
+        {
+            fFail("pick", "no camera");
+            return;
+        }
+
+        List<UWCritter> lONear = new List<UWCritter>();
+
+        foreach (UWCritter lOCritter in UWCritter.Active)
+        {
+            if (lOCritter != null && !lOCritter.IsDead)
+                lONear.Add(lOCritter);
+        }
+
+        if (lONear.Count == 0)
+        {
+            fSkip("pick", "no living creature on this level");
+            return;
+        }
+
+        Vector3 lOEye = lOCamera.transform.position;
+
+        lONear.Sort((lOA, lOB) => Vector3.Distance(lOEye, lOA.BodyPosition).CompareTo(Vector3.Distance(lOEye, lOB.BodyPosition)));
+
+        Quaternion lOBefore = lOCamera.transform.rotation;
+        string lsLast = "none of the nearest " + Mathf.Min(PickCandidates, lONear.Count) + " shows a picture";
+
+        try
+        {
+            for (int liAt = 0; liAt < lONear.Count && liAt < PickCandidates; liAt++)
+            {
+                UWCritterAnimator lOPicture = lONear[liAt].GetComponent<UWCritterAnimator>();
+
+                if (lOPicture == null || !lOPicture.IsShown || lOPicture.Body == null || !lOPicture.Body.Met || lOPicture.Entity == null)
+                    continue;
+
+                Vector3 lOTowards = lOPicture.transform.position - lOEye;
+
+                lOTowards.y = 0f;
+
+                if (lOTowards.sqrMagnitude < 1f)
+                    continue;
+
+                lOCamera.transform.rotation = Quaternion.LookRotation(lOTowards);
+
+                string lsName = lOPicture.Entity.ObjectData != null ? "id 0x" + lOPicture.Entity.ObjectData.ID.ToString("X") : "?";
+
+                if (!fPickPixels(lOCamera, lOPicture, out int liDrawn, out int liDrawnMissed, out int liBeside, out int liEmpty,
+                        out int liEmptyPicked))
+                {
+                    lsLast = lsName + ": its frame could not be read";
+                    continue;
+                }
+
+                if (liDrawnMissed > 0 || liEmptyPicked > 0)
+                {
+                    fFail("pick", lsName + ": " + liDrawnMissed + " of " + liDrawn + " drawn pixels not picked, " + liEmptyPicked + " of "
+                        + liEmpty + " empty pixels picked");
+                    return;
+                }
+
+                lsLast = lsName + ": " + liDrawn + " drawn pixels picked, but none of them beside its body's box";
+
+                if (liBeside > 0)
+                {
+                    if (!fPickShortcutsHold(out string lsShortcuts))
+                    {
+                        fFail("pick", lsShortcuts);
+                        return;
+                    }
+
+                    fOk("pick", lsName + ": " + liDrawn + " drawn pixels all picked, " + liBeside + " of them beside its body's box; "
+                        + liEmpty + " empty pixels, none picked; " + lsShortcuts + "; " + fPickCost());
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            lOCamera.transform.rotation = lOBefore;
+        }
+
+        fFail("pick", lsLast);
+    }
+
+    /// <summary>Rays through a grid of the frame's pixels; false when the frame cannot be read.</summary>
+    private static bool fPickPixels(Camera pOCamera, UWCritterAnimator pOPicture, out int piDrawn, out int piDrawnMissed,
+        out int piBeside, out int piEmpty, out int piEmptyPicked)
+    {
+        piDrawn = 0;
+        piDrawnMissed = 0;
+        piBeside = 0;
+        piEmpty = 0;
+        piEmptyPicked = 0;
+
+        MeshFilter lOFilter = pOPicture.GetComponent<MeshFilter>();
+        MeshRenderer lORenderer = pOPicture.GetComponent<MeshRenderer>();
+        Material lOMaterial = lORenderer != null ? lORenderer.sharedMaterial : null;
+
+        if (lOFilter == null || lOFilter.sharedMesh == null || lOMaterial == null)
+            return false;
+
+        Texture2D lOTexture = lOMaterial.HasProperty(UWShaderIds.MainTex) ? lOMaterial.mainTexture as Texture2D : null;
+
+        if (lOTexture == null && lOMaterial.HasProperty(UWShaderIds.IndexTex))
+            lOTexture = lOMaterial.GetTexture(UWShaderIds.IndexTex) as Texture2D;
+
+        Vector3[] laVertices = lOFilter.sharedMesh.vertices;
+        Vector2[] laUvs = lOFilter.sharedMesh.uv;
+
+        if (lOTexture == null || !lOTexture.isReadable || laVertices.Length < 4 || laUvs.Length < 4)
+            return false;
+
+        // The frame's place in the atlas, in its pixels: 0 bottom left, 1 bottom right, 3 top left (UWCritterAnimator.fBuildMesh).
+        int liLeft = Mathf.RoundToInt(laUvs[0].x * lOTexture.width);
+        int liRight = Mathf.RoundToInt(laUvs[1].x * lOTexture.width);
+        int liBottom = Mathf.RoundToInt(laUvs[0].y * lOTexture.height);
+        int liTop = Mathf.RoundToInt(laUvs[3].y * lOTexture.height);
+
+        if (liRight <= liLeft || liTop <= liBottom)
+            return false;
+
+        float lfCutoff = lOMaterial.HasProperty(UWShaderIds.Cutoff) ? lOMaterial.GetFloat(UWShaderIds.Cutoff) : 0.5f;
+        int liStepX = Mathf.Max(1, (liRight - liLeft) / PickSamplesPerAxis);
+        int liStepY = Mathf.Max(1, (liTop - liBottom) / PickSamplesPerAxis);
+        Vector3 lOEye = pOCamera.transform.position;
+        UWPickTarget lOTarget = pOPicture.GetComponent<UWPickTarget>();
+
+        for (int liY = liBottom; liY < liTop; liY += liStepY)
+        {
+            for (int liX = liLeft; liX < liRight; liX += liStepX)
+            {
+                bool lbDrawn = lOTexture.GetPixel(liX, liY).a >= lfCutoff;
+
+                // The pixel's middle on the quad, and where the shader draws it.
+                float lfAcross = Mathf.Lerp(laVertices[0].x, laVertices[1].x, (liX + 0.5f - liLeft) / (liRight - liLeft));
+                float lfUp = Mathf.Lerp(laVertices[0].y, laVertices[3].y, (liY + 0.5f - liBottom) / (liTop - liBottom));
+
+                if (!UWWorldPicker.TryGetSpritePoint(pOPicture.transform, lfAcross, lfUp, out Vector3 lOWorld))
+                    return false;
+
+                Ray lORay = new Ray(lOEye, lOWorld - lOEye);
+                bool lbPicked = false;
+
+                foreach (UWWorldPicker.Hit lOHit in UWWorldPicker.Measure(lORay).Hits)
+                {
+                    if (lOHit.Entity == pOPicture.Entity)
+                    {
+                        lbPicked = true;
+                        break;
+                    }
+                }
+
+                if (lbDrawn)
+                {
+                    piDrawn++;
+
+                    if (!lbPicked)
+                        piDrawnMissed++;
+                    else if (lOTarget != null && !UWPicker.MeetBody(lOTarget.Body, new UWVector3(lORay.origin.x, lORay.origin.y, lORay.origin.z),
+                        new UWVector3(lORay.direction.x, lORay.direction.y, lORay.direction.z), UWWorldPicker.Range, out UWPickHit _))
+                        piBeside++;
+                }
+                else
+                {
+                    piEmpty++;
+
+                    if (lbPicked)
+                        piEmptyPicked++;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static UWCritter fNearestCreature(Predicate<UWCritter> pfWhich)
@@ -1450,6 +1856,7 @@ public sealed class UWSmokeRun : MonoBehaviour
             yield return fShot("map");
 
             bool lbShown = UWMapScreenUw2.IsOpen;
+            bool lbHeldUw2 = UWGameClock.IsHeld;
             UWMapScreenUw2 lOMap = lOScreen.GetComponent<UWMapScreenUw2>();
 
             if (lOMap != null)
@@ -1459,10 +1866,12 @@ public sealed class UWSmokeRun : MonoBehaviour
 
             if (!lbOpened || !lbShown)
                 fFail("map", "did not open");
+            else if (!lbHeldUw2)
+                fFail("map", "the world ran on while the map lay open (the original's map screen runs no physics)");
             else if (UWMapScreenUw2.IsOpen)
                 fFail("map", "did not close");
             else if (fClockFree("map"))
-                fOk("map", "opened and closed");
+                fOk("map", "opened (the world held) and closed");
 
             yield break;
         }
@@ -1481,6 +1890,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         yield return fShot("map");
 
         bool lbVisible = lOHudMap.IsMapVisible;
+        bool lbHeld = UWGameClock.IsHeldBy(UWGameClock.MapHold);
 
         lOHudMap.HideMap();
 
@@ -1488,10 +1898,12 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         if (!lbFirstShown || !lbVisible)
             fFail("map", "did not open");
+        else if (!lbHeld)
+            fFail("map", "the world ran on while the map lay open (the original's map screen runs no physics)");
         else if (lOHudMap.IsMapVisible)
             fFail("map", "did not close");
         else if (fClockFree("map"))
-            fOk("map", "opened and closed");
+            fOk("map", "opened (the world held) and closed");
     }
 
     /// <summary>The classic options opened and closed.</summary>
@@ -1643,6 +2055,8 @@ public sealed class UWSmokeRun : MonoBehaviour
         else
             fFail("level change", "wanted " + (liNext + 1) + " and back to " + (piStartLevel + 1) + ", was on " + (liThere + 1)
                 + " and then " + (lOLoader.CurrentLevelIndex + 1));
+
+        fCheckWear("wear after the level change");
     }
 
     private void fTravel(int piLevel, int piTileX, int piTileY)
@@ -1686,6 +2100,263 @@ public sealed class UWSmokeRun : MonoBehaviour
         else
             fFail("save and load", "saved at level " + (liLevel + 1) + " " + lOTile.X + "/" + lOTile.Y + ", loaded at level "
                 + (liLoadedLevel + 1) + " " + lOLoaded.X + "/" + lOLoaded.Y);
+
+        fCheckWear("wear after save and load");
+    }
+
+    // ------------------------------------------------- The wear of a thing (2026-12-02)
+
+    /// <summary>The thing the wear step hit: its level, id, record position and the quality the blow left; no thing
+    /// when the step found none.</summary>
+    private int miWornLevel = -1;
+    private UWObject mOWorn;
+    private int miWornQuality;
+
+    /// <summary>
+    /// A THING KEEPS ITS WEAR (2026-12-02, damage_object writes it into the quality; ours did for doors only, and the
+    /// condition of a barrel or chest cannot be seen, so the user could not test it by hand): the first thing with a
+    /// body on the level (a barrel, chest, bench - the master list's order) that can take two points of damage and
+    /// survive is hit for exactly two after its class shift; its quality must drop by two at once. The level change and
+    /// the save and load check it again (fCheckWear): the quality in the data and the hit points its new body got.
+    /// </summary>
+    private IEnumerator fWear()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWLevel lOLevel = lOLoader != null ? lOLoader.CurrentLevel : null;
+        UWDamageable lOBody = null;
+
+        if (lOLevel != null)
+        {
+            foreach (UWObject lOObject in lOLevel.Masterlist)
+            {
+                if (lOObject == null || UWObjectIds.IsCreature(lOObject.ID) || UWObjectIds.IsDoor(lOObject.ID)
+                    || !lOLoader.TryGetEntity(lOObject, out UWEntityInfo lOEntity) || lOEntity == null
+                    || lOEntity.GetComponentInParent<UWContainerDamage>() == null)
+                    continue;
+
+                UWDamageable lOCandidate = lOEntity.GetComponentInParent<UWDamageable>();
+
+                if (lOCandidate != null && !lOCandidate.IsIndestructible && lOCandidate.TakesBlows && lOCandidate.Resistances == 0
+                    && lOCandidate.QualityClass <= 2 && lOCandidate.CurrentHealth >= 4 && lOObject.Quality == lOCandidate.CurrentHealth)
+                {
+                    lOBody = lOCandidate;
+                    mOWorn = lOObject;
+
+                    break;
+                }
+            }
+        }
+
+        if (lOBody == null)
+        {
+            fSkip("wear", "no thing with a body that survives two points on this level");
+            yield break;
+        }
+
+        int liBefore = mOWorn.Quality;
+
+        UWScene.World.Damage(UWWorld.TargetOf(lOBody), UWBlow.PlayerBlow(2 << lOBody.QualityClass));
+
+        yield return new WaitForSecondsRealtime(0.3f);
+
+        miWornLevel = lOLoader.CurrentLevelIndex;
+        miWornQuality = mOWorn.Quality;
+
+        string lsWhat = "id 0x" + mOWorn.ID.ToString("X") + " at " + mOWorn.TileX + "/" + mOWorn.TileY;
+
+        if (miWornQuality == liBefore - 2 && lOBody.CurrentHealth == miWornQuality)
+            fOk("wear", lsWhat + " hit, quality " + liBefore + " -> " + miWornQuality + " in the data at once");
+        else
+            fFail("wear", lsWhat + " hit, quality " + liBefore + " -> " + miWornQuality + ", hit points " + lOBody.CurrentHealth
+                + " (wanted " + (liBefore - 2) + " in both)");
+    }
+
+    /// <summary>The worn thing after a rebuild: found again by id and record position on its level, its quality and its
+    /// new body's hit points still the worn ones.</summary>
+    private void fCheckWear(string psStep)
+    {
+        if (mOWorn == null)
+        {
+            fSkip(psStep, "the wear step found no thing");
+            return;
+        }
+
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWLevel lOLevel = lOLoader != null ? lOLoader.CurrentLevel : null;
+
+        if (lOLevel == null || lOLoader.CurrentLevelIndex != miWornLevel)
+        {
+            fFail(psStep, "not on level " + (miWornLevel + 1) + " any more");
+            return;
+        }
+
+        UWObject lOFound = null;
+
+        foreach (UWObject lOObject in lOLevel.Masterlist)
+        {
+            if (lOObject != null && lOObject.ID == mOWorn.ID && lOObject.TileX == mOWorn.TileX && lOObject.TileY == mOWorn.TileY
+                && lOObject.XPos == mOWorn.XPos && lOObject.YPos == mOWorn.YPos && lOObject.ZPos == mOWorn.ZPos)
+            {
+                lOFound = lOObject;
+                break;
+            }
+        }
+
+        UWDamageable lOBody = lOFound != null && lOLoader.TryGetEntity(lOFound, out UWEntityInfo lOEntity) && lOEntity != null
+            ? lOEntity.GetComponentInParent<UWDamageable>()
+            : null;
+        string lsWhat = "id 0x" + mOWorn.ID.ToString("X") + " at " + mOWorn.TileX + "/" + mOWorn.TileY;
+
+        if (lOFound == null)
+            fFail(psStep, lsWhat + " not found again");
+        else if (lOFound.Quality == miWornQuality && lOBody != null && lOBody.CurrentHealth == miWornQuality)
+            fOk(psStep, lsWhat + " still at quality " + miWornQuality + ", its body at " + lOBody.CurrentHealth + " hit points");
+        else
+            fFail(psStep, lsWhat + " quality " + lOFound.Quality + ", hit points " + (lOBody != null ? lOBody.CurrentHealth.ToString() : "none")
+                + " (wanted " + miWornQuality + ")");
+
+        mOWorn = lOFound ?? mOWorn;
+    }
+
+    /// <summary>
+    /// THE PICKER'S SHORT CUTS CHANGE NO ANSWER, IN THE RUNNING GAME (the first look by a body's ball and the squares
+    /// along the ray, UWPicker.Shortcuts; 2026-12-03): a fan of rays from the eye all round and up and down, each
+    /// measured with the short cuts and without - the same hits to the bit, the same two answers.
+    /// </summary>
+    private static bool fPickShortcutsHold(out string psText)
+    {
+        Camera lOCamera = Camera.main;
+
+        if (lOCamera == null)
+        {
+            psText = "no camera for the short cuts' comparison";
+            return false;
+        }
+
+        Vector3 lOEye = lOCamera.transform.position;
+        int liRays = 0;
+        int liHits = 0;
+
+        // What a body keeps from an earlier frame (its pose, box and ball, set anew only when the object changed) is
+        // what a full reading gives now.
+        UWWorldPicker.Invalidate();
+        UWWorldPicker.Measure(new Ray(lOEye, Vector3.down));
+
+        int liKept = 0;
+        string lsStale = null;
+        string lsShapeless = null;
+
+        foreach (UWPickTarget lOTarget in UWPickTarget.Live)
+        {
+            if (lOTarget == null)
+                continue;
+
+            liKept++;
+
+            if (!lOTarget.IsCurrent() && lsStale == null)
+                lsStale = lOTarget.name;
+
+            if (!lOTarget.HasShape && lsShapeless == null)
+                lsShapeless = lOTarget.name;
+        }
+
+        if (lsStale != null)
+        {
+            psText = "a pick body is not where its object stands: " + lsStale;
+            return false;
+        }
+
+        if (lsShapeless != null)
+        {
+            psText = "a pick body without a shape: " + lsShapeless;
+            return false;
+        }
+
+        // THE ENGINE'S PHYSICS HAS NOTHING TO WORK ON (W10f, 2026-12-03): every shape is a pick body's own. A collider
+        // that comes back would be met by nothing and read by nobody.
+        Collider[] laColliders = FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        if (laColliders.Length > 0)
+        {
+            psText = laColliders.Length + " engine colliders in the scene, the first on " + laColliders[0].name;
+            return false;
+        }
+
+        try
+        {
+            for (int liYaw = 0; liYaw < 360; liYaw += 9)
+            {
+                for (int liPitch = -70; liPitch <= 70; liPitch += 14)
+                {
+                    Ray lORay = new Ray(lOEye, Quaternion.Euler(liPitch + 0.37f, liYaw + 0.61f, 0f) * Vector3.forward);
+
+                    UWWorldPicker.Shortcuts = true;
+
+                    UWWorldPicker.Measurement lOShort = UWWorldPicker.Measure(lORay);
+
+                    UWWorldPicker.Shortcuts = false;
+
+                    UWWorldPicker.Measurement lOLong = UWWorldPicker.Measure(lORay);
+                    bool lbSame = lOShort.Hits.Count == lOLong.Hits.Count && lOShort.HasFrontmost == lOLong.HasFrontmost
+                        && lOShort.Frontmost == lOLong.Frontmost && lOShort.Pickable == lOLong.Pickable;
+
+                    for (int liAt = 0; lbSame && liAt < lOShort.Hits.Count; liAt++)
+                    {
+                        UWWorldPicker.Hit lOA = lOShort.Hits[liAt];
+                        UWWorldPicker.Hit lOB = lOLong.Hits[liAt];
+
+                        lbSame = lOA.Body == lOB.Body && lOA.Kind == lOB.Kind && lOA.Distance == lOB.Distance && lOA.Raw.Triangle == lOB.Raw.Triangle
+                            && lOA.Raw.Point == lOB.Raw.Point;
+                    }
+
+                    liRays++;
+                    liHits += lOShort.Hits.Count;
+
+                    if (!lbSame)
+                    {
+                        psText = "the picker's short cuts change an answer: from " + lOEye.ToString("F2") + " along " + lORay.direction.ToString("F4")
+                            + " " + lOShort.Hits.Count + " hits with them, " + lOLong.Hits.Count + " without";
+                        return false;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            UWWorldPicker.Shortcuts = true;
+        }
+
+        psText = liKept + " bodies, each with its shape, stand where their objects stand, no engine collider in the scene; " + liRays + " rays all round (" + liHits
+            + " hits) the same with the picker's short cuts and without";
+
+        return true;
+    }
+
+    /// <summary>
+    /// What the pointer's ray costs, for the report (the core's picker brings every body up to date once a frame and runs
+    /// its own ray over them, since W10e): the crosshair's ray with the state read anew, the quickest of five, and the same
+    /// ray again within the frame.
+    /// </summary>
+    private static string fPickCost()
+    {
+        Ray lORay = UWWorldPicker.CrosshairRay();
+        double ldAnew = double.MaxValue;
+        double ldAgain = double.MaxValue;
+
+        for (int liAt = 0; liAt < 5; liAt++)
+        {
+            System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+
+            UWWorldPicker.Invalidate();
+            UWWorldPicker.Measure(lORay);
+            ldAnew = Math.Min(ldAnew, lOWatch.Elapsed.TotalMilliseconds);
+            lOWatch.Restart();
+            UWWorldPicker.Measure(lORay);
+            ldAgain = Math.Min(ldAgain, lOWatch.Elapsed.TotalMilliseconds);
+        }
+
+        return "a ray over " + UWWorldPicker.Bodies.Count + " bodies takes " + ldAnew.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+            + " ms with their state read anew, " + ldAgain.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " ms again within the frame";
     }
 
     /// <summary>To the main menu: the game's session ends, the menu stands with none of the game's world behind it

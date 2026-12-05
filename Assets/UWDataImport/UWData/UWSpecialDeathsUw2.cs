@@ -130,7 +130,11 @@ namespace UWDataImport.UWData
 		/// <summary>The wrong blow's flag (using_altaras_dagger, combat/COMBAT.C:625): set while the player's strike with the
 		/// jewelled dagger lands, null otherwise; calling it breaks the dagger - out of the hand, a broken dagger (0xC7) put
 		/// down beside the player (near_mob_put_at(ThePlayer, dagger, 6, 0)). UWPlayerMelee sets it around the blow.</summary>
-		public static Action AltarasDaggerStrike;
+		public static Action AltarasDaggerStrike
+		{
+			get => UWProgramRun.Current.AltarasDaggerStrike;
+			set => UWProgramRun.Current.AltarasDaggerStrike = value;
+		}
 
 		/// <summary>
 		/// death_check(obj, mode) for the creature behind pOCreature. True lets the death go on (mode 1's answer is not
@@ -223,7 +227,7 @@ namespace UWDataImport.UWData
 						lONpc.ID = HordlingId;
 						lORecord.HitPoints = HordlingHitPoints;
 						fSetGoal(lORecord, AttackGoal);
-						lOWorld.RedrawObject(lONpc);
+						UWWorldObjects.Redraw(lOWorld, lONpc);
 
 						return false;
 					}
@@ -521,7 +525,7 @@ namespace UWDataImport.UWData
 
 			foreach (UWNpc lONpc in UWScheduleRulesUw2.Select(lOLevel, UWScheduleRulesUw2.AllCritters, pIHost.Properties))
 			{
-				if (UWScheduleRulesUw2.RaceOf(lONpc, pIHost.Properties) == piRace && pIHost.World.KillCreature(lONpc))
+				if (UWScheduleRulesUw2.RaceOf(lONpc, pIHost.Properties) == piRace && pIHost.World.KillCreature(UWWorldCreatures.IndexOf(pIHost.World, lONpc)))
 					liKilled++;
 			}
 

@@ -9,9 +9,10 @@ namespace UWDataImport.UWData
 		// creature's player is the local one.
 		public static Func<int, CritterTarget?> RemotePlayerFor;
 
-		// A creature's blow on "the player" (creature index, attack, charge, flank): true when it was handed to
-		// the other machine and must not land here.
-		public static Func<int, int, int, int, bool> StrikeRemote;
+		// A creature swings at "the player" (creature index, attack, charge, flank, the third of its body the blow comes
+		// from): true when its player is the other machine's and the blow reaches him, so it was handed over. The other
+		// player has no body in this world for the creature's own probe to meet.
+		public static Func<int, int, int, int, int, bool> StrikeRemote;
 
 		// A creature's missile (creature index, object id, damage type, pitch, launch sound): true when it flies on
 		// the other machine instead.

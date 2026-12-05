@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 9;
+        public const ushort Version = 10;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -105,6 +105,7 @@ namespace UWCoop
             public byte Attack;
             public short Charge;
             public short Flank;
+            public byte Ninth;
         }
 
         // Client to host: an object the client's game put into the world.
@@ -620,6 +621,7 @@ namespace UWCoop
                 w.Write(pOStrike.Attack);
                 w.Write(pOStrike.Charge);
                 w.Write(pOStrike.Flank);
+                w.Write(pOStrike.Ninth);
             });
         }
 
@@ -632,6 +634,7 @@ namespace UWCoop
                 lOStrike.Attack = r.ReadByte();
                 lOStrike.Charge = r.ReadInt16();
                 lOStrike.Flank = r.ReadInt16();
+                lOStrike.Ninth = r.ReadByte();
             });
 
             pOStrike = lOStrike;

@@ -2,7 +2,7 @@
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
 `coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
-to upstream release v0.30.0. Co-op works with Ultima Underworld I only.
+to upstream release v0.30.2. Co-op works with Ultima Underworld I only.
 
 ## State
 
@@ -21,8 +21,8 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Client's pickups, drops, throws, swapped doors | the client's game removes/places objects through `UWWorldEdit`; `CoopWorld` forwards both (`Taken`, `Placed`) to the host, which does the same; the host's feed brings the host's copy back and the client's own copy is dropped |
 | Creature targets | each creature picks the nearer player; sees the client's player through his pose |
 | Client's blows | blow on a creature lands on the host (one redirect in `UWWorld`) |
-| Creature melee on the client's player | handed to the client, which resolves it with its own character |
-| Creature missiles on the client's player | handed to the client, which launches them from its copy (built; not yet seen in a run) |
+| Creature melee on the client's player | when a creature after the client's player swings and he is within reach (10 eighths, within 75 degrees of its facing), the blow is handed to the client, which resolves it with its own character (checked with real blows of a giant spider) |
+| Creature missiles on the client's player | handed to the client, which launches them from its copy (seen in a run) |
 | Experience | a creature killed by either player's hand gives both characters its kill experience (the host tells the client, which awards it with its own vitals); `-coop-xp killer` gives it only to whoever struck the blow |
 | Other player's hit points | in the status text at the top of the view (`Guest, level 2, 24/34 HP`), from the pose |
 | Text on screen | all co-op text (status, chat line, notices) is drawn in the game's own font, font5x6p, through the game's text pictures (`CoopHud` over `UWTextTextures`, on a classic 320x200 canvas); no engine font. Chat lines go into the game's message scroll |
@@ -31,6 +31,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Inventories and vitals | stay on each player's own machine (each runs a full game of its own character); the host needs only the pose (position, facing, hit points, weapon drawn, sex) |
 | Map notes | one set for both: what either writes or erases appears on the other's map, also while it is open (`CoopNotes`). Explored map areas stay each player's own (seeing a tile first gives exploration experience); a joining player starts with the host's map |
 | Things in flight | each machine sends where its thrown objects, arrows, spell bolts and creature missiles are (20 a second); the other draws them with the game's projectile pictures, which hit and leave nothing. The object that comes to rest arrives by the world sync (`CoopFlights`) |
+| Object numbers | the game numbers new objects in the level's slots, where carried things live too; when a new object of the host's takes the number of something the client carries, the carried thing moves to a free one (`CoopWorld`) |
 
 Not done yet: traps that use themselves up (the change to the trap itself stays on the machine that set it off, so the
 other player may set it off again), changes inside a container the client carries, creatures made while playing
@@ -71,10 +72,10 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
-`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
+`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
 `-coop-quit S`.
 
-Wire protocol version 9. A pose carries the player's position, facing, level, hit points (now and most), whether a
+Wire protocol version 10. A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
@@ -84,8 +85,8 @@ place); `DoorUse` tells the host what the client did to a door.
 ## Design
 
 - **Host-authoritative.** The host runs the real simulation. The client mirrors it and sends intents.
-- **Identity.** Creatures: their mobile index. Objects loaded with the level: master index. Objects made while playing
-  have no master slot (the port numbers them at save), so the host hands out net ids from 1024.
+- **Identity.** Creatures: their mobile index. Objects: the level's master index, which since upstream v0.30.2 an
+  object takes the moment it comes to lie there; one without gets a net id from 1024.
 - **Brain untouched.** "The player" is object 1 in the original. Each creature's player is resolved per creature
   through `UWCoopHooks` (see below), so the brain's rules stay as they are.
 - **The client's defence is the client's.** A blow or missile aimed at the client's player is replayed on the client's
@@ -99,20 +100,22 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 1. `UWTextEntryState.cs`: the chat line holds the game keys (3 lines).
 2. `UWCritterDriver.cs`: no brains on a client with the host's feed (1 line).
 3. `UWWorld.cs` `Bodies.DamageBody`: a client's blow on a creature goes to the host (3 lines).
-4. `UWDoor.cs`: `CoopFollow`, moves the leaf without the triggers (8 lines).
+4. `UWDoor.cs`: `CoopFollow`, moves the leaf (`Actor.Motion.Use`) without the triggers (6 lines).
 5. `UWDataImport/UWData/UWCoopHooks.cs` (new, engine-free): `RemotePlayerFor`, `StrikeRemote`, `LaunchRemote`.
-6. `UWCreatureActor.cs`: the player lookup and view tile ask `RemotePlayerFor`; `fStrikePlayer` and
-   `fLaunchProjectile` ask `StrikeRemote` / `LaunchRemote` first, and their bodies are public as
-   `StrikePlayerHere` / `LaunchProjectileHere` so a client can replay them. `OnDeathStarted` asks
+6. `UWCreatureActor.cs`: the player lookup and view tile ask `RemotePlayerFor`; `OnBlow` asks `StrikeRemote` before the
+   swing's probe (the other player has no body in the host's world) and `fLaunchProjectile` asks `LaunchRemote`; a client
+   replays them through the public `StrikePlayerHere` / `LaunchProjectileHere`. `OnDeathStarted` asks
    `UWCoopHooks.KillRewarded` before giving this machine's character the kill experience (1 line).
 7. `UWCritterAnimator.cs`: `CoopDrive(facingEighth)` for a picture with no creature behind it (the other player): the
    facing is given, the animation comes from `ShowMotion(animation, frame)`, and it does not loop by itself
-   (3 small edits: the fields and method, the no-brain branch of `Update`, the view direction).
+   (the fields and method, the no-brain branch of `Update`, the view direction, and it stays out of the list of
+   pictures the pointer picks by).
 8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
    would have had when the downed state ends without a revival (about 10 lines).
 9. `UWSavegameWriter.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot (about 5 lines). The save into any
    folder (the world to send) is the port's own `SaveTo`.
-10. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+10. `UWHudMap.cs`: the open map does not hold the world's clock while two are in it (2 lines).
+11. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step and the character creation screen's private steps (`CoopTest`).
 
 ## Testing
@@ -124,14 +127,15 @@ scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a cre
 revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
 `saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown
 both ways), `clientdoor` (the second player opens a door), `lever` (both use levers and switches; the two levels must
-match). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+match), `slots` (a new host object takes the number of a thing the second player carries). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one
 line each; run it after merging a new upstream release.
 
 Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
-(`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`).
+(`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`). v0.30.2 cost three
+(`UWDoor.cs`, `UWWorld.cs`, `UWCritterAnimator.cs`) and a reworked creature melee.
 
 Lessons that cost a run each:
 
@@ -141,7 +145,8 @@ Lessons that cost a run each:
 - "A level is loaded" is not "playing": the world stands behind the logos and menus.
 - A peer that sends no poses is not standing anywhere (1.5 s).
 - `TeleportTo` rebuilds the level's pictures: components found earlier are destroyed. Look things up each time.
-- Objects made while playing have no master-list slot; do not key a sync on slots.
+- Upstream changes where state lives (v0.30.2 moved flights and doors into the core and began numbering new objects
+  at once). Reflection that finds nothing fails silently: run every scenario after a merge.
 - Opening a door changes its object id.
 - A creature picture is chosen by animation slot and view direction (`GetSlot`): standing 0x20, walking 0x2C, each
   with four frames from eight sides. The facing is in eighths, 0 north and clockwise, the same as the camera's yaw.
@@ -156,3 +161,6 @@ Lessons that cost a run each:
 - Doors, switches and levers change in place (no `UWWorldEdit` event), and tiles and flags are in no object list: a
   client's change must be looked for, and what the host's feed writes must be marked agreed, or it is echoed back and
   can undo the host's next change.
+- The other player has no body in the host's world: anything the port decides by a physics or box probe (a creature's
+  swing) must be asked of the co-op layer before the probe. A test that hands a blow over by hand does not show that.
+- While the host reads the map the world runs on; its conversations and menus still hold it for both.
