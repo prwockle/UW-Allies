@@ -124,7 +124,11 @@ revives: the game's death follows), `join` (a late joiner keeps character and it
 both ways). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
-logs (`creature check`, `world check`).
+logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one
+line each; run it after merging a new upstream release.
+
+Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
+(`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`).
 
 Lessons that cost a run each:
 
