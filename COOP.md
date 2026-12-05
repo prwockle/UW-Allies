@@ -16,7 +16,8 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
 | Creature death | puppet removed on the client; remains and loot arrive as world objects |
 | World objects | items, corpses, drops, doors changing kind: host's tile lists mirrored by diff (5 Hz) |
-| Doors | opening swaps the object id (0x140-0x147 closed, 0x148-0x14F open) so the world sync carries it |
+| Doors | opening swaps the object id (0x140-0x147 closed, 0x148-0x14F open) in place; the host sends how its leaves stand, the client sends what its own game does to a door and the host moves the same leaf (`CoopDoors`; checked both ways) |
+| Levers, switches, locks, terrain, puzzle flags | each side sends what its own game changes in place: tiles (a lever's platform, a trigger's bridge), switch and lever positions, locks, quest flags and game variables; the other applies them, with the floor taking what stands on it along (`CoopState`) |
 | Client's pickups, drops, throws, swapped doors | the client's game removes/places objects through `UWWorldEdit`; `CoopWorld` forwards both (`Taken`, `Placed`) to the host, which does the same; the host's feed brings the host's copy back and the client's own copy is dropped |
 | Creature targets | each creature picks the nearer player; sees the client's player through his pose |
 | Client's blows | blow on a creature lands on the host (one redirect in `UWWorld`) |
@@ -31,9 +32,9 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Map notes | one set for both: what either writes or erases appears on the other's map, also while it is open (`CoopNotes`). Explored map areas stay each player's own (seeing a tile first gives exploration experience); a joining player starts with the host's map |
 | Things in flight | each machine sends where its thrown objects, arrows, spell bolts and creature missiles are (20 a second); the other draws them with the game's projectile pictures, which hit and leave nothing. The object that comes to rest arrives by the world sync (`CoopFlights`) |
 
-Not done yet: switches and levers used by the client (their world effects are forwarded only as the objects they
-change; terrain changes by triggers are not synced), changes inside a container the client carries, creatures the host
-makes while playing (summons, spawns), area and summon spells aimed at the client's player, conversations at the same
+Not done yet: traps that use themselves up (the change to the trap itself stays on the machine that set it off, so the
+other player may set it off again), changes inside a container the client carries, creatures made while playing
+(summons, spawns; one made by the client's trap is dropped again), area and summon spells aimed at the client's player, conversations at the same
 time, sleeping.
 
 ## Saving and joining
@@ -70,14 +71,15 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
-`-coop-throw`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
+`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
 `-coop-quit S`.
 
-Wire protocol version 8. A pose carries the player's position, facing, level, hit points (now and most), whether a
+Wire protocol version 9. A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
-(everything in the air now) go both ways.
+(everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
+place); `DoorUse` tells the host what the client did to a door.
 
 ## Design
 
@@ -121,7 +123,8 @@ scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a cre
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
 revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
 `saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown
-both ways). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+both ways), `clientdoor` (the second player opens a door), `lever` (both use levers and switches; the two levels must
+match). Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one
@@ -150,3 +153,6 @@ Lessons that cost a run each:
   player's erasures by blanking in place, and take blanks out when it shuts.
 - Every test run now joins first (the client restores the host's world a few seconds in): scenario steps of the client
   wait for `Join.InWorld`.
+- Doors, switches and levers change in place (no `UWWorldEdit` event), and tiles and flags are in no object list: a
+  client's change must be looked for, and what the host's feed writes must be marked agreed, or it is echoed back and
+  can undo the host's next change.

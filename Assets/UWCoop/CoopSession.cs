@@ -44,6 +44,8 @@ namespace UWCoop
 
         public CoopFlights Flights { get; } = new CoopFlights();
 
+        public CoopState State { get; } = new CoopState();
+
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
 
@@ -130,6 +132,7 @@ namespace UWCoop
         private bool mbAwaitRejoin;
         private readonly List<CoopProtocol.Note> mONoteChanges = new List<CoopProtocol.Note>();
         private readonly List<CoopProtocol.Flight> mOFlightList = new List<CoopProtocol.Flight>();
+        private readonly List<KeyValuePair<ushort, ulong>> mOStateChanges = new List<KeyValuePair<ushort, ulong>>();
         private readonly List<byte[]> mOEntries = new List<byte[]>();
         private readonly List<KeyValuePair<byte, uint>> mOChecks = new List<KeyValuePair<byte, uint>>();
         private readonly List<uint> mOWorldChunks = new List<uint>();
@@ -237,6 +240,7 @@ namespace UWCoop
                 Levels.Tick(this, lOLoader);
                 Down.Tick(this, lOLoader);
                 Notes.Tick(this, lOLoader);
+                State.Tick(this, lOLoader);
 
                 if (HelloOk && PartnerInWorld && Join.InWorld && Remote.Level == lOLoader.CurrentLevelIndex)
                     Flights.Send(this, lOLoader);
@@ -430,6 +434,21 @@ namespace UWCoop
                         if (HelloOk && InGame && Join.InWorld && CoopProtocol.TryDecodeFlights(lyMessage, out byte lyFlightLevel, mOFlightList)
                             && lyFlightLevel == Loader.CurrentLevelIndex)
                             Flights.OnMessage(Loader, mOFlightList);
+
+                        break;
+
+                    case CoopProtocol.Msg.State:
+                        mOStateChanges.Clear();
+
+                        if (HelloOk && InGame && CoopProtocol.TryDecodeState(lyMessage, out CoopProtocol.StateKind leKind, out byte lyStateLevel, mOStateChanges))
+                            State.Apply(this, Loader, leKind, lyStateLevel, mOStateChanges);
+
+                        break;
+
+                    case CoopProtocol.Msg.DoorUse:
+                        if (IsHost && InGame && CoopProtocol.TryDecodeDoorUse(lyMessage, out byte lyDoorLevel, out ushort lyDoorId, out bool lbDoorClosed)
+                            && lyDoorLevel == Loader.CurrentLevelIndex)
+                            Doors.OnUse(Loader, lyDoorId, lbDoorClosed, PeerName);
 
                         break;
 
@@ -658,6 +677,8 @@ namespace UWCoop
             Creatures.LevelChanged();
             Levels.Reset();
             Notes.Forget();
+            State.Forget();
+            Doors.Forget();
             Flights.Clear();
             fResendAll();
         }
@@ -726,6 +747,15 @@ namespace UWCoop
 
             int liChanged = World.Apply(Loader, mOEntries);
 
+            // What the host's feed wrote is not to be sent back as this player's own doing.
+            foreach (byte[] lyEntry in mOEntries)
+            {
+                int liId = lyEntry[0] | (lyEntry[1] << 8);
+
+                Doors.SetByHost((ushort)liId);
+                State.SetByHost(Loader, liId);
+            }
+
             if (liChanged > 0)
                 Debug.Log("[Coop] world: " + liChanged + " of " + mOEntries.Count + " object entries changed something (tick " + luTick + ")");
         }
@@ -793,10 +823,12 @@ namespace UWCoop
             {
                 World.Attach(pOLoader, Net);
                 World.Tick();
+                Doors.ClientTick(Net, pOLoader);
             }
             else
             {
                 World.Detach();
+                Doors.Forget();
             }
         }
 

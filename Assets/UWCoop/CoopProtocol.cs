@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 8;
+        public const ushort Version = 9;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -42,6 +42,8 @@ namespace UWCoop
             WorldChanged = 19,
             MapNotes = 20,
             Flights = 21,
+            State = 22,
+            DoorUse = 23,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -465,6 +467,96 @@ namespace UWCoop
             });
 
             pyLevel = lyLevel;
+
+            return lbOk;
+        }
+
+        // ------------------------------------------------------------------ world state changed in place
+
+        public enum StateKind : byte
+        {
+            Tiles = 0,
+            Things = 1,
+            Quests = 2,
+            Variables = 3
+        }
+
+        private const int StatesPerFrame = 350;
+
+        // Changes as (tile index, master index or flag number; the new value packed).
+        public static List<byte[]> EncodeState(StateKind peKind, byte pyLevel, List<KeyValuePair<ushort, ulong>> pOChanges)
+        {
+            List<byte[]> lOFrames = new List<byte[]>();
+
+            for (int liAt = 0; liAt < pOChanges.Count; liAt += StatesPerFrame)
+            {
+                int liFrom = liAt;
+                int liCount = Math.Min(StatesPerFrame, pOChanges.Count - liFrom);
+
+                lOFrames.Add(fBuild(Msg.State, w =>
+                {
+                    w.Write((byte)peKind);
+                    w.Write(pyLevel);
+                    w.Write((ushort)liCount);
+
+                    for (int liEntry = liFrom; liEntry < liFrom + liCount; liEntry++)
+                    {
+                        w.Write(pOChanges[liEntry].Key);
+                        w.Write(pOChanges[liEntry].Value);
+                    }
+                }));
+            }
+
+            return lOFrames;
+        }
+
+        public static bool TryDecodeState(byte[] pyPayload, out StateKind peKind, out byte pyLevel, List<KeyValuePair<ushort, ulong>> pOInto)
+        {
+            byte lyKind = 0;
+            byte lyLevel = 0;
+            bool lbOk = fRead(pyPayload, Msg.State, r =>
+            {
+                lyKind = r.ReadByte();
+                lyLevel = r.ReadByte();
+
+                int liCount = r.ReadUInt16();
+
+                for (int liEntry = 0; liEntry < liCount; liEntry++)
+                    pOInto.Add(new KeyValuePair<ushort, ulong>(r.ReadUInt16(), r.ReadUInt64()));
+            });
+
+            peKind = (StateKind)lyKind;
+            pyLevel = lyLevel;
+
+            return lbOk && lyKind <= (byte)StateKind.Variables;
+        }
+
+        // Client to host: this player's game opened or shut a door (by its master index).
+        public static byte[] EncodeDoorUse(byte pyLevel, ushort pyId, bool pbClosed)
+        {
+            return fBuild(Msg.DoorUse, w =>
+            {
+                w.Write(pyLevel);
+                w.Write(pyId);
+                w.Write(pbClosed);
+            });
+        }
+
+        public static bool TryDecodeDoorUse(byte[] pyPayload, out byte pyLevel, out ushort pyId, out bool pbClosed)
+        {
+            byte lyLevel = 0;
+            ushort lyId = 0;
+            bool lbClosed = false;
+            bool lbOk = fRead(pyPayload, Msg.DoorUse, r =>
+            {
+                lyLevel = r.ReadByte();
+                lyId = r.ReadUInt16();
+                lbClosed = r.ReadBoolean();
+            });
+
+            pyLevel = lyLevel;
+            pyId = lyId;
+            pbClosed = lbClosed;
 
             return lbOk;
         }

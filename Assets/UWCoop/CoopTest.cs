@@ -102,6 +102,7 @@ namespace UWCoop
                 fJoinScenario(mOSession.Loader);
                 fNoteScenario(mOSession.Loader);
                 fThrowScenario(mOSession.Loader);
+                fLeverScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
                 fShot(mOSession.Loader);
@@ -683,18 +684,18 @@ namespace UWCoop
             if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
                 fFace(lODoorAt + Vector3.up * 20f, "the door");
 
-            if (mOSession.IsHost && !mbDoorOpened && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f && lODoorNow != null)
+            if (mOSession.IsHost != mOOptions.DoorByClient && !mbDoorOpened && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f && lODoorNow != null)
             {
                 mbDoorOpened = true;
                 mfDoorOpenedAt = Time.unscaledTime;
                 lODoorNow.Open(UWTrapRules.Setter.Thing);
-                Debug.Log("[Coop] scenario: the host opens the door (object 0x" + lODoorNow.Data.ID.ToString("X2") + ")");
+                Debug.Log("[Coop] scenario: this player opens the door (object 0x" + lODoorNow.Data.ID.ToString("X2") + ")");
             }
 
             // Opened here: the leaf moves, or the object has been replaced by its open kind.
             bool lbOpenHere = lODoorNow != null && (!lODoorNow.IsHeadingClosed || (lODoorNow.Data != null && lODoorNow.Data.ID >= UWObjectIds.FirstOpenDoor));
 
-            if (!mOSession.IsHost && mfDoorSeenOpenAt < 0f && lbOpenHere)
+            if (mOSession.IsHost == mOOptions.DoorByClient && mfDoorSeenOpenAt < 0f && lbOpenHere)
             {
                 mfDoorSeenOpenAt = Time.unscaledTime;
                 Debug.Log("[Coop] scenario: the door opened in this window (object 0x" + lODoorNow.Data.ID.ToString("X2") + ")");
@@ -1149,6 +1150,122 @@ namespace UWCoop
             Debug.Log("[Coop] scenario: throw " + miThrows + " toward the other player -> " + lbFlies);
         }
 
+        // ------------------------------------------------------------------ levers and switches
+
+        private int miLeverStep;
+        private float mfLeverSince = -1f;
+
+        // -coop-lever: 8 s after both are in one world the client uses the level's first lever and first switch the way a
+        // player's use does (UWTriggerSystem.TryFireSwitch); at 16 s the host uses the second of each; at 24 s both log
+        // what the level looks like. The two lines must match.
+        private void fLeverScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Lever || miLeverStep >= 2)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfLeverSince = -1f;
+
+                return;
+            }
+
+            if (mfLeverSince < 0f)
+                mfLeverSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfLeverSince;
+
+            if (miLeverStep == 0 && lfSince > (mOSession.IsHost ? 16f : 8f))
+            {
+                miLeverStep = 1;
+
+                int liWhich = mOSession.IsHost ? 1 : 0;
+
+                fUse(pOLoader, fNth(pOLoader.CurrentLevel, 0x161, 0x161, liWhich), "lever " + (liWhich + 1));
+                fUse(pOLoader, fNth(pOLoader.CurrentLevel, 0x170, 0x17F, liWhich), "switch " + (liWhich + 1));
+            }
+            else if (miLeverStep == 1 && lfSince > 24f)
+            {
+                miLeverStep = 2;
+                Debug.Log("[Coop] scenario: level state: " + fLevelState(pOLoader.CurrentLevel));
+            }
+        }
+
+        private static UWObject fNth(UWLevel pOLevel, int piFrom, int piTo, int piWhich)
+        {
+            int liSeen = 0;
+
+            for (int liAt = 0; liAt < pOLevel.TileData.Length; liAt++)
+            {
+                UWTile lOTile = pOLevel.TileData[liAt];
+
+                if (lOTile == null || lOTile.ObjectsInTile == null)
+                    continue;
+
+                foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                {
+                    if (lOObject != null && lOObject.ID >= piFrom && lOObject.ID <= piTo && liSeen++ == piWhich)
+                        return lOObject;
+                }
+            }
+
+            return null;
+        }
+
+        private static void fUse(UWLevelLoader pOLoader, UWObject pOObject, string psWhat)
+        {
+            if (pOObject == null)
+            {
+                Debug.Log("[Coop] scenario: no " + psWhat + " on this level");
+
+                return;
+            }
+
+            string lsBefore = "kind 0x" + pOObject.ID.ToString("X2") + " flags " + pOObject.Flags;
+            bool lbFired = UWTriggerSystem.TryFireSwitch(pOObject, pOLoader, UWScene.Interaction);
+
+            Debug.Log("[Coop] scenario: this player uses " + psWhat + " on tile (" + pOObject.TileX + "," + pOObject.TileY + "): " + lsBefore
+                + " -> kind 0x" + pOObject.ID.ToString("X2") + " flags " + pOObject.Flags + ", fired " + lbFired);
+        }
+
+        // Everything the lever scenario can move, as numbers that must agree between the two windows.
+        private static string fLevelState(UWLevel pOLevel)
+        {
+            long llTiles = 0;
+            long llThings = 0;
+            int liOpenDoors = 0;
+
+            for (int liAt = 0; liAt < pOLevel.TileData.Length; liAt++)
+            {
+                UWTile lOTile = pOLevel.TileData[liAt];
+
+                if (lOTile != null)
+                    llTiles = (llTiles * 31) + ((int)lOTile.TileType * 100000) + lOTile.FloorHeight + (lOTile.TextureFloor * 7);
+
+                if (lOTile == null || lOTile.ObjectsInTile == null)
+                    continue;
+
+                foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                {
+                    if (lOObject == null)
+                        continue;
+
+                    if (lOObject.ID == 0x161 || (lOObject.ID & 0x1F0) == 0x170)
+                        llThings = (llThings * 31) + (lOObject.ID * 100) + lOObject.Flags;
+
+                    if (lOObject.ID >= UWObjectIds.FirstOpenDoor && lOObject.ID < 0x150)
+                        liOpenDoors++;
+                }
+            }
+
+            long llFlags = 0;
+
+            for (int liAt = 0; liAt < UWPlayerData.GameVariableCount; liAt++)
+                llFlags = (llFlags * 31) + UWGameVariables.Get(liAt);
+
+            return "tiles " + llTiles + ", levers and switches " + llThings + ", open doors " + liOpenDoors + ", variables " + llFlags;
+        }
+
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
         // event, the same path as a killing blow).
         private bool mbDownDone;
@@ -1235,7 +1352,7 @@ namespace UWCoop
                 || (StaysPut ? Time.unscaledTime - mOSession.InGameSince > 40f : mbFaced && miHits >= 2 && Time.unscaledTime - mfNextHit > 4f);
 
             // Door scenario: the host has opened it (or this window's door has followed) and the leaf had time to swing.
-            bool lbAfterDoor = mOSession.IsHost
+            bool lbAfterDoor = mOSession.IsHost != mOOptions.DoorByClient
                 ? mbDoorOpened && Time.unscaledTime - mfDoorOpenedAt > 6f
                 : mfDoorSeenOpenAt >= 0f && Time.unscaledTime - mfDoorSeenOpenAt > 4f;
 
