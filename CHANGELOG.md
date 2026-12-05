@@ -10,6 +10,353 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-29
+
+Fixes from players' reports, most of them for the modern motion in Ultima Underworld II, a vertical sync switch and a
+frame limit, and the second part of the second code cleanup.
+
+### Added
+- The Display window has a Vertical sync switch (on by default, as before) and a Frame limit of 30, 60, 120, 144 or
+  None (144 by default), which counts while vertical sync is off. Both games.
+- The modern scheme: the world menu offers Split for a stack lying in the world, so a stack too heavy as a whole can
+  be taken in part. The take's rules hold as for the whole stack. Both games.
+
+### Closer to the original
+- Both games: after a night, a creature whose home is the sleeper's spot stays where it is. It was set down on the
+  player, who could not move any more.
+- Both games: looking at a thing with a found trap asks about the trap first and sets off the look trigger after the
+  answer.
+- Ultima Underworld II, classic scheme: a click on the rune page's top edge takes the rune there, and the chain of the
+  panel's slide covers the frame's chain as in the original.
+- The weapon's jitter, the swimming view's roll, the second blood splat and the talisman's flames no longer draw from
+  the game's dice, so the frame rate cannot change what a blow rolls. Both games.
+
+### Fixed
+- Ultima Underworld II: storage crystals never stack. Two of them could merge into one with a mixed code, and the
+  plot in Talorus could no longer be finished.
+- Ultima Underworld II: moving lifts no longer make the game stutter. A change of the terrain is built once a frame
+  and only where tiles changed, the levers of Ultima Underworld too.
+- The modern motion, Ultima Underworld II: a trap floor that opens under a standing player teleports him, as on the
+  third level; arriving at the ice caves by the stairs, a first step south no longer sends him back; a yeti's
+  snowball hits once instead of killing in a moment; on an ice slope the player slides down and on across the flat
+  ice. The modern motion of Ultima Underworld meets triggers in a fall too.
+- Ultima Underworld: going to the main menu ends the game; it no longer stays loaded behind the menu. Also after the
+  victory and the final death.
+- Ultima Underworld: in an older save, a creation trap whose creature had died in the template brings its creature
+  again (the giant rat of the first level).
+- The modern scheme: the character panel's skill names follow a language switch; E on a lockpick or key in the shut
+  backpack starts the use mode; the use mode's click no longer opens the world menu of what it clicked. Both games.
+- The modern scheme, Ultima Underworld II: the pointer follows the modern interface's scale, a thing taken in the bags
+  no longer shows at full size for a moment, and the bags' tooltip names identified things in full.
+
+### Changed
+- The second part of the second code cleanup: rules both games had in two copies now have one, among them the panel
+  slide, the compass, the save name, the area spells, the conversation input and the music. A smoke mode
+  (`UR.exe -smoke uw1|uw2` with `-smoke-save`, `Tools/Smoke/RunSmoke.ps1`) runs a copy of a save through the game's
+  own calls and reports what failed.
+
+## [0.29.0] - 2026-11-28
+
+The second batch of the cleanup, finished: the rules of Ultima Underworld's play checked again against the original,
+its footsteps as quiet as there, and the waits of wands and potions on the game's clock in both games.
+
+### Closer to the original
+- Ultima Underworld: footsteps are faint when walking slowly and a little louder at a run, as in the original, and
+  every step or turn with the easy-movement keys makes one.
+- Ultima Underworld: a blow released just before the map, a yes/no question or a window picture waits until it is
+  gone instead of landing behind it.
+- Ultima Underworld: a bow or a sling shoots only when the button comes up with the pointer in the view.
+- Ultima Underworld: during Roaming Sight no rune and no spell of the action bar can be cast.
+- Ultima Underworld: a locked door says "The door is locked." with its own name and a full stop.
+- Ultima Underworld: Open and Remove Trap work on carried things too. Open on anything without a lock says "The spell
+  has no discernable effect.", and Remove Trap takes the poison out of a poisoned potion.
+- Both games: the wait between two spells from things (a wand, a potion, a scroll) runs on the game's clock: the
+  easy-movement steps count towards it and a loaded game starts without one, as in the original.
+- Ultima Underworld: a fall that ends on a teleport does no fall damage, as in the second game.
+- Ultima Underworld: the swimming view on "Original" rises and sinks as fully as in the original.
+- Ultima Underworld: Paralyze, Confusion and Ally go through the original's goal change: a guard that is hit after
+  it returns to guarding. The spells also take a creature in its death throes. Mass Confusion in the second game too.
+- Ultima Underworld: each bolt of Sheet Lightning starts on a frame of its own, and a drop without room thuds a little
+  more quietly.
+- Ultima Underworld: when a walking theme ends, a new one is picked even if the same was asked for.
+- Ultima Underworld, rules no shipped place shows: True Sight finds a look trigger anywhere in a thing's chain, a
+  carried container sets off its use trigger and its spell when it is opened, a pick-up trigger fires before the thing
+  leaves the floor, a spell trap casts from its own place, the victory music plays for every kill, a switch moves
+  before its trigger fires, the weapon hand takes no stack of melee weapons, and several trap and conversation rules
+  follow the original's tests.
+
+### Fixed
+- The water's rushing no longer goes on behind the main menu. Both games.
+- Greek capitals turn the final sigma into Σ ("ΤΕΧΝΙΤΗΣ", not "ΤΕΧΝΙΤΗς"), by @kzagoris
+  ([#45](https://github.com/PQMarine/UnderworldRevisited/pull/45)).
+
+## [0.28.0] - 2026-11-27
+
+The second batch of the cleanup, its first part: the interface of Ultima Underworld checked again against the
+original, the conversations' waits rebuilt in both games, and capitals in Greek without the accent.
+
+### Closer to the original
+- Conversations, both games: the original's waits. The text pauses briefly before each line of the partner (now in
+  the first game too, so a typed answer stands before the partner answers), a pause written into a text waits about
+  two and a half seconds instead of asking for [MORE], and a look over the answers stays about two seconds. A key or a
+  click cuts each short.
+- Conversations, both games: while the partner's text waits with [MORE] or in a pause, the panels take no click and a
+  right click looks at nothing, as in the original. The click that ends the wait does nothing else either.
+- Ultima Underworld, typed answers: a click ends the typing as Enter does, Escape leaves ">-", and the line stays until
+  the next answers. The history shows only what the conversation repeats, "???" for an empty answer.
+- Ultima Underworld: what is said or looked at in a conversation goes into its answer scroll and pages there with
+  [MORE] in white, a book's text included.
+- Ultima Underworld: a long text that pages with [MORE] takes a single last line onto its last page instead of asking
+  once more.
+- Ultima Underworld: the click that pages [MORE] must come up before the game goes on, and it neither walks nor
+  strikes.
+- Ultima Underworld: partway through an action (a thing on the pointer or used on another, a target spell or a
+  missile's aim waiting) the command icons take no click, and a click on options gives no line. The keys still say
+  "You cannot select options partway through an action.".
+- Ultima Underworld: the compass turns step by step towards the heading instead of jumping.
+- Ultima Underworld: the active-spell icons take no click partway through an action either.
+- Ultima Underworld: the questions for a count, a yes or no and a mantra stop the game's clock while they wait.
+- Ultima Underworld, character creation: arrows, Home, End, Page Up and Page Down and Enter choose, a click follows the
+  pointer until the button comes up, Escape goes back to the first question, and Escape in the name ends it as Enter
+  does.
+- Ultima Underworld II: after every use in the world the game checks the spells that end on it, not only after some.
+- Ultima Underworld II, conversations: the press that showed a look text does not cut it short, and the active-spell
+  icons take no click.
+- Ultima Underworld II, the classic map: Escape leaves a note and the map as the other windows do, and the eraser
+  reaches half its width to the left of the pointer.
+
+### Fixed
+- Translations: a whole text set in capitals follows the language's rule. Greek drops the accent (tonos) and keeps the
+  dialytika ([#44](https://github.com/PQMarine/UnderworldRevisited/issues/44)). A capital at a word's start is
+  untouched, and the system's own language no longer changes the capitals.
+- The modern message box: a long text pages by the box's own lines, not seven and nine at a time. Both games.
+- After the last page of a long text, a held mouse button no longer walks the player off. Both games.
+
+### Added
+- The README lists community translations of the games' texts, starting with Greek for both games. The translators
+  publish them on their own pages.
+
+## [0.27.0] - 2026-11-26
+
+The first batch of a second cleanup: rules of Ultima Underworld II read again in the original and corrected, its
+hand's reach measured as the original measures it, and Underworld Revisited in Greek.
+
+### Added
+- Greek (Ελληνικά) for Underworld Revisited's own texts - menus, settings, help and the modern interface - by
+  @kzagoris ([#42](https://github.com/PQMarine/UnderworldRevisited/issues/42),
+  [#43](https://github.com/PQMarine/UnderworldRevisited/pull/43)). The game's own texts in Greek are published by the
+  translator.
+
+### Closer to the original
+- Ultima Underworld II: the player's tick comes every 20 seconds, not 21. Regeneration, hunger, spell durations and
+  light sources ran about 5 % slow.
+- Ultima Underworld II: when Lore rises, the identification tries are reset as in the first game. In both games the
+  carried things are reset too, bags included, not only those on the level.
+- Ultima Underworld II: Roaming Sight lights the view as in the first game. In both games the level's minimum light
+  counts when it is higher.
+- Ultima Underworld II, Remastered: the level's minimum light counts for exploring the map, so every graphics mode
+  explores as far.
+- Ultima Underworld II: a level change looks for room as the original does, first strictly, then clearing the way,
+  and without any room the player dies. A teleport within a level without room at the target does not happen.
+- Ultima Underworld II: the eight-position switch works - it raises or lowers a floor or sets a thing's height.
+- Ultima Underworld II: a spell trap with a targeted spell does nothing, a creature's Summon Monster puts the monster
+  nine eighths ahead, and creatures on level 10 do not open doors.
+- Ultima Underworld II: during Freeze Time nobody answers Talk.
+- Ultima Underworld II: the dream plant's night ends without "You feel rested.", and sleeping while Killorn Keep falls
+  ends it at once.
+- Ultima Underworld II: a bag that burns or is smashed spills what it holds; a chest or a barrel is opened first.
+- Ultima Underworld II: the stealth of worn things counts at once, not from the next tick.
+- Ultima Underworld II: the hand's reach is measured as in the original - distance, height and the ground between: a
+  wall, a floor too far down, water or lava (unless a bridge carries the line). Using says "You are unable to use that
+  from here.", taking "That is too far away to take." or "You cannot reach that.", and swimming reaches deeper.
+- Ultima Underworld II: the fireball that floats to and fro in the Ethereal Void strikes on every pass; the original
+  exempts it and the resilient sphere from striking only once.
+
+### Fixed
+- Ultima Underworld II: thrown things no longer vanish on level 9, the Prison Tower
+  ([issue 41](https://github.com/PQMarine/UnderworldRevisited/issues/41)).
+- Ultima Underworld II: the lines of runes and spell traps ("You feel your limbs stiffen.") reach the scroll.
+- Ultima Underworld II, conversations: F and Tab no longer page [MORE] or end a wait, no key counts while the help's
+  notes have the keyboard, and a typed answer ends with B on the pad too. In the modern scheme answers take the left
+  button and the keys 1 to 9, as in the first game.
+- Ultima Underworld II: choosing to fight while swimming or paralysed leaves no command lit.
+- Ultima Underworld II, the modern scheme: a targeted spell or a missile with the free pointer says "Choose the target
+  with the left button.", as in the first game.
+- Ultima Underworld II, the modern conversation: the speakers' heads show in the original look too, and after a font
+  switch they stand where they belong.
+- Ultima Underworld II: the main menu plays its theme again after the introduction that runs by itself without a save.
+- The active spells' hover text stays on the screen (Classic Wide and 4:3 at narrow resolutions).
+- Translations: a character drawn from the language's font keeps at most two free columns to its right (the Greek
+  "χαρακτήρα" had a gap). Chinese, Japanese and Korean characters keep their width.
+- Ultima Underworld II, the main menu in a translation: the captions take the buttons' own colours, dark grey and
+  light lavender when lit, instead of green.
+
+### Changed
+- Runes laid by the help's spell list count as a whole spell: the next rune clicked by hand starts a new shelf, as after
+  a cast. Both games.
+- Ultima Underworld II, the modern scheme: the crosshair names what it is on as far as one sees, as in the first game,
+  and E talks to a creature in sight. Using keeps its reach, and the crosshair offers "Use" only within it.
+- The log records the state of the audio now and then, to find occasional sound dropouts.
+
+## [0.26.1] - 2026-11-26
+
+### Fixed
+- Ultima Underworld II, the modern conversation: in the original font the small head of a new speaker no longer
+  covers the lines below it ([issue 39](https://github.com/PQMarine/UnderworldRevisited/issues/39)).
+
+### Changed
+- Ultima Underworld II, the modern conversation: it waits with [MORE] where the text asks for a page, as the classic
+  scroll does - in a group conversation before each new speaker - until a key, a click or a pad button. The new
+  portrait comes with the click, the text after the short pause. A group conversation no longer runs by itself
+  ([issue 39](https://github.com/PQMarine/UnderworldRevisited/issues/39)).
+
+## [0.26.0] - 2026-11-26
+
+Ultima Underworld II is in beta: played through to the end, its classic interface checked against the original, the
+modern interface the same as the first game's. Bug reports are welcome.
+
+### Added
+- Ultima Underworld II's own texts can be translated: its game-text pack is
+  `Languages/UW2/<code>.strings.tsv`, and `uwdump strings-template`, `validate-tsv` and `strings-checksums`
+  make and check it with `--game uw2` ([Docs/TRANSLATING.md](Docs/TRANSLATING.md)). The second game no
+  longer takes the first game's pack.
+- A rule-set template for Ultima Underworld II: `uwdump rules-template --game uw2`, in the packages as
+  `Docs/rules-template-uw2.jsonc`, every key at the second game's value (for `UW2/rules.json`). Not every
+  key changes the second game yet; the file says so.
+- Ultima Underworld II: the gamepad reaches all of its screens as in the first game - Start and B step back through
+  the menus and the map, View opens the map (tapped) or the help (held), the pad steps a conversation's answers and
+  pages [MORE], the letter grid comes up for typing, and the stick scrolls over the classic panels.
+- Documentation for both games: the README, the new [Docs/INSTALLING.md](Docs/INSTALLING.md), the package README,
+  CONTROLS, BUILDING, TRANSLATING and MOD-TOOLS, and screenshots of the second game.
+
+### Closer to the original
+- A name without a plural of its own takes an "s" ("You see 10 arrows."), and a name is cut short only where it has an
+  article ("Of bread" stood under the crosshair for a loaf).
+- Two bridges in one tile at the same height: the later one lies on top, by the original's draw order (they
+  flickered).
+- Ultima Underworld II: a bridge's sides take the original's colours (grey in the Ethereal Void).
+
+### Fixed
+- Doors and portcullises close fully; depending on the frame time one could stop a few degrees short.
+- Remastered: a thing behind an open door in the next tile no longer shows over the door's leaf.
+- Ultima Underworld II: the bed's long sides no longer show a grey triangle.
+- The crosshair's pad hints stand at the view's middle in Classic Wide and the 4:3 frame; with a thing's menu open the
+  d-pad no longer uses the action bar or steps a conversation's answers.
+- Ultima Underworld II: any pad button ends a conversation's waits, as in the first game.
+- Ultima Underworld II: our options and the game menu show the game's pointer in the modern scheme, not the system
+  arrow.
+- The modern scheme: a hallucination's colours reach the flasks, the power gem and the minimap too, as on the classic
+  screen.
+
+### Changed
+- Remastered: the second game's lava glows and gives light like the first game's, on floors and walls.
+- Remastered and the Palette effects: the relief of flowing water now moves with its colours, one normal map
+  per step of the palette rotation, in both games. Lava stays flat.
+- Ultima Underworld II's texts in the game say beta, and the main menu's note is "Beta (i)".
+
+## [0.25.0] - 2026-11-25
+
+### Added
+- Ultima Underworld II: a click on a wall or the floor right beside a small thing takes the thing, as in the original
+  (it looks up to nine pixels round the pointer).
+- Ultima Underworld II: holding the button on an arrow under the skill list scrolls on, as in the original.
+- Ultima Underworld II: the flasks bubble now and then, as in the original.
+
+### Closer to the original
+- Palette colours: on an unlit level nothing is drawn beyond the reach of the light; a thing goes whole, by the tile
+  it stands on (the Ethereal Void showed far too much).
+- The flasks rise and fall one step each quarter of a second and bubble by the original's rule, about every ten
+  seconds a flask and also while their level moves. Until now they followed a reconstruction (an eighth of a second
+  a step, bubbles more often).
+- "Move how many?" with a typed 0 takes nothing.
+- The scroll's rolled edges turn with every line that comes into the full scroll - also for the same line once more
+  and while a long text is read.
+- Map notes sit on the original's row; they were one row too low (the second game's own notes showed it). Notes you
+  wrote yourself stay where they were.
+- Ultima Underworld II: the view stands at the first game's eye height with its offset, and the picture is centred
+  where the original centres it (it stood several rows too high).
+- Ultima Underworld II: the compass turns to the heading step by step and stands still in the Ethereal Void.
+- Ultima Underworld II: the gargoyle's eyes and the compass take the original's time (they were four times too fast).
+- Ultima Underworld II: the pulse of the full power gem starts with its first picture.
+- Ultima Underworld II: the paperdoll draws the helmet last, so a mail cowl hangs over the vest.
+- Ultima Underworld II: a thing a bag or the pack refuses says why - "The pack is too full.", "That item does not
+  fit.", "There is no place to put that.".
+
+### Fixed
+- Ultima Underworld II: the F key switches the game's texts between the original and the modern font, in both
+  schemes (it only worked in the first game).
+- Ultima Underworld II: the Interface window's "Original" font for the modern interface shows the second game's
+  letters (it kept the modern font).
+
+### Changed
+- [Docs/DEVIATIONS.md](Docs/DEVIATIONS.md) lists what the check of the second game's classic interface against the
+  original decided to keep different: edges of the picture may lie up to a row higher, a thing too heavy to pick up is
+  tried once, a swap in an open bag counts the thing that comes out, the second game's scroll keeps its first text
+  colour, and there is no keyboard pointer.
+
+## [0.24.0] - 2026-11-25
+
+### Added
+- Ultima Underworld II: the modern interface is now the first game's, drawn from the second game's own art - the bags
+  with dragging, splitting, their menu and trade, the action bar, the rune panel and casting, the crosshair with look,
+  use and talk, the minimap and the map, the active spells, the flasks, the power gem and the heading strip. The
+  stopgap interface of the earlier versions is gone.
+- Ultima Underworld II: the character and stats pages and the rune tablet, from the second game's panels.
+- Ultima Underworld II: the interface presets Classic Modular and Classic Wide, built from the second game's frame
+  (in Classic Wide the hollows on the ledge spread over the width, the command bar stays at the bottom right), and the
+  layout editor. An arrangement of your own is kept per game.
+- Ultima Underworld II: in Classic Wide a conversation lies over the wide view as in the first game, with the second
+  game's portraits, parchment and answer scroll.
+- Ultima Underworld II: "Classic screen widescreen" on the Graphics page widens the second game's classic screen
+  too, its clicks and the scroll's text included; the conversation screen and the map keep the original's width.
+
+### Fixed
+- Ultima Underworld II: the colour help's preview shows the game's own flasks (the mana flask was drawn wrong).
+- Ultima Underworld II: a change of the colour help shows on the classic screen at once, not only after the game
+  is loaded again.
+- Ultima Underworld II: "Hatch the health flask while poisoned" works, as in the first game.
+- Ultima Underworld II: cutscenes hide the pointer and take every input, as in the original (during the ending
+  the pointer showed and the map button took clicks).
+- Ultima Underworld II: the final stats screen shows "A level N ... freed Castle British" and the days spent in
+  the Jewel.
+- Ultima Underworld II: the drawn weapon sways while walking, as in the original and in the first game.
+- Ultima Underworld II: the active spell icons move with the palette rotation, as in the original (the daylight
+  icon flickers).
+- Ultima Underworld II: using a wall panel (a secret wall) says nothing, as in the original, instead of describing it.
+- Ultima Underworld II: using a wall or the floor says "You cannot use that.", as in the original, instead of a
+  placeholder text.
+- 3D models (boulders, the shrine) no longer show thin cracks: only faces that lie over another one are moved to
+  keep the original's painting order, and corners lying on another face's edge are joined to it.
+- Remastered and Palette colours: items in a diagonal tile no longer show through its diagonal wall seen from the
+  closed side.
+- The tip of the Wine of Compassion no longer shows above its floor plate from a distance, and the crosshair no
+  longer names it there.
+- Modern scheme: the crosshair label no longer names a bridge that looks like the floor around it (the plate over
+  the Wine of Compassion), which gave it away.
+- Ultima Underworld II: a bridge with a floor texture is named after that floor when looked at, as in the original
+  ("You see a trapdoor." instead of "You see a bridge.").
+- Ultima Underworld II: identified items that are talismans in the first game (the copper ring, an iron ring, a
+  sword, ...) are no longer named as talismans, which gave sentences like "You see You put the instrument away."
+- The creatures of the Ethereal Void are named when looked at, as in the original ("You see an eyeball."), instead
+  of "You see ."; looking at a force field says nothing, as in the original.
+- 3D models draw a face that the original tests for its back from that side only: the inner sides of a bridge's
+  side walls are see-through, as in the original (the bridges of the Ethereal Void).
+- In Palette colours and Remastered the blood or flash of a hit shows in front of the creature, not behind
+  it or half inside it: animations sort one step nearer than the rest of their tile, as in the original and the
+  Palette mode.
+- Moongates are shaded dark at the corners and light in the middle and shimmer with the clock, as in the original,
+  instead of one still colour: the Void's gates and the gate at the end of the first game. Other shaded models keep
+  their shading on unlit levels too.
+- Doors stand at their own height as in the original, not always on the floor of their tile: the doors on the
+  bridges of the Ethereal Void in Ultima Underworld II were hidden under the bridges.
+
+### Changed
+- Remastered effects window: the two xBR switches are one row, "Textures", for everything drawn from the game's
+  pictures - walls, floors, ceilings, pictures on walls, doors, things, creatures and the weapon in the hand: Pixels,
+  Smooth or xBR. Smooth filters the pictures bilinear, as the earliest version of this project did in 2012 (it was
+  asked for, even though it looks soft); the outlines of things and creatures stay hard. A settings file with
+  xBR on keeps xBR. xBR on things and creatures still takes effect from the next load of a game on.
+
 ## [0.23.0] - 2026-11-22
 
 ### Added

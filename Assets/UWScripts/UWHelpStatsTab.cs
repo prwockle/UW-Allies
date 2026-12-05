@@ -28,14 +28,14 @@ public sealed class UWHelpStatsTab : UWHelpTab
     /// unspent skill points, the exact experience and the next level's threshold, the load.
     ///
     /// THE SECOND GAME (per user, 2026-11-02, to watch a meal): the player's numbers run in UWVitalsUw2 and the
-    /// things in its screen; the UWCharacter and the UWGameUI of that scene stand idle. Its worn magic lies elsewhere
-    /// in its strings and is still left out, though the magic is built (Todo, inventory 2026-11-19).
+    /// things in its screen; the UWCharacter and the UWGameUI of that scene stand idle. Its worn magic is listed as the
+    /// first game's since 2026-11-22 (fDrawWornMagic).
     /// </summary>
     protected override void OnFlow(IUWHelpFlow pOFlow)
     {
         mOFlow = pOFlow;
 
-        bool lbSecondGame = UWWalkUw2.IsWalking;
+        bool lbSecondGame = UWGameRun.IsSecondGameWorld;
         UWPlayerVitals lOVitals = fVitals();
         DataImport lOData = fData();
 
@@ -51,7 +51,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
 
         // What the panel shows, readable (UWCharacterSheet: title case, "a / b"; cleanup 5.9,
         // 2026-10-20).
-        UWCharacterSheet lOSheet = mOSheet.Bind(lOData.Strings, lOPlayer, lOVitals);
+        UWCharacterSheet lOSheet = mOSheet.Bind(lOData.Strings, lOPlayer, lOVitals, lOData.GameData.Profile.Game);
 
         mOFlow.Line(lOSheet.Name, UWHelpLookEnum.Heading);
         mOFlow.Line(lOSheet.LevelWithClass, UWHelpLookEnum.Text);
@@ -149,24 +149,19 @@ public sealed class UWHelpStatsTab : UWHelpTab
     private void fSkillPointRows(UWPlayerVitals pOVitals)
     {
         fStatRow(UWText.T("help.stats.skill_points"), pOVitals.SkillPoints.ToString());
-        mOFlow.Line(UWText.F(UWWalkUw2.IsWalking ? "help.stats.skill_points_note_uw2" : "help.stats.skill_points_note",
+        mOFlow.Line(UWText.F(UWGameRun.IsSecondGameWorld ? "help.stats.skill_points_note_uw2" : "help.stats.skill_points_note",
             UWRules.Current.Experience.PerSkillPoint / 10), UWHelpLookEnum.Dim);
     }
 
     /// <summary>The live numbers of the game in force, null before they run.</summary>
     private static UWPlayerVitals fVitals()
     {
-        if (UWWalkUw2.IsWalking)
-            return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
-
-        UWCharacter lOCharacter = UWScene.Character;
-
-        return lOCharacter != null ? lOCharacter.Vitals : null;
+        return UWPlayerAvatar.CurrentVitals;
     }
 
     private static UWInventoryModel fInventory()
     {
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
 
         UWGameUI lOUi = UWScene.GameUi;
@@ -182,7 +177,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     /// <summary>The name, the class and the load's limit; the second game's come from its record, once for a save.</summary>
     private UWPlayerData fPlayer(DataImport pOData)
     {
-        if (!UWWalkUw2.IsWalking)
+        if (!UWGameRun.IsSecondGameWorld)
             return pOData.InitialPlayer;
 
         UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;

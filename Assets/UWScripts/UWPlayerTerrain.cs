@@ -81,9 +81,9 @@ public class UWPlayerTerrain : MonoBehaviour
 
     private void Update()
     {
-        // The second game's walk has the automap of this class only: water, lava, the swim counter and the view's
+        // The second game's session has the automap of this class only: water, lava, the swim counter and the view's
         // sinking are its motion's and its rules' (phase 4).
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fUpdateTerrainUw2();
             fUpdateAutomap();
@@ -218,7 +218,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     private void fUpdateRenderBand()
     {
-        if (mOLevelLoader.UWDataImporter == null || (!mOLevelLoader.HasWorld && !UWWalkUw2.IsWalking))
+        if (mOLevelLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
             return;
 
         // The position is the player's (PositionCameraAtObject_seg034_2F89_B99 takes the player
@@ -281,7 +281,7 @@ public class UWPlayerTerrain : MonoBehaviour
         UWAutomapStateUw2.EnterTile(lOFile, lOLevel.AutomapTiles[lOAt.Index]);
 
         if (lbNewLevel || lbWasOn != UWAutomapStateUw2.IsOn(lOFile))
-            Debug.Log(string.Format("[Walk] Automap {0} on level {1}, tile {2}/{3}, its byte 0x{4:X2}.", UWAutomapStateUw2.IsOn(lOFile) ? "on" : "off",
+            Debug.Log(string.Format("[Session] Automap {0} on level {1}, tile {2}/{3}, its byte 0x{4:X2}.", UWAutomapStateUw2.IsOn(lOFile) ? "on" : "off",
                 lOLevel.LevelNumber, lOAt.X, lOAt.Y, lOLevel.AutomapTiles[lOAt.Index]));
     }
 
@@ -303,7 +303,7 @@ public class UWPlayerTerrain : MonoBehaviour
         UWShades.Entry lOShade;
 
         if (mOLighting != null && mOLevelLoader.UWDataImporter.Shades != null
-            && mOLevelLoader.UWDataImporter.Shades.TryGet(mOLighting.LightLevel, out lOShade))
+            && mOLevelLoader.UWDataImporter.Shades.TryGet(mOLighting.GameLightLevel, out lOShade))
             return lOShade.ViewingDistance;
 
         return UWExplorationRules.RenderBandMaxDepth;
@@ -316,14 +316,13 @@ public class UWPlayerTerrain : MonoBehaviour
         if (mOLighting == null)
             mOLighting = UWScene.Lighting;
 
-        return mOLighting != null ? mOLighting.LightLevel : -1;
+        return mOLighting != null ? mOLighting.GameLightLevel : -1;
     }
 
     /// <summary>Awards the exploration experience of one evaluation - see UWExplorationRules.</summary>
     private void fAwardExplorationExperience(int piCounter)
     {
-        UWPlayerVitals lOVitals = UWWalkUw2.IsWalking ? (UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null)
-            : mOPlayer != null ? mOPlayer.Vitals : null;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
 
         if (lOVitals == null)
             return;
@@ -487,8 +486,12 @@ public class UWPlayerTerrain : MonoBehaviour
                     * UWUserSettings.SwimViewStrength;
             }
 
-            // The rigid distance between player object and camera, without our own offset.
-            float lfRigidOffset = mOCamera.position.y - transform.position.y - mfAppliedCameraOffset;
+            // The rigid distance between player object and camera, without EVERYTHING this method put on it last frame -
+            // the followed offset, Original's swim offsets, the head and levitation bob (cleanup plan 2, G25, 2026-11-27:
+            // until then only the followed offset came off, so the follow chased Original's wave and damped it; the
+            // original adds it to PN.z + 0xA4 and nothing cancels it, uw1 motion/PLAYMOVE.C:527-544; the second game's
+            // fSwimViewUw2 takes its whole mfAppliedBobUw2 off).
+            float lfRigidOffset = mOCamera.position.y - transform.position.y - mfAppliedExtraUw1;
 
             lfWanted = pfTileFloor + lfHeight + lfSway - (transform.position.y + lfRigidOffset);
         }
@@ -507,9 +510,9 @@ public class UWPlayerTerrain : MonoBehaviour
         float lfPitch = mOCamera.localEulerAngles.x * Mathf.Deg2Rad;
 
         Vector3 lOLocal = mOCamera.localPosition;
+        mfAppliedExtraUw1 = mfAppliedCameraOffset + lfHeadBob + fGetLevitationBob() + (mOSwimView.HeightEighths * SwimCounterWorldUnit);
         lOLocal.x = UWWorldScale.ViewOffsetAcross;
-        lOLocal.y = mfBaseCameraLocalY + mfAppliedCameraOffset + lfHeadBob + fGetLevitationBob()
-            + (mOSwimView.HeightEighths * SwimCounterWorldUnit) + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch));
+        lOLocal.y = mfBaseCameraLocalY + mfAppliedExtraUw1 + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch));
         lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
 
         mOCamera.localPosition = lOLocal;
@@ -518,6 +521,9 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>The original's swimming offsets of the moment (UWSwimViewRules), zero unless
     /// the switch stands on Original and the player swims.</summary>
     private UWSwimViewRules.Offsets mOSwimView;
+
+    /// <summary>What fUpdateCamera put on the camera's height last frame above its base (G25).</summary>
+    private float mfAppliedExtraUw1;
 
     private float mfSwimViewRollTimer;
 
@@ -551,7 +557,7 @@ public class UWPlayerTerrain : MonoBehaviour
             < mOMovement.NormalForwardSpeed * UWHeadBobRules.StandingFraction;
 
         mOSwimView = UWSwimViewRules.GetOriginal(SwimCounter, mfHeadBobPhase,
-            mOMovement.SmoothedHorizontalSpeed, mOMovement.FullForwardSpeed, lbStanding, UWRandom.Next);
+            mOMovement.SmoothedHorizontalSpeed, mOMovement.FullForwardSpeed, lbStanding, UWPresentationRandom.Next);
     }
 
     /// <summary>
@@ -580,9 +586,9 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>
     /// THE SECOND GAME'S VIEW BOB (per user, 2026-11-06: no bobbing in the air under Levitate and Fly): the same
     /// two as the first game's (uw2 motion/PLAYMOVE.C move_player's bobEffect while walking, parse_effect's
-    /// |16 - tsteps / 8| * 3 under motion_state 8), the only part of this class's view the second game's walk runs
+    /// |16 - tsteps / 8| * 3 under motion_state 8), the only part of this class's view the second game's session runs
     /// so far - its water, lava and swim view are phase 4 (Update). Added to the camera's height as a change from
-    /// the last frame, so the eye the walk set stays as it is.
+    /// the last frame, so the eye the session set stays as it is.
     /// </summary>
     private void fUpdateViewBobUw2()
     {
@@ -590,9 +596,20 @@ public class UWPlayerTerrain : MonoBehaviour
             return;
 
         float lfBob = fGetHeadBob() + fGetLevitationBob() + fSwimViewUw2();
+
+        // THE EYE AND THE VIEW'S OFFSET AS THE FIRST GAME'S (UW2 beta gate, 2026-11-25, per user with a pair in front of a
+        // plain wall: every joint of ours 7 rows higher than the original's, the same at every height - the eye too low).
+        // The second game's get_eye is the first's (uw2 motion/PLAYMOVE.C: PN.z + 0xA4) and its camera the same head_view;
+        // the first game's correction of 2026-10-29 (the eye 0xA4 above the feet, the view's record -8 across and 11 up,
+        // turned with the pitch; fUpdateOriginalSwimView) had never reached this path, which only added the bob to the
+        // camera where the scene put it. Now it is set as there, the bob on top.
+        float lfPitch = mOCamera.localEulerAngles.x * Mathf.Deg2Rad;
+        float lfBase = mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mfBaseCameraLocalY;
         Vector3 lOLocal = mOCamera.localPosition;
 
-        lOLocal.y += lfBob - mfAppliedBobUw2;
+        lOLocal.x = UWWorldScale.ViewOffsetAcross;
+        lOLocal.y = lfBase + lfBob + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch));
+        lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
         mOCamera.localPosition = lOLocal;
         mfAppliedBobUw2 = lfBob;
     }
@@ -710,7 +727,7 @@ public class UWPlayerTerrain : MonoBehaviour
             {
                 UWPlayerRecordUw2.SetXClock(pOFile, UWPlayerRecordUw2.DjinnClock, UWPlayerRecordUw2.DjinnMudBakedStage);
                 // To the second game's scroll (per user 2026-11-14, test 38.7: the world's own presentation is the first
-                // game's message channel, which the second game's walk does not have, so the line went nowhere).
+                // game's message channel, which the second game's session does not have, so the line went nowhere).
                 IUWPresentation lOScroll = UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld) : lOWorld.Presentation;
 
                 lOScroll.AddGeneralMessage(UWPlayerRecordUw2.MudBakesString);
@@ -939,7 +956,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     public void RunSwimCheck()
     {
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fRunSwimCheckUw2();
 
@@ -1015,11 +1032,9 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>N plus N rolls from zero to the range minus one, as DiceRoll in UW.EXE.</summary>
     private int fGetSwimSkill()
     {
-        if (UWWalkUw2.IsWalking)
-            return UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null
-                ? UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
 
-        return mOPlayer != null ? mOPlayer.Vitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
+        return lOVitals != null ? lOVitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
     }
 
     private float fGetSwimSkillFraction(UWSettings pOSettings)

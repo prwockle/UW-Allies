@@ -203,6 +203,12 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// <summary>When each of ActiveStrings was written (Time.unscaledTime), for the modern box's fade.</summary>
     public IReadOnlyList<float> ActiveStringTimes => mOLog.LineTimes;
 
+    /// <summary>The lines ActiveStrings ever took and the times it was wiped (UWMessageLog.SaidCount, ClearedCount):
+    /// the scroll's edges turn by them.</summary>
+    public long ActiveStringsSaid => mOLog.SaidCount;
+
+    public long ActiveStringsCleared => mOLog.ClearedCount;
+
     /// <summary>Messages the list keeps (UWMessageLog.HistoryCount).</summary>
     public const int MessageHistoryCount = UWMessageLog.HistoryCount;
 
@@ -386,12 +392,14 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     private void Update()
     {
-        // THE SECOND GAME'S WALK uses nothing through the first game's interaction (UW2 plan phase 2
+        // THE SECOND GAME'S SESSION uses nothing through the first game's interaction (UW2 plan phase 2
         // step 4, the door test of 2026-10-29: the modern use key's tap toggled the door a second time
-        // on release, after the walk's own use had, and the leaf turned back mid-swing). Its doors are
-        // UWWalkUw2View's; using anything else is its rules' (phase 4).
-        if (UWWalkUw2.IsWalking)
+        // on release, after the session's own use had, and the leaf turned back mid-swing). Its doors are
+        // UWWorldViewUw2's; using anything else is its rules' (phase 4).
+        if (UWGameRun.IsSecondGameWorld)
             return;
+
+        fHoldClockForPrompts();
 
         // Jumping into water with the weapon drawn ends combat mode and puts the weapon away:
         // UW.EXE SetPlayerDataOxB9_seg008_B calls PutAwayWeapon_seg024_15C0 when swimming starts
@@ -402,7 +410,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
             fResetAttackState();
 
             // PutAwayWeapon picks a level theme whatever plays (UWMusicSelector.OnCombatModeLeft).
-            UWAudioService.PickLevelTheme();
+            UWAudioService.MusicUw1?.PickLevelTheme();
         }
 
         if (mOUWDataImporter == null)
@@ -915,7 +923,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// UWLookService, which shows a window's picture only then.</summary>
     public bool IsWithinLookDetail(UWEntityInfo pOTarget)
     {
-        return fReach(pOTarget, UWRules.Current.Inventory.Reach.LookDetailDistanceSquared, false, false) == ReachEnum.Reached;
+        return fReach(pOTarget, UWRules.Current.Inventory.Reach.LookDetailDistanceSquared, false, false) == UWReachMeasure.Result.Reached;
     }
 
     /// <summary>For UWItemDrag (Original: use mode, right click in the view window) -
@@ -986,10 +994,10 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     {
         switch (fReach(pOTarget, UWReachRules.GetPickupDistanceSquared(HasTelekinesis), false, true))
         {
-            case ReachEnum.Reached:
+            case UWReachMeasure.Result.Reached:
                 return -1;
 
-            case ReachEnum.Blocked:
+            case UWReachMeasure.Result.Blocked:
                 return UWReachRules.CannotReachMessage;
 
             default:
@@ -1005,23 +1013,17 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     internal bool CanReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole)
     {
-        return fReach(pOTarget, piDistanceSquared, pbUsingPole, true) == ReachEnum.Reached;
-    }
-
-    private enum ReachEnum
-    {
-        Reached,
-        OutOfRange,
-        Blocked
+        return fReach(pOTarget, piDistanceSquared, pbUsingPole, true) == UWReachMeasure.Result.Reached;
     }
 
     /// <summary>InPickRange and, with pbTerrain, BlockingTerrain (UWReachRules): the one
     /// measurement behind use, take, the target mode and a target spell. The close look of
-    /// player_3dlook asks the range alone.</summary>
-    private ReachEnum fReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole, bool pbTerrain)
+    /// player_3dlook asks the range alone. Measured by UWReachMeasure, both games' (cleanup plan 2
+    /// phase B step 11, cluster 13); the first game has no swimmer's lowering.</summary>
+    private UWReachMeasure.Result fReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole, bool pbTerrain)
     {
         if (pOTarget == null)
-            return ReachEnum.OutOfRange;
+            return UWReachMeasure.Result.OutOfRange;
 
         int liPlayerX, liPlayerY, liPlayerZ;
         int liTargetX, liTargetY, liTargetZ;
@@ -1029,49 +1031,8 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         fGetPlayerGridPosition(out liPlayerX, out liPlayerY, out liPlayerZ);
         fGetTargetGridPosition(pOTarget, out liTargetX, out liTargetY, out liTargetZ);
 
-        if (!UWReachRules.CanReach(liPlayerX, liPlayerY, liPlayerZ, liTargetX, liTargetY, liTargetZ,
-            piDistanceSquared, pbUsingPole))
-            return ReachEnum.OutOfRange;
-
-        UWLevel lOLevel = mLevelLoader != null ? mLevelLoader.CurrentLevel : null;
-
-        if (!pbTerrain || lOLevel == null)
-            return ReachEnum.Reached;
-
-        UWTerrain lOTerrain = mOUWDataImporter != null ? mOUWDataImporter.Terrain : null;
-
-        bool lbBlocked = UWReachRules.IsBlockedByTerrain(liPlayerX >> 3, liPlayerY >> 3, liPlayerZ,
-            liTargetX >> 3, liTargetY >> 3, liTargetZ, piDistanceSquared, pbUsingPole,
-            (piX, piY) =>
-            {
-                UWTile lOTile = lOLevel.GetTile(piX, piY);
-
-                return lOTile != null ? (lOTile.FloorHeight >> 4) & 0xF : 0;
-            },
-            (piX, piY) =>
-            {
-                UWTile lOTile = lOLevel.GetTile(piX, piY);
-
-                return lOTile != null && lOTerrain != null ? ((int)lOTerrain.GetFloorTerrain(lOTile.TextureFloor) & 0xFF) >> 4 : 0;
-            },
-            (piX, piY) =>
-            {
-                UWTile lOTile = lOLevel.GetTile(piX, piY);
-                int liBridge = -1;
-
-                if (lOTile != null && lOTile.ObjectsInTile != null)
-                {
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                    {
-                        if (lOObject != null && lOObject.ID == UWObjectIds.Bridge && lOObject.ZPos > liBridge)
-                            liBridge = lOObject.ZPos;
-                    }
-                }
-
-                return liBridge;
-            });
-
-        return lbBlocked ? ReachEnum.Blocked : ReachEnum.Reached;
+        return UWReachMeasure.Measure(mLevelLoader, liPlayerX, liPlayerY, liPlayerZ, liTargetX, liTargetY, liTargetZ,
+            piDistanceSquared, pbUsingPole, 0, pbTerrain);
     }
 
     /// <summary>The player on the tile grid: position in eighths of a tile, feet in zpos steps.
@@ -1100,9 +1061,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
         if (lOData != null)
         {
-            piX = UWReachRules.ToEighths(lOData.TileX, lOData.XPos);
-            piY = UWReachRules.ToEighths(lOData.TileY, lOData.YPos);
-            piZ = lOData.ZPos;
+            UWReachMeasure.TargetGrid(lOData, out piX, out piY, out piZ);
 
             return;
         }
@@ -1185,7 +1144,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         string lsQuestion;
 
         if (!UWRepairRules.TryGetQuestion(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, out lsQuestion))
+            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game, out lsQuestion))
         {
             AddGeneralMessage(UWRepairRules.CannotRepairMessage);
 
@@ -1248,7 +1207,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
             mCharacter.Vitals.MakeNoise(UWRepairRules.RepairNoise);
 
         UWRepairRules.Result lOResult = UWRepairRules.Attempt(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0);
+            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game);
 
         // A REPAIR TAKES TIME - see UWRepairRules.Attempt for the minutes.
         if (mCharacter != null)
@@ -1335,6 +1294,10 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// <summary>A long text is waiting for its next page (UWMessageLog).</summary>
     public bool IsWaitingForPage => mOLog.IsWaitingForPage;
 
+    /// <summary>A text pages, or its last page's click is still held (UWMessageLog.IsWaitingForRelease): a press now is the
+    /// paging's, never a strike's (cleanup plan 2, U2).</summary>
+    public bool IsPagingPress => mOLog.IsWaitingForPage || mOLog.IsWaitingForRelease || mOLog.PageInputConsumedThisFrame;
+
     /// <summary>The page-forward input was swallowed this frame - UWItemDrag asks, so the click
     /// that confirms the last page starts no drag (UWMessageLog).</summary>
     public bool PageInputConsumedThisFrame => mOLog.PageInputConsumedThisFrame;
@@ -1375,6 +1338,49 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     }
 
     public bool IsPromptActive => mOLog.IsPromptActive;
+
+    /// <summary>The clock is held for a prompt (UWGameClock.PromptHold), and the frame the last prompt ended in.</summary>
+    private bool mbPromptClockHeld;
+
+    private int miPromptEndedFrame = -1;
+
+    /// <summary>
+    /// THE GAME STANDS STILL UNDER A PROMPT (cleanup plan 2, U16, 2026-11-27): "Move how many?" (AskHowMany, uw1
+    /// INVPANEL.C:468), a yes or no question (the trap's, the repair's) and a mantra (SKILLS.C:274) are the original's
+    /// wdialog and wyorn, blocking loops that only read the mouse and the keys (SCROLLIO.C:505-675) - creatures, water
+    /// and the weapon wait. Ours ran on; the second game held its own already (UWCountAskUw2, UWGameScreenUw2). The hold
+    /// goes a frame after the prompt, with the click or key that answered it, as the second game's does.
+    /// </summary>
+    private void fHoldClockForPrompts()
+    {
+        UWItemDrag lODrag = UWScene.ItemDrag;
+        bool lbPrompt = IsChanting || IsAskingYesNo || (lODrag != null && lODrag.IsAskingCount);
+
+        if (lbPrompt)
+        {
+            miPromptEndedFrame = -1;
+
+            if (!mbPromptClockHeld)
+            {
+                mbPromptClockHeld = true;
+                UWGameClock.Hold(UWGameClock.PromptHold);
+            }
+
+            return;
+        }
+
+        if (!mbPromptClockHeld)
+            return;
+
+        if (miPromptEndedFrame < 0)
+            miPromptEndedFrame = Time.frameCount;
+        else if (Time.frameCount > miPromptEndedFrame)
+        {
+            mbPromptClockHeld = false;
+            miPromptEndedFrame = -1;
+            UWGameClock.Release(UWGameClock.PromptHold);
+        }
+    }
 
     /// <summary>The running input line's index in ActiveStrings, -1 for none.</summary>
     public int PromptLineIndex => mOLog.PromptLine;
@@ -1540,7 +1546,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         return ChunkDescriptionAt(mOUWDataImporter, pOHit);
     }
 
-    /// <summary>The same for either game (the second game's walk asks here).</summary>
+    /// <summary>The same for either game (the second game's session asks here).</summary>
     public static string ChunkDescriptionAt(UWDataImport.DataImport pOData, RaycastHit pOHit)
     {
         if (pOData == null)

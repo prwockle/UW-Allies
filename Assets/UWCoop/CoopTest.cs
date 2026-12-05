@@ -1041,7 +1041,7 @@ namespace UWCoop
                 else if (miSaveStep == 2 && Time.unscaledTime - mfSaveStepAt > 3f)
                 {
                     miSaveStep = 3;
-                    Debug.Log("[Coop] scenario: host loads slot 1 -> " + UWSavegameSlots.Restore(UnderworldRevisited.UWSettings.Instance.SavegameRoot, 1));
+                    Debug.Log("[Coop] scenario: host loads slot 1 -> " + UWGameStart.LoadSlot(UnderworldRevisited.UWSettings.Instance.SavegameRoot, 1));
                 }
             }
         }

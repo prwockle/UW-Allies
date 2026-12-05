@@ -125,90 +125,38 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     // --- THE ORIGINAL'S LOOK (UWModernLayout.IsConversationOriginal; per user, 2026-10-10: "free
     //     the conversation UI"; the vines beside the parchment hang on the view's bars and stay
     //     with the dragons; the player's lines get a parchment of their own, always the same size;
-    //     the history scrolls, no [MORE]). Original pixels from the block's top left, which is
-    //     CONV.BYT's 43/0 (UWHudArt.ConversationHeader); everything at the original's proportion.
-    private const int OrigWidth = UWClassicLayout.Conversation.HeaderWidth;
+    //     the history scrolls, no [MORE]). Original pixels from the block's top left; everything at the original's
+    //     proportion. THE PLACES ARE THE GAME'S (UWConversationLook; UW2 plan stage U7 step 3b): the first game's
+    //     CONV.BYT pieces from its 43/0, the second game's screen 2 pieces from its 0/0.
 
-    private const int OrigHeaderRows = UWClassicLayout.Conversation.HeaderHeight;
+    /// <summary>The running game's original look - in Classic Wide on the second game its block for the wide frame (a lower
+    /// parchment, so it fits the frame's 200 rows; stage U7 step 3c).</summary>
+    private UWConversationLook Look => fIsWideLook ? UWConversationLook.Uw2Wide
+        : UWConversationLook.Of(mOHost != null && mOHost.Data != null ? mOHost.Data.Textures : null);
 
-    private const int OrigParchmentX = UWClassicLayout.Conversation.ParchmentLeft - OrigLeft;
+    private bool fIsWideLook => UWModernClassicFrame.IsActive && mOHost != null && mOHost.Data != null && mOHost.Data.Textures != null
+        && mOHost.Data.Textures.Game == UWGame.Uw2;
 
-    private const int OrigParchmentTop = UWClassicLayout.Conversation.ParchmentTop;
+    private UWPalettes fPalettes => mOHost != null && mOHost.Data != null ? mOHost.Data.Palettes : null;
 
-    private const int OrigParchmentRows = UWClassicLayout.Conversation.ParchmentHeight;
-
-    /// <summary>The block's left in CONV.BYT, which every Orig place counts from.</summary>
-    private const int OrigLeft = UWClassicLayout.Conversation.HeaderLeft;
-
-    private const int OrigAnswersTop = OrigParchmentTop + OrigParchmentRows - 2;
-
-    /// <summary>The answers' parchment's height - always the same, the answers' text made to fit
-    /// (fLayoutOriginal; per user, 2026-10-10: the block keeps the size it is set to).</summary>
-    private const int OrigAnswersRows = 52;
-
-    /// <summary>The rows under the answers kept free of text (the lower rollers' rim), and the
-    /// smallest the answers' text is made.</summary>
-    private const int OrigAnswerBottom = 8;
-
+    /// <summary>The smallest the answers' text is made.</summary>
     private const int MinAnswerFont = 6;
 
 
-    /// <summary>The history's place on the parchment (the classic conversation: 59/53, 159 x 78).</summary>
-    private const int OrigTextX = UWClassicLayout.Conversation.HistoryLeft - OrigLeft;
+    /// <summary>The original's colours (UWConversationLook): the first game's CONV.BYT sample's (names #8C8CA8, the
+    /// partner #3C2820, the player #883E14, the narrator black), the second game's inks from its palette (spec_col).
+    /// The player's colour is the answer's under the pointer.</summary>
+    private Color OrigNameColour => fColour(Look.NameColour(fPalettes));
 
-    private const int OrigTextTop = UWClassicLayout.Conversation.HistoryTop;
+    private string OrigNpcHex => fHex(Look.NpcText(fPalettes));
 
-    private const int OrigTextWidth = UWClassicLayout.Conversation.HistoryWidth;
+    private string OrigPlayerHex => fHex(Look.PlayerText(fPalettes));
 
-    private const int OrigTextRows = UWClassicLayout.Conversation.HistoryHeight;
+    private string OrigNarratorHex => fHex(Look.NarratorText(fPalettes));
 
-    /// <summary>The answers' first row on their parchment.</summary>
-    private const int OrigAnswerTextTop = OrigAnswersTop + 7;
+    private Color OrigTextColour => fColour(Look.NpcText(fPalettes));
 
-    /// <summary>The names on the plates (the classic conversation: 48/2 and 144/2, 88 wide).</summary>
-    private static readonly int[] miOrigNameX =
-        { UWClassicLayout.Conversation.NpcNameLeft - OrigLeft, UWClassicLayout.Conversation.PlayerNameLeft - OrigLeft };
-
-    private const int OrigNameWidth = UWClassicLayout.Conversation.NameWidth;
-
-    /// <summary>The portraits (the classic conversation: 45/11 and 197/11).</summary>
-    private static readonly int[] miOrigPortraitX =
-        { UWClassicLayout.Conversation.NpcPortraitLeft - OrigLeft, UWClassicLayout.Conversation.PlayerPortraitLeft - OrigLeft };
-
-    private const int OrigPortraitTop = UWClassicLayout.Conversation.PortraitTop;
-
-    /// <summary>The trade slots (the classic conversation's tables: the partner's from 91/11, the
-    /// player's from 148/11, 21 apart, the lower row on 29), 16 wide, a click answering on 17.</summary>
-    private static readonly Vector2Int[] miOrigSlots = fOrigSlots();
-
-    private static Vector2Int[] fOrigSlots()
-    {
-        List<Vector2Int> lOSlots = new List<Vector2Int>();
-
-        foreach ((int X, int Y) lySlot in UWClassicLayout.Conversation.NpcTradeSlots)
-            lOSlots.Add(new Vector2Int(lySlot.X - OrigLeft, lySlot.Y));
-
-        foreach ((int X, int Y) lySlot in UWClassicLayout.Conversation.PlayerTradeSlots)
-            lOSlots.Add(new Vector2Int(lySlot.X - OrigLeft, lySlot.Y));
-
-        return lOSlots.ToArray();
-    }
-
-    private const int OrigSlotSize = UWClassicLayout.Conversation.TradeSlotSize;
-
-    /// <summary>The original's colours: the names (#8C8CA8, CONV.BYT's sample), the partner's text
-    /// (#3C2820), the player's (#883E14), the narrator's (black) - UWConversationLayout.ClassicColour.</summary>
-    private static readonly Color msOrigName = fColour(UWClassicLayout.Conversation.NameColour);
-
-    private static readonly string OrigNpcHex = fHex(UWClassicLayout.Conversation.NpcText);
-
-    private static readonly string OrigPlayerHex = fHex(UWClassicLayout.Conversation.PlayerText);
-
-    private static readonly string OrigNarratorHex = fHex(UWClassicLayout.Conversation.NarratorText);
-
-    private static readonly Color msOrigText = fColour(UWClassicLayout.Conversation.NpcText);
-
-    private static readonly Color msOrigHover = fColour(UWClassicLayout.Conversation.PlayerText);
+    private Color OrigHoverColour => fColour(Look.PlayerText(fPalettes));
 
     private static Color32 fColour(UWColor32 pOColour)
     {
@@ -233,6 +181,8 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
     private int miOrigAnswersRows = -1;
 
+    private int miOrigAnswersWidth = -1;
+
     /// <summary>The answers' one text size in the original look, measured on the worst case, and
     /// what it was measured for (text size, width, room, scale, face).</summary>
     private int miOrigAnswerSize;
@@ -241,6 +191,9 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
     /// <summary>Whether the history text was last built in the original's colours.</summary>
     private bool mbHistoryOriginal;
+
+    /// <summary>The face the history was filled in (UWUiFonts.Face): a head's room is made differently in each.</summary>
+    private UWUiFonts.FaceEnum meHistoryFace;
 
     /// <summary>The game under it; the first game's is made at Start, the second's given (SetHost).</summary>
     private IUWModernConversationHost mOHost;
@@ -361,6 +314,9 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         public Texture2D Head;
 
         public float Top;
+
+        /// <summary>The head's height, measured with its top (fPlaceSpeakerHeads).</summary>
+        public float Height;
     }
 
     private readonly List<SpeakerMark> mOSpeakerMarks = new List<SpeakerMark>();
@@ -371,6 +327,9 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     private float mfSpeakersWidth = -1f;
 
     private int miSpeakersFontSize = -1;
+
+    /// <summary>The face the heads were measured in: a switch (F, the Interface window) measures them anew.</summary>
+    private UWUiFonts.FaceEnum meSpeakersFace;
 
     /// <summary>A head's height in font sizes.</summary>
     private const int SpeakerHeadFontSizes = 3;
@@ -422,15 +381,18 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     /// <summary>The preview: Shak at his forge (CHARHEAD 1), the player's own portrait and name.</summary>
     private UWConversationView fPreviewView()
     {
-        UWPlayerData lOPlayer = mOHost.Data.InitialPlayer;
-        string lsPlayer = lOPlayer != null && !string.IsNullOrEmpty(lOPlayer.Name) ? lOPlayer.Name : "Avatar";
-        int liPlayerPortrait = UWConversationLayout.PlayerPortrait(lOPlayer);
+        string lsPlayer = mOHost.PreviewPlayerName;
+        int liPlayerPortrait = mOHost.PreviewPlayerPortrait;
+        // The partner the game's host names (the first game's Shak, the second game's Lord British; stage U7 step 3b).
+        string lsPartner = mOHost.PreviewPartnerName;
+        int liPartnerPortrait = mOHost.PreviewPartnerPortrait;
 
         // Made anew only when the player changed (a loaded game) - not every frame.
-        if (mOPreview == null || mOPreview.PlayerName != lsPlayer || mOPreview.PlayerPortraitIndex != liPlayerPortrait)
+        if (mOPreview == null || mOPreview.PlayerName != lsPlayer || mOPreview.PlayerPortraitIndex != liPlayerPortrait
+            || mOPreview.PartnerName != lsPartner || mOPreview.PartnerPortraitIndex != liPartnerPortrait)
         {
-            mOPreview = UWConversationView.Preview(msPreviewLines, msPreviewChoices, "Shak", lsPlayer,
-                UWTexture.TextureTypes.CHARHEAD, 1, liPlayerPortrait);
+            mOPreview = UWConversationView.Preview(msPreviewLines, msPreviewChoices, lsPartner, lsPlayer,
+                UWTexture.TextureTypes.CHARHEAD, liPartnerPortrait, liPlayerPortrait);
         }
 
         return mOPreview;
@@ -445,8 +407,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
     private bool fIsPreviewing()
     {
-        return Previewing && UWModernLayout.IsEditing && !UWConversationController.IsAnyOpen
-            && mOScheme != null && UWModernUi.IsActive;
+        // The second game's conversation hangs on its screen, under no control scheme (per user 2026-11-24: no preview on
+        // UW2): the scene's then.
+        return Previewing && UWModernLayout.IsEditing && !UWModernUi.IsConversationOpen
+            && (mOScheme != null || UWScene.ControlScheme != null) && UWModernUi.IsActive;
     }
 
     // --- The answers
@@ -496,10 +460,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
     private void Start()
     {
-        UWGameUI lOUi = GetComponent<UWGameUI>();
-
-        if (mOHost == null && lOUi != null)
-            mOHost = new UWModernConversationHostUw1(lOUi);
+        // The running game's host (IUWModernSession.Conversation; the first game's was made here until stage U3
+        // part D, 2026-11-23). The second game's screen gives its own (SetHost).
+        if (mOHost == null && UWModernUi.Session != null)
+            mOHost = UWModernUi.Session.Conversation;
 
         mOScheme = GetComponentInParent<UWControlScheme>();
     }
@@ -979,20 +943,56 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         return lfContent;
     }
 
+    /// <summary>
+    /// THE ROOM A HEAD TAKES IN THE HISTORY: one unseen line as tall as the head (a size tag) in the modern face. The
+    /// original's face is a pixel font whose sizes are steps (UWUiFonts) and which ignores the size tag, so that line
+    /// stayed one text line tall and the head lay over the lines below (GitHub issue 39, 2026-11-26: the group
+    /// conversation of the second game's opening in the original look) - there the head takes text lines of its own.
+    /// </summary>
+    private static string fHeadRoom(int piFontSize)
+    {
+        if (UWUiFonts.Face == UWUiFonts.FaceEnum.Original)
+        {
+            StringBuilder lORoom = new StringBuilder("<color=#00000000>.");
+
+            for (int liLine = 1; liLine < SpeakerHeadFontSizes; liLine++)
+                lORoom.Append("\n.");
+
+            return lORoom.Append("</color>").ToString();
+        }
+
+        return "<size=" + (piFontSize * SpeakerHeadFontSizes) + "><color=#00000000>.</color></size>";
+    }
+
     /// <summary>The heads over their empty lines; measured anew when the text, its width or its size changed.</summary>
     private void fPlaceSpeakerHeads(float pfWidth, float pfContent, int piFontSize)
     {
-        if (mOSpeakerMarks.Count > 0 && (!Mathf.Approximately(pfWidth, mfSpeakersWidth) || piFontSize != miSpeakersFontSize))
+        // Measured anew when the width, the size or THE FACE changed (per user 2026-11-26, Classic Wide after F: the head
+        // stayed where the other face had put it, over the earlier text) - each part first given the font it shows now
+        // (UWUiFonts.ApplyNow), else it measures with last frame's.
+        if (mOSpeakerMarks.Count > 0 && (!Mathf.Approximately(pfWidth, mfSpeakersWidth) || piFontSize != miSpeakersFontSize
+            || UWUiFonts.Face != meSpeakersFace))
         {
             mfSpeakersWidth = pfWidth;
             miSpeakersFontSize = piFontSize;
+            meSpeakersFace = UWUiFonts.Face;
 
             foreach (SpeakerMark lOMark in mOSpeakerMarks)
             {
                 Text lOPart = mOHistoryTexts[lOMark.Part];
+                float lfUnit = lOPart.pixelsPerUnit > 0f ? lOPart.pixelsPerUnit : 1f;
+                UWUiFonts.ApplyNow(lOPart);
+
+                TextGenerationSettings lOSettings = lOPart.GetGenerationSettings(new Vector2(pfWidth, 0f));
 
                 lOMark.Top = string.IsNullOrEmpty(lOMark.TextBefore) ? 0f
-                    : lOPart.cachedTextGeneratorForLayout.GetPreferredHeight(lOMark.TextBefore, lOPart.GetGenerationSettings(new Vector2(pfWidth, 0f))) / lOPart.pixelsPerUnit;
+                    : lOPart.cachedTextGeneratorForLayout.GetPreferredHeight(lOMark.TextBefore, lOSettings) / lfUnit;
+
+                // In the original's face the head fills the text lines made for it (fHeadRoom), in the modern one the line
+                // as tall as the head.
+                lOMark.Height = meHistoryFace == UWUiFonts.FaceEnum.Original
+                    ? lOPart.cachedTextGeneratorForLayout.GetPreferredHeight(fHeadRoom(piFontSize), lOSettings) / lfUnit
+                    : piFontSize * SpeakerHeadFontSizes;
             }
         }
 
@@ -1014,7 +1014,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
                 continue;
 
             SpeakerMark lOMark = mOSpeakerMarks[liAt];
-            float lfHeight = piFontSize * SpeakerHeadFontSizes;
+            float lfHeight = lOMark.Height > 0f ? lOMark.Height : piFontSize * SpeakerHeadFontSizes;
             float lfWidth = lfHeight * lOMark.Head.width * UWModernHudArt.PixelAspectX / lOMark.Head.height;
 
             mOSpeakerHeads[liAt].texture = lOMark.Head;
@@ -1040,7 +1040,8 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     {
         int liLines = mOHost.HistoryLines(pOView);
 
-        if (liLines == miLinesShown && piFontSize == miHistoryFontSize && pbOriginal == mbHistoryOriginal)
+        if (liLines == miLinesShown && piFontSize == miHistoryFontSize && pbOriginal == mbHistoryOriginal
+            && UWUiFonts.Face == meHistoryFace)
             return;
 
         // New lines: back to the newest.
@@ -1050,6 +1051,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         miLinesShown = liLines;
         miHistoryFontSize = piFontSize;
         mbHistoryOriginal = pbOriginal;
+        meHistoryFace = UWUiFonts.Face;
 
         List<string> lOParts = fHistoryParts(pOView.Lines, liLines, piFontSize, pbOriginal);
 
@@ -1141,7 +1143,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
                     mOSpeakerMarks.Add(new SpeakerMark { Part = lOParts.Count, TextBefore = lOText.ToString().TrimEnd('\n'), Head = lOHead });
                     // An unseen letter, not a space: a last line of spaces does not count for the text's height,
                     // and the newest head stood below the view until its text came.
-                    lOText.Append("<size=").Append(piFontSize * SpeakerHeadFontSizes).Append("><color=#00000000>.</color></size>");
+                    lOText.Append(fHeadRoom(piFontSize));
                     lbUnderHead = true;
                 }
 
@@ -1403,6 +1405,11 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         return new Rect(pOBlock.x + (pfX * lfAspect), pOBlock.yMax - ((pfTop + pfHeight) * pfScale), pfWidth * lfAspect, pfHeight * pfScale);
     }
 
+    private static string fNameOr(string psName, string psElse)
+    {
+        return !string.IsNullOrEmpty(psName) ? psName : psElse ?? string.Empty;
+    }
+
     /// <summary>
     /// THE CONVERSATION IN THE ORIGINAL'S LOOK: CONV.BYT's top (UWHudArt.BuildConversationHeader)
     /// with the names on the plates, the portraits in their frames and the traded things in the
@@ -1416,6 +1423,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         fShowModernParts(false);
 
         UWDataImport.DataImport lOData = mOHost.Data;
+        UWConversationLook lOLook = Look;
         bool lbOutline = UWModernClassicPlus.ConversationOutline;
 
         if (lbOutline != mbOrigOutline)
@@ -1437,10 +1445,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
             mOOrigHeader = UWModernHudArt.BuildConversationHeader(lOData.Textures, mOHost.Filter, lbOutline);
 
         if (mOOrigParchment == null)
-            mOOrigParchment = UWModernHudArt.BuildConversationParchment(lOData.Textures, OrigParchmentRows, mOHost.Filter, false, lbOutline);
+            mOOrigParchment = UWModernHudArt.BuildConversationParchment(lOData.Textures, lOLook.ParchmentRows, mOHost.Filter, false, lbOutline);
 
         float lfAspect = pfScale * UWModernHudArt.PixelAspectX;
-        float lfRowWidth = OrigTextWidth * lfAspect;
+        float lfRowWidth = lOLook.AnswerTextWidth * lfAspect;
 
         // THE BLOCK KEEPS ITS SIZE (per user, 2026-10-10: "in this look one sets the size and it
         // stays"): the answers' parchment is always OrigAnswersRows high, and the answers' text
@@ -1451,8 +1459,8 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         // (msPreviewChoices, a bit more than any real menu), so every real menu fits at it. Only
         // what is longer still (a look text) is made smaller again.
         int liFontSize = Mathf.Max(10, Mathf.RoundToInt(TextSize * pfScale));
-        int liAnswersRows = OrigAnswersRows;
-        float lfRoom = (liAnswersRows - (OrigAnswerTextTop - OrigAnswersTop) - OrigAnswerBottom) * pfScale;
+        int liAnswersRows = lOLook.AnswersRows;
+        float lfRoom = (liAnswersRows - (lOLook.AnswerTextTop - lOLook.AnswersTop) - lOLook.AnswerBottom) * pfScale;
         string lsWorstKey = liFontSize + "/" + lfRowWidth + "/" + lfRoom + "/" + pfScale + "/" + UWUiFonts.Face;
 
         if (lsWorstKey != msOrigWorstKey)
@@ -1461,7 +1469,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
             miOrigAnswerSize = liFontSize;
 
-            while (fLayoutAnswerTexts(lOWorst, OrigWidth, pfScale, true, lfRowWidth, miOrigAnswerSize) > lfRoom && miOrigAnswerSize > MinAnswerFont)
+            while (fLayoutAnswerTexts(lOWorst, lOLook.Width, pfScale, true, lfRowWidth, miOrigAnswerSize) > lfRoom && miOrigAnswerSize > MinAnswerFont)
                 miOrigAnswerSize--;
 
             msOrigWorstKey = lsWorstKey;
@@ -1469,21 +1477,24 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
         int liAnswerSize = miOrigAnswerSize;
 
-        while (fLayoutAnswerTexts(pOView, OrigWidth, pfScale, true, lfRowWidth, liAnswerSize) > lfRoom && liAnswerSize > MinAnswerFont)
+        while (fLayoutAnswerTexts(pOView, lOLook.Width, pfScale, true, lfRowWidth, liAnswerSize) > lfRoom && liAnswerSize > MinAnswerFont)
             liAnswerSize--;
 
-        if (mOOrigAnswers == null || miOrigAnswersRows != liAnswersRows)
+        if (mOOrigAnswers == null || miOrigAnswersRows != liAnswersRows || miOrigAnswersWidth != lOLook.AnswersWidth)
         {
             if (mOOrigAnswers != null)
                 Destroy(mOOrigAnswers);
 
-            // The message scroll's knob rollers below, where the original's answers stand (per user).
-            mOOrigAnswers = UWModernHudArt.BuildConversationParchment(lOData.Textures, liAnswersRows, mOHost.Filter, true, lbOutline);
+            // The message scroll's knob rollers below, where the original's answers stand (per user); the second game's
+            // scroll at the look's width.
+            mOOrigAnswers = UWModernHudArt.BuildConversationParchment(lOData.Textures, liAnswersRows, mOHost.Filter, true, lbOutline,
+                lOLook.AnswersWidth);
             miOrigAnswersRows = liAnswersRows;
+            miOrigAnswersWidth = lOLook.AnswersWidth;
         }
 
-        float lfWidth = OrigWidth * lfAspect;
-        float lfHeight = (OrigAnswersTop + liAnswersRows) * pfScale;
+        float lfWidth = lOLook.Width * lfAspect;
+        float lfHeight = (lOLook.AnswersTop + liAnswersRows) * pfScale;
         Rect lODefault = new Rect(pfLeft + Mathf.Max(0f, ((pfRight - pfLeft) - lfWidth) * 0.5f), Screen.height - (Margin * pfScale) - lfHeight,
             lfWidth, lfHeight);
         Rect lOBlock = UWModernLayout.Place(UWModernLayout.ElementEnum.Conversation, lODefault);
@@ -1496,7 +1507,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         // The pieces are a pixel larger each way (their outline's room): a pixel up and left.
         fPlaceOrig(mOTop.rectTransform, lOBlock, -1f, -1f, mOOrigHeader.width, mOOrigHeader.height, pfScale);
 
-        string[] lsNames = { pOView.PartnerName ?? string.Empty, pOView.PlayerName ?? string.Empty };
+        // The names as the host gives them, as the modern look's (the second game's player's name is the screen's, not the
+        // view's: its bar stayed empty, per user's screenshot, UW2 plan stage U7 step 3b; the first game's host gives the view's);
+        // the view's own where the host has none (the layout editor's preview, no conversation running).
+        string[] lsNames = { fNameOr(mOHost.PartnerName(pOView), pOView.PartnerName), fNameOr(mOHost.PlayerName(pOView), pOView.PlayerName) };
         int liNameSize = Mathf.Max(8, Mathf.RoundToInt(6.8f * pfScale));
 
         for (int liSide = 0; liSide < 2; liSide++)
@@ -1507,48 +1521,50 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
             mOPortraits[liSide].enabled = lOPortrait != null;
 
             if (lOPortrait != null)
-                fPlaceOrig(mOPortraits[liSide].rectTransform, lOBlock, miOrigPortraitX[liSide], OrigPortraitTop, lOPortrait.width, lOPortrait.height, pfScale);
+                fPlaceOrig(mOPortraits[liSide].rectTransform, lOBlock, lOLook.PortraitX[liSide], lOLook.PortraitTop, lOPortrait.width, lOPortrait.height, pfScale);
 
             Text lOName = mONames[liSide];
 
             lOName.text = UWRichText.Escape(lsNames[liSide]);
-            lOName.color = msOrigName;
+            lOName.color = OrigNameColour;
+            // The second game's player's name stands right-aligned in its bar (strt_converse: 0xA4 less its width).
+            lOName.alignment = lOLook.NameRight[liSide] ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             lOName.fontSize = liNameSize;
             lOName.resizeTextForBestFit = false;
             lOName.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // Names hold up to 29 characters since 2026-10-12: smaller until it fits its plate.
-            while (lOName.fontSize > 8 && lOName.preferredWidth > OrigNameWidth * pfScale * UWModernHudArt.PixelAspectX)
+            while (lOName.fontSize > 8 && lOName.preferredWidth > lOLook.NameWidth * pfScale * UWModernHudArt.PixelAspectX)
                 lOName.fontSize--;
 
-            fPlaceOrig(lOName.rectTransform, lOBlock, miOrigNameX[liSide], 1f, OrigNameWidth, 7f, pfScale);
+            fPlaceOrig(lOName.rectTransform, lOBlock, lOLook.NameX[liSide], lOLook.NameTop[liSide], lOLook.NameWidth, 7f, pfScale);
         }
 
         UWConversationTrade lOTrade = pOView.Trade;
 
-        for (int liAt = 0; liAt < miOrigSlots.Length; liAt++)
+        for (int liAt = 0; liAt < lOLook.Slots.Length && liAt < mOCircles.Length; liAt++)
         {
             int liSide = liAt / miSlots;
             int liSlot = liAt % miSlots;
             UWObject lOItem = lOTrade == null ? null : liSide == 0 ? lOTrade.NpcItems[liSlot] : lOTrade.PlayerItems[liSlot];
             bool lbMarked = lOTrade != null && (liSide == 0 ? lOTrade.NpcSelected[liSlot] : lOTrade.PlayerSelected[liSlot]);
 
-            fPlaceOrig(mOCircles[liAt].rectTransform, lOBlock, miOrigSlots[liAt].x, miOrigSlots[liAt].y, OrigSlotSize, OrigSlotSize, pfScale);
-            mOSlotRects[liAt] = fOrigRect(lOBlock, miOrigSlots[liAt].x, miOrigSlots[liAt].y, OrigSlotSize + 1, OrigSlotSize + 1, pfScale);
+            fPlaceOrig(mOCircles[liAt].rectTransform, lOBlock, lOLook.Slots[liAt].X, lOLook.Slots[liAt].Y, lOLook.SlotSize, lOLook.SlotSize, pfScale);
+            mOSlotRects[liAt] = fOrigRect(lOBlock, lOLook.Slots[liAt].X, lOLook.Slots[liAt].Y, lOLook.SlotSize + 1, lOLook.SlotSize + 1, pfScale);
 
             fShowItem(liAt, lOItem, pfScale);
 
             mORings[liAt].enabled = lbMarked && lOItem != null;
             mORings[liAt].texture = fRingTexture();
-            UWUiKit.SetRect(mORings[liAt].rectTransform, 0f, 0f, OrigSlotSize * lfAspect, OrigSlotSize * pfScale);
+            UWUiKit.SetRect(mORings[liAt].rectTransform, 0f, 0f, lOLook.SlotSize * lfAspect, lOLook.SlotSize * pfScale);
         }
 
         // The parchment with the history.
         mOHistoryBack.texture = mOOrigParchment;
-        fPlaceOrig(mOHistoryBack.rectTransform, lOBlock, OrigParchmentX - 1, OrigParchmentTop - 1, mOOrigParchment.width, mOOrigParchment.height, pfScale);
-        mOHistoryRect = fOrigRect(lOBlock, OrigParchmentX - 1, OrigParchmentTop - 1, mOOrigParchment.width, mOOrigParchment.height, pfScale);
+        fPlaceOrig(mOHistoryBack.rectTransform, lOBlock, lOLook.ParchmentX - 1, lOLook.ParchmentTop - 1, mOOrigParchment.width, mOOrigParchment.height, pfScale);
+        mOHistoryRect = fOrigRect(lOBlock, lOLook.ParchmentX - 1, lOLook.ParchmentTop - 1, mOOrigParchment.width, mOOrigParchment.height, pfScale);
 
-        Rect lOView = fOrigRect(lOBlock, OrigTextX, OrigTextTop, OrigTextWidth, OrigTextRows, pfScale);
+        Rect lOView = fOrigRect(lOBlock, lOLook.TextX, lOLook.TextTop, lOLook.TextWidth, lOLook.TextRows, pfScale);
 
         UWUiKit.SetRect(mOViewport, lOView.x, lOView.y, lOView.width, lOView.height);
         mOHistoryTextRect = lOView;
@@ -1563,13 +1579,18 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         mOHistoryBody.anchoredPosition = new Vector2(0f, lfContent <= lOView.height ? lOView.height - lfContent : -mfScroll);
         mOHistoryBody.sizeDelta = new Vector2(lOView.width, lfContent);
 
+        // The speakers' heads in the original look too (per user 2026-11-26, Classic Wide, 4:3 and the modern scheme with
+        // the classic dialog look: the room stood empty - the heads came with the modern look on 2026-10-31, the second
+        // game's original look on 2026-11-24, and its layout never placed them).
+        fPlaceSpeakerHeads(lOView.width, lfContent, liFontSize);
+
         // The answers on their own parchment, from its top down.
         mOAnswersBack.texture = mOOrigAnswers;
-        fPlaceOrig(mOAnswersBack.rectTransform, lOBlock, OrigParchmentX - 1, OrigAnswersTop - 1, mOOrigAnswers.width, mOOrigAnswers.height, pfScale);
+        fPlaceOrig(mOAnswersBack.rectTransform, lOBlock, lOLook.AnswersX - 1, lOLook.AnswersTop - 1, mOOrigAnswers.width, mOOrigAnswers.height, pfScale);
 
         Vector2 lOPointer = UWPointer.HasMouse ? UWPointer.Position : new Vector2(-1f, -1f);
-        float lfRowX = lOBlock.x + (OrigTextX * lfAspect);
-        float lfY = lOBlock.yMax - (OrigAnswerTextTop * pfScale);
+        float lfRowX = lOBlock.x + (lOLook.AnswerTextX * lfAspect);
+        float lfY = lOBlock.yMax - (lOLook.AnswerTextTop * pfScale);
 
         for (int liRow = 0; liRow < MaxRows; liRow++)
         {
@@ -1588,7 +1609,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
             mORowRects[liRow] = lbChoice ? lOHit : Rect.zero;
             mOHighlights[liRow].enabled = false;
-            mORows[liRow].color = lbHover ? msOrigHover : msOrigText;
+            mORows[liRow].color = lbHover ? OrigHoverColour : OrigTextColour;
 
             // The typed answer's field: a shade of the parchment, not the modern dark box (per
             // user, 2026-10-10: it looked strange there).

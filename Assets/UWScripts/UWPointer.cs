@@ -493,13 +493,18 @@ public static class UWPointer
     }
 
     /// <summary>
-    /// PROVISIONAL (per user, 2026-10-29, testing the second game's walk: "show the system mouse pointer
+    /// PROVISIONAL (per user, 2026-10-29, testing the second game's session: "show the system mouse pointer
     /// for now so I see where I click"): while the second game runs without its own pointer - its main
     /// menu so far (UW2 plan phase 3 step 5) - the plain system arrow shows, free and always visible.
-    /// The walk's classic screen has the game's pointers since phase 3 step 1 (UWGameScreenUw2).
+    /// The session's classic screen has the game's pointers since phase 3 step 1 (UWGameScreenUw2).
+    ///
+    /// NEVER WHILE A SESSION RUNS (per user 2026-11-26, the Linux test: in our options the second game showed the system
+    /// arrow, the first game its own pointer): the rule asked for the CLASSIC screen, and the modern scheme hides it, so
+    /// every frame that freed the pointer there (our options, the game menu) put the plain arrow in place of the cross
+    /// UWGameScreenUw2.fUpdatePointer sets - since stage U4 the modern scheme has the game's pointers too.
     /// </summary>
     private static bool fSystemArrow => UnderworldRevisited.UWSettings.Game != null && UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2
-        && !UWGameScreenUw2.IsClassicActive && !UWMenuPointerUw2.IsActive && !fCutscenePlaying;
+        && UWGameScreenUw2.Current == null && !UWMenuPointerUw2.IsActive && !fCutscenePlaying;
 
     /// <summary>A cutscene plays (UWIntroPlayer): it hides the pointer, and the arrow must not force it back (per user
     /// 2026-11-19: the system arrow stood over the second game's introduction).</summary>
@@ -548,10 +553,10 @@ public static class UWPointer
         UWLevelLoader lOLoader = UWScene.LevelLoader;
         UWGameUI lOUi = UWScene.GameUi;
 
-        // The second game's walk (UW2 plan phase 2 step 4): the modern scheme's mouse look captures as
+        // The second game's session (UW2 plan phase 2 step 4): the modern scheme's mouse look captures as
         // in the game; the classic scheme captures for the game's own pointer once its screen is up
         // (phase 3 step 1, UWGameScreenUw2), the system arrow before.
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
             return (UWControlScheme.Shared.Current == UWControlScheme.SchemeEnum.Modern || UWGameScreenUw2.IsClassicActive)
                 && !UWSetupMenu.HasOpenPanel && !UWSetupMenu.IsEffectsScreenOpen;
 
@@ -639,7 +644,7 @@ public static class UWPointer
         }
         else if (!fSystemArrow)
         {
-            // Written again when the arrow comes back (the walk's screen gone, the main menu up).
+            // Written again when the arrow comes back (the session's screen gone, the main menu up).
             msbArrowWritten = false;
         }
 

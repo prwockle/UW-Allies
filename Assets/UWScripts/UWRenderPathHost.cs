@@ -359,16 +359,13 @@ public sealed class UWRenderPathHost : MonoBehaviour
             : 4f;
 
         UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
-        UWCharacter lOCharacter = UWScene.Character;
-
         // The hallucination's globals are set only when its effect changes - once at the start as
         // well, or a scene loaded after one with an effect would keep showing it.
         // The second game's from its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter's is always 0).
-        int liHallucination = UWWalkUw2.IsWalking
-            ? (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null ? UWVitalsUw2.Current.Vitals.Hallucination : 0)
-            : lOCharacter != null ? lOCharacter.Vitals.Hallucination : 0;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
+        int liHallucination = lOVitals != null ? lOVitals.Hallucination : 0;
 
-        mOCommon.FollowHallucination(liHallucination, lOData, UWWalkUw2.IsWalking);
+        mOCommon.FollowHallucination(liHallucination, lOData, UWGameRun.IsSecondGameWorld);
 
         UWShadePalette.ApplyGlobals(mOCommon.ShownColours,
             mOCommon.ShadeTable, mOCommon.RotationTable, liLightLevel,
@@ -376,6 +373,10 @@ public sealed class UWRenderPathHost : MonoBehaviour
             mbInterpolateLevels, mbDither, mbOrderedMatrix,
             mfDitherScale > 0f ? mfDitherScale : UWShadePalette.GetDitherCell(),
             (FullBright || fIsUnlitLevel()) && lbPaletteOn);
+
+        // THE VISION GRID'S REACH on an unlit level (UW2 beta gate, 2026-11-25): the original draws nothing beyond the light
+        // level's radius there either (preset_grid); the debug brightness keeps showing all.
+        UWShaderGlobals.SetFloat(UWShaderIds.SightCut, fIsUnlitLevel() && lbPaletteOn && !FullBright ? 1f : 0f);
 
         // The polygon corners' shade (UWCornerLevel, UWPaletteLookup.hlsl) of this light level.
         if (lOData != null && lOData.Shades != null && lOData.Shades.TryGet(liLightLevel, out UWShades.Entry lOShade))

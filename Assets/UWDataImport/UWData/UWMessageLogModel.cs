@@ -232,11 +232,21 @@ namespace UWDataImport.UWData
 		/// holds) - paging moves the message scroll too (UW.EXE seg043_37F0_8EB), the caller turns
 		/// the dragon then.
 		/// </summary>
-		public static bool ShowNextPage(List<string> pOPrinted, List<string> pOPending, int piCapacity, List<string> pOShown)
+		public static bool ShowNextPage(List<string> pOPrinted, List<string> pOPending, int piCapacity, List<string> pOShown,
+			string psText = null)
 		{
 			int liPerPage = LinesAboveMore(piCapacity);
 
 			for (int liAt = 0; liAt < liPerPage && pOPending.Count > 0; liAt++)
+			{
+				pOPrinted.Add(pOPending[0]);
+				pOPending.RemoveAt(0);
+			}
+
+			// THE LAST LINE JOINS THE PAGE (LastLineJoinsPage, scroll_print3's flag 0; cleanup plan 2, U1, 2026-11-27 - the
+			// first game took it from the second's, uw1 SCROLLIO.C:325 is the same): with psText, the one line left that
+			// starts in the text's last piece passes without another [MORE].
+			if (pOPending.Count == 1 && LastLineJoinsPage(psText, pOPending[0]))
 			{
 				pOPrinted.Add(pOPending[0]);
 				pOPending.RemoveAt(0);
@@ -294,9 +304,18 @@ namespace UWDataImport.UWData
 		/// <summary>The log's colours by code from palette 0, or - while no palette is loaded - the
 		/// fallback colour for every code (pbFromPalette false: such a table is not to be kept).
 		/// </summary>
-		public static UWColor32[] ColourTable(UWPalettes pOPalettes, out bool pbFromPalette)
+		/// <summary>The palette indices of the colour codes for a game: the second game's log has its own (font_color and
+		/// spec_col, UWClassicLayoutUw2.MessageLog.ColourIndices; UW2 plan stage U6 step 2b, the modern scroll and message
+		/// box read the first game's until then).</summary>
+		public static int[] ColourIndicesOf(UWGame peGame)
 		{
-			UWColor32[] lyTable = new UWColor32[ColourIndices.Length];
+			return peGame == UWGame.Uw2 ? UWClassicLayoutUw2.MessageLog.ColourIndices : ColourIndices;
+		}
+
+		public static UWColor32[] ColourTable(UWPalettes pOPalettes, UWGame peGame, out bool pbFromPalette)
+		{
+			int[] liIndices = ColourIndicesOf(peGame);
+			UWColor32[] lyTable = new UWColor32[liIndices.Length];
 			UWPalette lOPalette = pOPalettes != null ? pOPalettes.GetPalette(0) : null;
 
 			pbFromPalette = pOPalettes != null;
@@ -315,7 +334,7 @@ namespace UWDataImport.UWData
 					continue;
 				}
 
-				UWColor32 lOColour = lOPalette.GetUWColor(ColourIndices[liAt]);
+				UWColor32 lOColour = lOPalette.GetUWColor(liIndices[liAt]);
 
 				lyTable[liAt] = new UWColor32(lOColour.R, lOColour.G, lOColour.B, 255);
 			}
@@ -369,13 +388,13 @@ namespace UWDataImport.UWData
 		/// pbCursorOn is the input box's state (a running input that shows one, and IsCursorOn).
 		/// </summary>
 		public bool Update(UWFont pOFont, IReadOnlyList<string> pOMessages, int piWidth, int piCapacity, bool pbWaitingForPage,
-			bool pbCursorOn)
+			bool pbCursorOn, long plSaid = -1, long plCleared = -1)
 		{
 			string lsText = pOMessages != null ? string.Join("\n", pOMessages) : string.Empty;
 
 			// The input box is not in the text but only in the key - the finished lines would keep it.
 			string lsKey = lsText + (pbCursorOn ? "\u0001" : string.Empty) + (pbWaitingForPage ? "\u0002" : string.Empty)
-				+ "\u0003" + piWidth + "\u0004" + piCapacity;
+				+ "\u0003" + piWidth + "\u0004" + piCapacity + "\u0005" + plSaid + "\u0006" + plCleared;
 
 			if (lsKey == msKey)
 				return false;
@@ -403,7 +422,11 @@ namespace UWDataImport.UWData
 			// ONE STEP PER SCROLL, as in the original (UWScrollEdgeRules): the frame only moves when
 			// lines have left the box at the top. While the box is still filling up, nothing scrolls
 			// and nothing turns; a blinking cursor redraws the same lines and leaves the strip alone.
-			Scrolled = Math.Max(0, UWScrollEdgeRules.GetScrollAmount(mOShown, lOLines));
+			// BY THE LINES SAID when the caller counts them (plSaid, plCleared; UW2 beta gate 224.3, 2026-11-25, per user: the
+			// edges did not turn while a long text was read, nor when the same line came again): scroll_up turns them once
+			// per new line that comes into a full box, whatever it says. Without the counts by how far the old lines slid up.
+			Scrolled = plSaid >= 0 ? fScrolledBySaid(pOFont, pOMessages, piWidth, liRoom, plSaid, plCleared)
+				: Math.Max(0, UWScrollEdgeRules.GetScrollAmount(mOShown, lOLines));
 
 			if (Scrolled > 0)
 				EdgeFrame = UWScrollEdgeRules.Advance(EdgeFrame, UWScrollEdgeRules.MainFrames, Scrolled);
@@ -416,6 +439,37 @@ namespace UWDataImport.UWData
 			CursorOn = pbCursorOn;
 
 			return true;
+		}
+
+		private long mlSaid = -1;
+
+		private long mlCleared = -1;
+
+		/// <summary>scroll_up's count: each line of the messages said since the last Update that comes into a box already
+		/// full turns the edges once (a wiped box starts empty); the first Update turns nothing. plSaid counts the messages
+		/// the list ever took, plCleared the times it was wiped.</summary>
+		private int fScrolledBySaid(UWFont pOFont, IReadOnlyList<string> pOMessages, int piWidth, int piRoom, long plSaid, long plCleared)
+		{
+			long llNew = mlSaid < 0 ? 0 : plSaid - mlSaid;
+			bool lbWiped = mlCleared >= 0 && plCleared != mlCleared;
+			int liBefore = lbWiped ? 0 : mOShown.Count;
+
+			mlSaid = plSaid;
+			mlCleared = plCleared;
+
+			if (llNew <= 0 || pOMessages == null || pOMessages.Count == 0)
+				return 0;
+
+			int liMessages = (int)Math.Min(llNew, pOMessages.Count);
+			int liLines = 0;
+
+			for (int liAt = pOMessages.Count - liMessages; liAt < pOMessages.Count; liAt++)
+			{
+				foreach (string lsLine in (pOMessages[liAt] ?? string.Empty).Split('\n'))
+					liLines += string.IsNullOrEmpty(lsLine) ? 1 : Math.Max(1, UWTextLayout.WrapText(pOFont, lsLine, piWidth).Count);
+			}
+
+			return Math.Max(0, Math.Min(liLines, liBefore + liLines - piRoom));
 		}
 
 		/// <summary>The scroll was hidden (a conversation, the big map): the next Update draws anew.

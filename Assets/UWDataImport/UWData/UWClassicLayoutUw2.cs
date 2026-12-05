@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using UWDataImport.Presentation;
+
 namespace UWDataImport.UWData
 {
 	/// <summary>
@@ -14,7 +17,7 @@ namespace UWDataImport.UWData
 	///
 	/// Filled area by area as the steps of phase 3 need them (Docs/UW2-PLAN.md).
 	/// </summary>
-	public static class UWClassicLayoutUw2
+	public sealed class UWClassicLayoutUw2 : IUWClassicLayout
 	{
 		// ------------------------------------------------- The frame and its 3D view
 
@@ -56,6 +59,86 @@ namespace UWDataImport.UWData
 			/// <summary>tan of the half angle at the view's top and bottom edge: the zoom.</summary>
 			[UWClassicLayout.Derived("ViewZoom / 32768")]
 			public const float VerticalViewTangent = ViewZoom / 32768f;
+
+			/// <summary>
+			/// THE 3D PICTURE'S FIRST ROW (UW2 beta gate, 2026-11-25, per user's pair at a plain wall: after the eye's fix every
+			/// joint still stood 2 rows higher than in the original, the same at every height): place_3d_view's window starts
+			/// at 199 - 0xB6 = row 17 and runs 0x80 rows to 144. The screen's black row 16 above it stays black in the original
+			/// (the user's screenshots: row 16 black, the wall from row 17), and row 144 lies under the frame's line.
+			/// </summary>
+			[UWClassicLayout.Exe("uw2 game/UWEDIT.C:333 place_3d_view(0x10, 0xB6, 0xD0, 0x80): the top row 199 - 0xB6")]
+			public const int RenderTop = 199 - 0xB6;
+
+			/// <summary>
+			/// THE PROJECTION'S CENTRE, the first game's rule (UWClassicLayout.Frame.ProjectionCentreRow): render_3d centres
+			/// the projection on the clip window send_db sets, set_the_window(0, height - 1, width - 1, 0) with y counted up,
+			/// biasy = (top + bottom) / 2 = 63 (uw2 3d/INSTANCE.ASM render_3d, the same code as the first game's). Counted
+			/// down from the window's last row 144 that is row 81, 81.5 for the pixel's middle - 1.5 rows below the camera
+			/// area's middle (row 80), where the view was centred until then.
+			/// </summary>
+			[UWClassicLayout.Derived("RenderTop + (ViewWindowHeight - 1) - (ViewWindowHeight - 1) / 2 + 0.5, render_3d's biasy counted up")]
+			public const float ProjectionCentreRow = RenderTop + (ViewWindowHeight - 1) - ((ViewWindowHeight - 1) / 2) + 0.5f;
+		}
+
+		// ------------------------------------------------- The frame widened (Classic Wide)
+
+		/// <summary>
+		/// THE BANDS AND CUTS OF CLASSIC WIDE on the second game's frame (UWClassicWideGeometry; UW2 plan stage U7 step 1,
+		/// 2026-11-24): the right block (the panel, the flasks, the command bar, from about column 226 down every row)
+		/// moves whole, the left part grows. Measured on luma maps of BYT.ARK block 4.
+		/// </summary>
+		public static class ClassicWide
+		{
+			/// <summary>The view's band from row 15: the top bar's rim line is row 14, the view's black from row 15.</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the view's black from row 15, the rim line row 14")]
+			public const int TopRows = 15;
+
+			/// <summary>The ledge's band from its top row: the view's black ends on row 144.</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the ledge's top row (Ledge.Top)")]
+			public const int LedgeTop = 145;
+
+			/// <summary>The scroll's band from its top rod (ScrollPicture.Top); row 166 is the black line under the ledge.</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the scroll's top rod (ScrollPicture.Top)")]
+			public const int ScrollTop = 167;
+
+			/// <summary>
+			/// The cuts of each band (top bar, view, ledge, scroll): the top bar in its plain stone left of the
+			/// gargoyle's claws (x 28 to 61) and between the moss right of them (x 201 to 216); the view at its black's
+			/// edges (x 16 and 224, the walls and their light rims staying with their sides); the ledge FOUR TIMES, each
+			/// a quarter of the columns put in (per user 2026-11-24, variant C of three: the hollows spread, the group
+			/// staying): in the only full-height plain columns at its ends (x 12 to 14, right of the left bevel; x 225 and
+			/// 226, left of the right one) and in the plain marble between the spells' hollow and the compass recess
+			/// (x 66 to 83) and between the recess and the rune hollow (x 156 to 173); the scroll in its black paper
+			/// between the rods.
+			/// </summary>
+			[UWClassicLayout.UserTuned("2026-11-24, the ledge's four cuts chosen from three rendered variants; measured on luma maps")]
+			public static readonly int[][] Cuts =
+			{
+				new[] { 46, 209 },
+				new[] { 16, 224 },
+				new[] { 13, 75, 165, 226 },
+				new[] { 60, 180 }
+			};
+
+			/// <summary>Each band's plain source columns, as ranges (first, end): the bar's stone without the moss, the
+			/// ledge's plain marble (without the hollows' black top lines, which reach x 69 and from x 170 on row 148), the scroll's rods and paper away from the knobs.</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, plain columns of each band (luma maps, 2026-11-24)")]
+			public static readonly int[][] Sources =
+			{
+				new[] { 30, 62, 201, 217 },
+				new int[0],
+				new[] { 70, 84, 157, 170 },
+				new[] { 20, 110, 130, 220 }
+			};
+
+			/// <summary>The view's hole: the camera's area (place_3d_view), its black ring left to the frame.</summary>
+			[UWClassicLayout.Derived("Frame.ViewWindowLeft, ViewWindowTop, ViewWindowWidth, ViewWindowHeight")]
+			public static readonly UWRectInt Hole = new UWRectInt(Frame.ViewWindowLeft, Frame.ViewWindowTop, Frame.ViewWindowWidth,
+				Frame.ViewWindowHeight);
+
+			/// <summary>The window's black: its colours add up to at most this (the screen's near black is 0, 0, 4).</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the view's black window")]
+			public const int HoleBlack = 8;
 		}
 
 		// ------------------------------------------------- Over the view: the gargoyle's teeth and the weapon
@@ -172,7 +255,10 @@ namespace UWDataImport.UWData
 			public const int PaperColour = 0x71;
 
 			/// <summary>The text's colour (font_color) and those of the escapes 1 to 6 (spec_col; 0's
-			/// 0x75 is drawn in the text's colour here, as the log's code 0 is the plain text).</summary>
+			/// 0x75 is drawn in the text's colour here, as the log's code 0 is the plain text). THE ORIGINAL'S \0 IS A SHADE
+			/// LIGHTER (UW2 beta gate 224.1, 2026-11-25): main_scroll starts at 0x76, the first \0 (after the save list,
+			/// a game saved) sets spec_col's 0x75, which stays - most likely a slip, as the first game's \0 is its plain
+			/// colour. Kept at 0x76 throughout, as the first game does, per user: better to read (DEVIATIONS.md).</summary>
 			[UWClassicLayout.Exe("uw2 ui/SCROLL.C:59 main_scroll font_color 0x76, :64 spec_col")]
 			public static readonly int[] ColourIndices = { 0x76, 0x68, 0x01, 0x02, 0x21, 0x50, 0x48 };
 
@@ -186,8 +272,12 @@ namespace UWDataImport.UWData
 			[UWClassicLayout.Derived("199 - 0x1E, draw_edges' y")]
 			public const int EdgeTop = 199 - 0x1E;
 
-			[UWClassicLayout.Exe("uw2 ui/SCROLL.C:116 draw_edges, pic_to_screen(..., 0x1C, 4)")]
-			public const int EdgeHeight = 0x1C;
+			/// <summary>The edges' height: their pictures' own, 29 rows (SCRLEDGE.GR 0 to 9) - pic_to_screen draws a picture
+			/// at its own size, the 0x1C draw_edges passes is overwritten (GRSPIC.C seg009_73). Until UW2 plan stage U7 step 2a
+			/// cut to 0x1C, which left the edges' last row black above the bottom rod, in the classic scheme too (per user's
+			/// screenshots beside the original, 2026-11-24).</summary>
+			[UWClassicLayout.Measured("SCRLEDGE.GR 0 to 9, 4 x 29; uw2 gfx/GRSPIC.C seg009_73 draws at the picture's size")]
+			public const int EdgeHeight = 29;
 
 			[UWClassicLayout.Exe("uw2 ui/SCROLL.C:116 draw_edges, pic_to_screen(..., 0x1C, 4)")]
 			public const int EdgeWidth = 4;
@@ -236,6 +326,22 @@ namespace UWDataImport.UWData
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:136 move_sprite(level[3], ..., nedl_y[dir] + 0x2B)")]
 			public const int NeedleBaseY = 0x2B;
+
+			/// <summary>adjust_compass turns the compass one of its sixteen steps the short way towards the heading on each slow
+			/// update (update_screen's slow_adjust), the eyes' rate (UW2 beta gate, per user 2026-11-25: in the original it
+			/// steps back into place after the Void) - a quarter of a second since 220.5 the same day (it was a sixteenth;
+			/// per user then: ours turned faster).</summary>
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:404 adjust_compass, slow_adjust bit 2 in update_screen")]
+			public const float StepSeconds = Eyes.StepSeconds;
+
+			/// <summary>The world whose levels leave the compass where it stands: display_scr sets no new heading while
+			/// (PlayerLevel - 1) / 8 is 8, the Ethereal Void (per user on the original, 2026-11-25: the compass does not work
+			/// there).</summary>
+			[UWClassicLayout.Exe("uw2 ui/INTERACT.C:103 if ((PlayerLevel - 1) / LEVELS_PER_WORLD != 8) set_screen_frame(2, v)")]
+			public const int StillWorld = 8;
+
+			[UWClassicLayout.Exe("uw2 LEVELS_PER_WORLD")]
+			public const int LevelsPerWorld = 8;
 
 			/// <summary>The needles' offsets by heading, north first, clockwise; y counted up.</summary>
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:81 nedl_x")]
@@ -297,6 +403,187 @@ namespace UWDataImport.UWData
 			public const float PulseSeconds = 64f / 256f;
 		}
 
+		/// <summary>The gargoyle's head on the frame (BYT.ARK block 4) above the view, its eyes' sockets at 112-115 and
+		/// 124-127 in rows 4 and 5 - the first game's head's size, its eyes two columns in as there (EYES at 0x6E). The
+		/// modern heading strip lays it on (UW2 plan part U4d step 1).</summary>
+		public static class GargoyleHead
+		{
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the head's outline")]
+			public const int Left = 108;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4")]
+			public const int Top = 0;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the first game's 24 x 18")]
+			public const int Width = 24;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4")]
+			public const int Height = 18;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+		}
+
+		/// <summary>
+		/// THE MIDDLE RECESS of the marble ledge under the view, which holds the compass and the power gem: from its
+		/// dark outline's left column to its right, from the top of its raised rim to the ledge's last row above the
+		/// scroll's black line - its top corners bevelled (UWHudMasks.CompassRecessUw2). The modern compass's disc (UW2
+		/// plan stage U6 step 1).
+		/// </summary>
+		public static class CompassRecess
+		{
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the recess's outline")]
+			public const int Left = 84;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the rim's top row")]
+			public const int Top = 145;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to column 155")]
+			public const int Width = 72;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to row 165, the scroll's black line under it")]
+			public const int Height = 21;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+		}
+
+		/// <summary>
+		/// THE RIGHT RECESS of the ledge, which holds the three prepared runes (Runes.ShelfX at 0x32): a rectangle from
+		/// its outline's top row to the ledge's last, from the outline's left column to its right - its black line the
+		/// edge on both sides (per user at the test of 198, 2026-11-23: the bevel left of the line went, so both sides
+		/// are as wide). The modern rune hollow (UW2 plan stage U6 step 1), the runes at the frame's places.
+		/// </summary>
+		public static class RuneHollow
+		{
+			[UWClassicLayout.UserTuned("2026-11-23, the outline's black line at column 174, as the right one at 223")]
+			public const int Left = 174;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the outline's top row")]
+			public const int Top = 148;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to column 223")]
+			public const int Width = 50;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to row 165")]
+			public const int Height = 18;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+
+			/// <summary>The first rune's top-left corner on the screen and the step to the next (Runes.ShelfX, ShelfY).</summary>
+			[UWClassicLayout.Derived("Runes.ShelfX[0]")]
+			public const int RuneLeft = 0xB3;
+
+			[UWClassicLayout.Derived("199 - Runes.ShelfY")]
+			public const int RuneTop = 199 - 0x32;
+
+			[UWClassicLayout.Derived("Runes.ShelfX[1] - Runes.ShelfX[0]")]
+			public const int RunePitch = 0xC1 - 0xB3;
+		}
+
+		/// <summary>
+		/// THE MARBLE LEDGE under the view with its three hollows (the active spells', the compass's, the runes'): from
+		/// the frame's left edge to the last column before the flasks' stone, from its top row to its last above the
+		/// scroll's black line. Its two ends are bevelled at the top (LeftCap, RightCap columns); the rest is marble but
+		/// where the hollows lie (SpellHollow, CompassRecess, RuneHollow). The modern stone shelf grows from it (UW2 plan
+		/// stage U6 step 2).
+		/// </summary>
+		public static class Ledge
+		{
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the frame's left edge")]
+			public const int Left = 0;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the ledge's top row")]
+			public const int Top = 145;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to column 241, the flasks' stone from 242")]
+			public const int Width = 242;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to row 165")]
+			public const int Height = 21;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+
+			/// <summary>The left end's bevel (black above it down to row 149) and the right end's.</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the bevel's columns 0 to 11")]
+			public const int LeftCap = 12;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the bevel's columns 227 to 241")]
+			public const int RightCap = 15;
+		}
+
+		/// <summary>
+		/// THE LEFT HOLLOW of the ledge, which holds the active spells (Runes.SpellX at 0x37): from its outline's left
+		/// black line to its right one, as the rune hollow, the same size (UW2 plan stage U6 step 2).
+		/// </summary>
+		public static class SpellHollow
+		{
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the outline's black line at column 16")]
+			public const int Left = 16;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the outline's top row")]
+			public const int Top = 148;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to the black line at column 65")]
+			public const int Width = 50;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to row 165")]
+			public const int Height = 18;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+		}
+
+		/// <summary>
+		/// THE SCROLL'S PICTURE on the frame: the rows 167 to 199 (the top rod to the bottom one), from the left knobs'
+		/// first column to the right knobs' last - the pillars beside them are the frame's. The modern scroll is cut from
+		/// it (UW2 plan stage U6 step 2b).
+		/// </summary>
+		public static class ScrollPicture
+		{
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the left knobs from column 8")]
+			public const int Left = 8;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, the top rod's row")]
+			public const int Top = 167;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to the right knobs' column 231")]
+			public const int Width = 224;
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK block 4, to row 199")]
+			public const int Height = 33;
+
+			[UWClassicLayout.Derived("Left, Top, Width, Height")]
+			public static readonly UWRectInt Place = new UWRectInt(Left, Top, Width, Height);
+		}
+
+		/// <summary>
+		/// THE GENERATED BACKS' SOURCES on the frame (UWBackdropArt; UW2 plan stage U6 step 2d, chosen per user 2026-11-24
+		/// from a sheet of candidates): the leather from the scroll's brown rods and knobs, the marble from the ledge's
+		/// plain marble, the stone from the compass hollow's grey, the bronze from the compass's gold. And the three
+		/// patterns' walls (T64.TR): 209 rough rock, 62 large blots, 88 dark with light veins - the first game's 126, 207,
+		/// 201 in kind.
+		/// </summary>
+		public static class BackSources
+		{
+			[UWClassicLayout.UserTuned("2026-11-24, the scroll's rods and knobs (B2 of the sheet)")]
+			public static readonly UWRectInt Leather = new UWRectInt(8, 167, 224, 33);
+
+			[UWClassicLayout.UserTuned("2026-11-24, the ledge between the spells' and the compass's hollows (M1)")]
+			public static readonly UWRectInt Marble = new UWRectInt(70, 150, 14, 15);
+
+			[UWClassicLayout.UserTuned("2026-11-24, the compass hollow's inside (S1)")]
+			public static readonly UWRectInt Stone = new UWRectInt(86, 150, 68, 14);
+
+			[UWClassicLayout.UserTuned("2026-11-24, the compass's gold (B1)")]
+			public static readonly UWRectInt Bronze = new UWRectInt(94, 148, 52, 16);
+
+			[UWClassicLayout.UserTuned("2026-11-24, T64.TR 209, 62, 88 for rock, blots, marble")]
+			public static readonly int[] PatternWalls = { -1, 209, 62, 88 };
+		}
+
 		/// <summary>EYES.GR, the gargoyle's eyes above the view: picture 0 open.</summary>
 		public static class Eyes
 		{
@@ -320,9 +607,12 @@ namespace UWDataImport.UWData
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:500 eyes_frame == 3 && wait < 0x10")]
 			public const int HoldSteps = 0x10;
 
-			/// <summary>One call of adjust_eyes: the original's runs per frame, ours at a fixed rate.</summary>
-			[UWClassicLayout.Derived("a sixteenth of a second, 16 frames a second")]
-			public const float StepSeconds = 1f / 16f;
+			/// <summary>One call of adjust_eyes: a slow element of update_screen (set_screen_frame(7) takes the default case,
+			/// slow_adjust), stepped when the 1/256 s clock's now >> 6 changes, every 64 ticks - a quarter of a second, the
+			/// held frame 16 of them (UW2 beta gate 220.5, per user 2026-11-25: ours came and went too fast). Until then a
+			/// sixteenth of a second, taken for a call per frame.</summary>
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:287 update_screen, the slow elements when now >> 6 changes")]
+			public const float StepSeconds = 64f / 256f;
 		}
 
 		// ------------------------------------------------- The command icons
@@ -417,6 +707,25 @@ namespace UWDataImport.UWData
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:120 set_flask, pic_to_screen(0x2057, ...)")]
 			public const int Empty = 0x4B;
+
+			/// <summary>
+			/// THE BUBBLES' PICTURES AND PLACE (UW2 beta gate 220.7, per user 2026-11-25: ours did not bubble; when and which,
+			/// the original's rule in both games, are UWFlaskGauge's and UWFlaskAnimation's). A colour's bubble pictures follow
+			/// its thirteen fill pictures (bub_first 0x2019, 0x2032, poisoned 0x204B: first + 0xD, less the file's 0x200C);
+			/// picture first + 0xD + frame, 0x18 by 4, opaque at the liquid's top (liquid_y[level]), the glass (0x2058) drawn
+			/// transparent over it from its row 0x43 - liquid_y, which is the flask's own row there.
+			/// </summary>
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:347 bub_frame = { 0x2019, 0x2032 }, 362 0x204B: the fill's first + 0xD")]
+			public const int BubbleOffset = 0xD;
+
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:398 draw_mask(mask_spr, 0x2058)")]
+			public const int BubbleGlass = 0x4C;
+
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:338 change_sprite(bub_spr, 0, 0, 0x18, 4)")]
+			public const int BubbleWidth = 0x18;
+
+			[UWClassicLayout.Exe("uw2 ui/PANELS.C:338 change_sprite(bub_spr, 0, 0, 0x18, 4)")]
+			public const int BubbleRows = 4;
 		}
 
 		// ------------------------------------------------- The right panel and its inventory page
@@ -819,11 +1128,23 @@ namespace UWDataImport.UWData
 			[UWClassicLayout.Exe("uw2 inv/INVPANEL.C:138 input_addmouse(0xF0, 0x51, 0x13B, 0xBE, ...)")]
 			public const int AreaRight = 0x13B;
 
+			[UWClassicLayout.Exe("uw2 inv/INVPANEL.C:138 input_addmouse(0xF0, 0x51, 0x13B, 0xBE, ...)")]
+			public const int AreaTopY = 0xBE;
+
 			[UWClassicLayout.Exe("uw2 ui/STATS.C:170 mous_in_stat, inplist->y < 10")]
 			public const int ScrollStrip = 10;
 
 			[UWClassicLayout.Exe("uw2 ui/STATS.C:172 mous_in_stat, inplist->x < 0x26")]
 			public const int ScrollSplit = 0x26;
+
+			/// <summary>
+			/// A HELD BUTTON SCROLLS ON (UW2 beta gate 220.2, per user on the original 2026-11-25; the first game waits for
+			/// the release, mouse_release(1), and has no repeat): after each row mous_in_stat waits at most 8 ticks of the
+			/// 1/256 s clock for the button to come up and returns, and the held button is taken again as the next click.
+			/// The original's frame comes on top of the 8 ticks; here a fixed step of the 8 ticks alone.
+			/// </summary>
+			[UWClassicLayout.Exe("uw2 ui/STATS.C:181 while (GAME_TIME() - start < 8 && ...)")]
+			public const float HoldStepSeconds = 8f / 256f;
 
 			/// <summary>String block 2's first class (0x17) and skill (0x1F), and the skill points' row (0x1F +
 			/// 100), the original's numbers; the port's strings count one higher.</summary>
@@ -974,6 +1295,31 @@ namespace UWDataImport.UWData
 
 			[UWClassicLayout.Exe("uw2 ui/MAINMENU.C:109 while ((w = string_width(s[i])) > 0x13E)")]
 			public const int ListWidth = 0x13E;
+
+			/// <summary>A TRANSLATED CAPTION in the buttons' own colours (per user 2026-11-26: the German captions came out green,
+			/// the first game's save list colours read from this palette). Idle the letters' body of the idle pictures (52,52,52,
+			/// the save list's ListColour too), with a light edge left and below; lit the lit pictures' lavender body (140,140,168)
+			/// with a dark red edge left and below.</summary>
+			[UWClassicLayout.Measured("OPBTN.GR 0, 2, 4, 6 on palette 2: the idle letters' most frequent colour")]
+			public const int CaptionColour = 0xCD;
+
+			/// <summary>The lit picture's light lavender (184,184,204), not its body (140,140,168, index 154): per user 2026-11-26 the
+			/// broad FONTBIG letters in the body's tone still read dark red beside their edge; the painted letters show this
+			/// lighter tone on their upper side.</summary>
+			[UWClassicLayout.Measured("OPBTN.GR 1, 3, 5, 7 on palette 2: the lit letters' light lavender (184,184,204), 123 pixels on button 1")]
+			public const int CaptionLitColour = 152;
+
+			[UWClassicLayout.Measured("OPBTN.GR 0, 2, 4, 6 on palette 2: the light edge (188,188,188), mostly two left and one below the ink")]
+			public const int CaptionEdge = 196;
+
+			[UWClassicLayout.Measured("OPBTN.GR 1, 3, 5, 7 on palette 2: the dark red edge (60,0,0), one or two left and one below the ink")]
+			public const int CaptionLitEdge = 37;
+
+			/// <summary>The edge's copies of a caption: left by these pixels, one row down. One copy only (per user 2026-11-26,
+			/// "sieht komisch aus"): the painted letters are broad and their edge a rim, FONTBIG's strokes are one or two
+			/// pixels wide, so the second copy of the measured two outweighed the ink - idle read light, lit dark red.</summary>
+			[UWClassicLayout.Measured("OPBTN.GR on palette 2: the edges lie one and two pixels left of the ink, one row below; one taken")]
+			public static readonly int[] CaptionEdgeLeft = { 1 };
 
 			/// <summary>"You reenter the Underworld . . ." (block 1, 0x111 - get_string(0x311)) in colour 7,
 			/// ten columns right of centre, on y 0x5A.</summary>
@@ -1146,6 +1492,39 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static class Conversation
 		{
+			/// <summary>
+			/// THE SCREEN'S PIECES for the original's look in the modern scheme (UWConversationArtBuilder.BuildHeaderUw2,
+			/// BuildParchmentUw2, BuildAnswersUw2; UW2 plan stage U7 step 3a, measured on luma maps of BYT.ARK screen 2):
+			/// the top with the two portrait boxes, the trade grids and the name bars (x 0 to 233, the right box's outline the last, rows 0 to 76); the
+			/// parchment with its rolling edges (x 17 to 222, the edges' tiles at 0x11 and 0xDB; the dark shade beside them, 13
+			/// to 16 and 223 to 226, and the stone columns are the frame's; rows 77 to 161 - the black line
+			/// and the ledge's grey strip under it are the frame's); the answers' scroll the screen's whole width (rows
+			/// 167 to 199, the knobs at both ends).
+			/// </summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, the portrait boxes' and name bars' outlines")]
+			public static readonly UWRectInt Header = new UWRectInt(0, 0, 234, 77);
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, the parchment and its rolling edges")]
+			public static readonly UWRectInt Parchment = new UWRectInt(17, 77, 206, 85);
+
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, the answers' scroll from rod to rod")]
+			public static readonly UWRectInt AnswersScroll = new UWRectInt(0, 167, 320, 33);
+
+			/// <summary>The parchment's rims kept at the top and the bottom when it is made lower or taller (its plain
+			/// middle repeated), as the first game's (UWConversationArtBuilder.ParchmentRim).</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, the parchment's top and bottom rims")]
+			public const int ParchmentRim = 6;
+
+			/// <summary>The answers' scroll narrowed by taking out plain columns from here (the paper and the rods run
+			/// plain between the knobs).</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, plain paper and rods")]
+			public const int AnswersNarrowFrom = 40;
+
+			/// <summary>The answers' scroll's rows kept at the top and the bottom when it is made taller (the rods and
+			/// the knobs; its plain middle repeated).</summary>
+			[UWClassicLayout.Measured("UW2 BYT.ARK screen 2, the knobs from the scroll's third row and to its third last")]
+			public const int AnswersRim = 10;
+
 			/// <summary>The right panel stays: the screen is laid over what lies left of it and under it. Rows
 			/// from the top.</summary>
 			[UWClassicLayout.Measured("BYT.ARK screens 2 and 4 compared")]
@@ -1413,6 +1792,13 @@ namespace UWDataImport.UWData
 			[UWClassicLayout.Exe("uw2 ui/AUTOMAP.C ManageDungeonMap my -= 5")]
 			public const int EraserRowsBelow = 5;
 
+			/// <summary>The eraser also takes a note up to this many columns left of its point, the nearest first - half its
+			/// picture's width (CURSORS.GR 13 is 16 wide). The original erases at a point (AUTOMAP.C:617), but the pointer's
+			/// place against the picture is not certain from the code; per user on the original, the note goes from the
+			/// picture's bottom left to its bottom middle (test 253.5, cleanup plan 2 U18).</summary>
+			[UWClassicLayout.UserTuned("2026-11-26, the eraser reaches from its bottom middle to its bottom left in the original")]
+			public const int EraserReachLeft = 8;
+
 			/// <summary>The notes' and the level number's ink, in the map's palette.</summary>
 			[UWClassicLayout.Exe("uw2 ui/AUTOMAP.C ManageDungeonMap *foreground_color = 0x4E")]
 			public const int InkColour = 0x4E;
@@ -1422,6 +1808,104 @@ namespace UWDataImport.UWData
 
 			[UWClassicLayout.Exe("uw2 ui/AUTOMAP.C ShowAutoMapLevel string_to_screen(num, 0x115, 0xBF)")]
 			public const int LevelNumberY = 0xBF;
+		}
+		// ------------------------------------------------- The table as the second game's variant (IUWClassicLayout)
+
+		/// <summary>The second game's classic screen as its variant (cleanup plan 2 phase B step 9, 2026-11-29): its pieces,
+		/// its frame's measures and its own pictures (the builders' Uw2 methods), which the builders asked for with a game
+		/// test until then.</summary>
+		public static readonly IUWClassicLayout Instance = new UWClassicLayoutUw2();
+
+		private UWClassicLayoutUw2()
+		{
+		}
+
+		UWGame IUWClassicLayout.Game => UWGame.Uw2;
+
+		UWPaperdollGeometry IUWClassicLayout.Paperdoll => UWPaperdollGeometry.Uw2;
+
+		UWCompassGeometry IUWClassicLayout.Compass => UWCompassGeometry.Uw2;
+
+		UWStatsPageGeometry IUWClassicLayout.StatsPage => UWStatsPageGeometry.Uw2;
+
+		UWRuneTabletGeometry IUWClassicLayout.RuneTablet => UWRuneTabletGeometry.Uw2;
+
+		UWClassicWideGeometry IUWClassicLayout.ClassicWide => UWClassicWideGeometry.Uw2;
+
+		UWConversationLook IUWClassicLayout.Conversation => UWConversationLook.Uw2;
+
+		/// <summary>BYT.ARK block 4 has no clear pixel (UWMainFrame).</summary>
+		bool IUWClassicLayout.FrameIsWholeScreen => true;
+
+		UWLeatherBuilder.Frame IUWClassicLayout.LeatherFrame => UWLeatherBuilder.Uw2Frame;
+
+		UWMaskText IUWClassicLayout.GargoyleHead => UWHudMasks.GargoyleHeadUw2;
+
+		/// <summary>The right recess of the marble ledge (UW2 plan stage U6 step 1).</summary>
+		UWRectInt IUWClassicLayout.RuneHollow => RuneHollow.Place;
+
+		void IUWClassicLayout.RuneHollowRunes(out int piX, out int piY, out int piPitch)
+		{
+			piX = RuneHollow.RuneLeft - RuneHollow.Left;
+			piY = RuneHollow.RuneTop - RuneHollow.Top;
+			piPitch = RuneHollow.RunePitch;
+		}
+
+		UWPicture IUWClassicLayout.BuildCompassDisc(UWTextures pOTextures, bool pbOutline)
+		{
+			return UWCompassDiscBuilder.BuildUw2(pOTextures, pbOutline);
+		}
+
+		/// <summary>Its own scroll without CLASSIC WIDE's frame; on that frame the shared one.</summary>
+		UWPicture IUWClassicLayout.BuildScrollPaper(UWTextures pOTextures, UWPicture pOWideFrame, int piExtra, int piEdgeFrame, int piWiden)
+		{
+			return pOWideFrame == null
+				? UWScrollPaperBuilder.BuildUw2(pOTextures, piExtra, piEdgeFrame, piWiden)
+				: UWScrollPaperBuilder.BuildFromFrame(pOTextures, pOWideFrame, piExtra, piEdgeFrame, piWiden);
+		}
+
+		UWPicture IUWClassicLayout.BuildStoneShelf(UWTextures pOTextures, int piWidth)
+		{
+			return UWStoneShelfBuilder.ComposeUw2(UWMainFrame.Picture(pOTextures), piWidth);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollPage(UWTextures pOTextures)
+		{
+			return UWPaperdollBuilder.ComposePageUw2(UWPaperdollBuilder.Uw2Page(pOTextures));
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollMarks(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWPaperdollBuilder.ComposeMarksUw2(UWPaperdollBuilder.Uw2Page(pOTextures), pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollFigure(UWTextures pOTextures, int piBody, UWPicture pOBody, IList<UWPicture> pOArmour,
+			IList<(int X, int Y)> pOAt, out int piOriginX, out int piOriginY)
+		{
+			return UWPaperdollBuilder.ComposeFigureUw2(UWPaperdollBuilder.Uw2Page(pOTextures), pOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotCircle(UWTextures pOTextures)
+		{
+			return UWSlotBuilder.ComposeCircle(UWSlotBuilder.Uw2Page(pOTextures), UWSlotBuilder.Uw2Circle);
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotRing(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWSlotBuilder.BuildRingUw2(pOTextures, pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildConversationHeader(UWTextures pOTextures)
+		{
+			return UWConversationArtBuilder.BuildHeaderUw2(pOTextures);
+		}
+
+		/// <summary>The answers are its scroll the block's width (UWConversationLook).</summary>
+		UWPicture IUWClassicLayout.BuildConversationParchment(UWTextures pOTextures, int piRows, bool pbKnobRollers, int piWidth)
+		{
+			return pbKnobRollers
+				? UWConversationArtBuilder.BuildAnswersUw2(pOTextures, piWidth > 0 ? piWidth : UWConversationLook.Uw2.Width, piRows)
+				: UWConversationArtBuilder.BuildParchmentUw2(pOTextures, piRows);
 		}
 	}
 }

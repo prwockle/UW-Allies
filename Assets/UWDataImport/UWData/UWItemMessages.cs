@@ -67,13 +67,17 @@ namespace UWDataImport.UWData
 		public static string ContainerRejection(UWContainerCapacity.ResultEnum peResult, UWObject pOContainer,
 			DataImport pOData)
 		{
+			// The sentences stand at other numbers in the second game's strings: the data's game's numbers (its text
+			// variant, phase B step 5, 2026-11-28; until then the textures' game, the first without data).
+			IUWTextVariant lITexts = pOData != null ? pOData.GameData.Profile.Texts : UWGameProfiles.Uw1.Texts;
+
 			switch (peResult)
 			{
 				case UWContainerCapacity.ResultEnum.RunesOnly:
-					return UWText.General(pOData, UWStringIds.RunesOnlyMessage);
+					return UWText.General(pOData, lITexts.GeneralMessage(UWStringIds.RunesOnlyMessage));
 
 				case UWContainerCapacity.ResultEnum.WrongType:
-					return UWText.General(pOData, UWStringIds.DoesNotFitMessage);
+					return UWText.General(pOData, lITexts.GeneralMessage(UWStringIds.DoesNotFitMessage));
 
 				case UWContainerCapacity.ResultEnum.TooHeavy:
 					return pOContainer != null ? IsTooFull(pOData, pOContainer.ID) : null;

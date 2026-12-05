@@ -114,7 +114,16 @@ public sealed class UWHudRunes
         return fGetRuneUnderMouse(pOScreenPos) >= 0 || fIsInRuneClearArea(pOScreenPos);
     }
 
+    /// <summary>GameInputMode is not 0: modes 1 to 3 (fHoldsInputMode) or the roaming view's 8 (uw1 combat/SPELLS.C:792 adds
+    /// it; RUNES.C:122 mous_in_rune and :195 try_cast return for it too - cleanup plan 2, G13, 2026-11-27: until then a rune
+    /// click, the modern panel and the action bar cast during Roaming Sight; the second game held them already).</summary>
     private bool fInAnotherInputMode()
+    {
+        return fHoldsInputMode() || UWRoamingSight.IsAnyRunning;
+    }
+
+    /// <summary>GameInputMode 1 to 3: a target spell or a missile's aim waiting, a thing on the pointer or used on another.</summary>
+    private bool fHoldsInputMode()
     {
         if (mOUi.mOInteraction == null)
             mOUi.mOInteraction = mOUi.GetComponent<Interaction>();
@@ -233,7 +242,7 @@ public sealed class UWHudRunes
     }
 
     /// <summary>Which rune lies under the pointer? The original's gapless cells
-    /// (UWRuneShelfModel.RuneCellAt, decision 27, 2026-10-20), only for a rune whose picture is
+    /// (UWRuneTabletGeometry.RuneCellAt, decision 27, 2026-10-20), only for a rune whose picture is
     /// shown. Until cleanup 5.10 RectangleContainsScreenPoint on each 16 x 16 picture, then the
     /// same pictures in the model, with gaps between them.</summary>
     private int fGetRuneUnderMouse(Vector2 pOScreenPos)
@@ -243,7 +252,7 @@ public sealed class UWHudRunes
         if (lOImages == null || !fToShelf(pOScreenPos, out Vector2 lOLocal))
             return -1;
 
-        return UWRuneShelfModel.RuneCellAt(lOLocal.x, -lOLocal.y,
+        return UWRuneTabletGeometry.Uw1.RuneCellAt(lOLocal.x, -lOLocal.y,
             liRune => liRune < lOImages.Length && lOImages[liRune] != null && lOImages[liRune].enabled);
     }
 
@@ -256,7 +265,7 @@ public sealed class UWHudRunes
 
         // mRuneRoot has its pivot at top left, Y runs negative downwards.
         return lOLocal.x >= 0f && lOLocal.x <= UWHudPanel.PanelWidth
-            && UWRuneShelfModel.IsClearStrip(-lOLocal.y);
+            && UWRuneTabletGeometry.Uw1.IsClearStrip(-lOLocal.y);
     }
 
     /// <summary>A screen point in the rune page's own coordinates (mRuneRoot, pivot at the top
@@ -701,6 +710,9 @@ public sealed class UWHudRunes
         if (liSlot < 0 || liSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count)
             return;
 
+        if (fSpellIconsRest())
+            return;
+
         if (lbLeft)
             mOUi.mCharacter.Vitals.CancelActiveSpell(liSlot);
         else
@@ -722,16 +734,25 @@ public sealed class UWHudRunes
             mOUi.mOInteraction.AddMessage(lsText);
     }
 
+    /// <summary>GameInputMode 1 to 3, where try_clear returns (cleanup plan 2, U12, 2026-11-27; uw1 RUNES.C:165): a thing on
+    /// the pointer or used on another, a target spell or a missile's aim waiting - the roaming view (8) lets it. The
+    /// second game's UWGameScreenUw2.fClickActiveSpell asks the same, for the classic page and the modern row.</summary>
+    private bool fSpellIconsRest()
+    {
+        return fHoldsInputMode() || (mOUi.mOInteraction != null && mOUi.mOInteraction.IsRangedTargeting);
+    }
+
     /// <summary>For the modern HUD's active spells (UWModernHud): the left button names it in the
     /// messages, the right button ends it - the classic page's two the other way round.</summary>
     internal void DescribeActiveSpell(int piSlot)
     {
-        fDescribeActiveSpell(piSlot);
+        if (!fSpellIconsRest())
+            fDescribeActiveSpell(piSlot);
     }
 
     internal void CancelActiveSpell(int piSlot)
     {
-        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count)
+        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count || fSpellIconsRest())
             return;
 
         mOUi.mCharacter.Vitals.CancelActiveSpell(piSlot);

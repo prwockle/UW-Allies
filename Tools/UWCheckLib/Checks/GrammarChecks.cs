@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UWDataImport;
 using UWDataImport.UWData;
@@ -82,6 +83,19 @@ namespace UnderworldRevisited.Tools
             Check.Bool("format: without a prefix it warns", lIGerman.CheckName("Wumpel") != null && lIGerman.CheckName("x:Wumpel") != null, true);
             Check.Bool("format: an empty name or plural warns", lIGerman.CheckName("m:") != null && lIGerman.CheckName("m:Wumpel&") != null, true);
             Check.Bool("format: English has no format to check", UWGrammar.English.CheckName("Wumpel") == null, true);
+
+            // THE CAPITALS (GitHub issue 44, 2026-11-26): the language's pairs after the upper case - Greek drops the tonos
+            // and keeps the dialytika; the invariant upper case, never the system's culture.
+            Dictionary<char, char> lOGreek = UWText.ParseAllCaps("ΆΑ ΈΕ ΉΗ ΊΙ ΌΟ ΎΥ ΏΩ ΐΪ ΰΫ");
+            Check.Str("all caps: Greek drops the tonos (the translator's examples)", string.Join("|",
+                new[] { "Μαχητής", "Άοπλη μάχη", "Σπαθί" }
+                    .Select(lsText => UWText.ApplyAllCaps(lsText.ToUpperInvariant(), lOGreek))),
+                "ΜΑΧΗΤΗΣ|ΑΟΠΛΗ ΜΑΧΗ|ΣΠΑΘΙ");
+            Check.Str("all caps: iota with dialytika and tonos keeps the dialytika", UWText.ApplyAllCaps("Μαΐου".ToUpperInvariant(), lOGreek),
+                "ΜΑΪΟΥ");
+            Check.Int("all caps: none, a lone character and a longer word are no pairs", UWText.ParseAllCaps("none Ά ΆΑΑ").Count, 0);
+            Check.Str("all caps: without a rule the upper case alone", UWText.ApplyAllCaps("Äpfel".ToUpperInvariant(), UWText.ParseAllCaps("none")), "ÄPFEL");
+            Check.Str("all caps: English as before", UWText.AllCaps("Fighter"), "FIGHTER");
         }
 
         private static void fCheckGrammarNames()
@@ -245,11 +259,11 @@ namespace UnderworldRevisited.Tools
                 File.WriteAllText(lsGerman, lOPack.ToString(), new UTF8Encoding(false));
                 File.WriteAllText(lsOther, lOPack.ToString(), new UTF8Encoding(false));
 
-                Check.Str("grammar data: the pack's code chooses it", new UWGameData(pOData.DataPath, lsGerman).Grammar.Code + "|"
-                    + new UWGameData(pOData.DataPath, lsOther).Grammar.Code + "|" + new UWGameData(pOData.DataPath).Grammar.Code + "|"
-                    + new UWGameData(pOData.DataPath, lsGerman + ".missing").Grammar.Code, "de|xx|en|en");
+                Check.Str("grammar data: the pack's code chooses it", new UWGameData(pOData.DataPath, lsGerman, UWGameProfiles.Uw1).Grammar.Code + "|"
+                    + new UWGameData(pOData.DataPath, lsOther, UWGameProfiles.Uw1).Grammar.Code + "|" + new UWGameData(pOData.DataPath, null, UWGameProfiles.Uw1).Grammar.Code + "|"
+                    + new UWGameData(pOData.DataPath, lsGerman + ".missing", UWGameProfiles.Uw1).Grammar.Code, "de|xx|en|en");
 
-                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman);
+                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman, UWGameProfiles.Uw1);
 
                 UWText.UseLanguage("de", UWTextLanguageFile.Parse(GermanFrames));
 
@@ -285,11 +299,11 @@ namespace UnderworldRevisited.Tools
                 UWStrings lOEnglish = new UWStrings(File.ReadAllBytes(Path.Combine(pOData.DataPath, "STRINGS.PAK")));
                 List<string> lsFound = new List<string>();
 
-                foreach (UWGameTextPack.Finding lOFinding in lOMixed.Validate(lOEnglish, UWGrammar.German))
+                foreach (UWGameTextPack.Finding lOFinding in lOMixed.Validate(lOEnglish, UWGame.Uw1, UWGrammar.German))
                     lsFound.Add((lOFinding.IsError ? "E" : "W") + lOFinding.Line);
 
                 Check.Str("validate: German warns about a name without prefix and an empty plural", string.Join(",", lsFound), "W1,W2");
-                Check.Int("validate: English does not", lOMixed.Validate(lOEnglish, UWGrammar.English).Count + lOMixed.Validate(lOEnglish).Count, 0);
+                Check.Int("validate: English does not", lOMixed.Validate(lOEnglish, UWGame.Uw1, UWGrammar.English).Count + lOMixed.Validate(lOEnglish, UWGame.Uw1).Count, 0);
             }
             catch (Exception lOError)
             {

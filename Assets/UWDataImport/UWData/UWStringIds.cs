@@ -85,5 +85,8 @@ namespace UWDataImport.UWData
 		/// <summary>The skill names begin here, one per skill number - for the stats page, the
 		/// shrine and character creation alike (declared three times until 2026-09-18).</summary>
 		public const int SkillNameBase = 32;
+
+		// The second game's numbers of the sentences both games' windows say, and InGame that gave them, are its text
+		// variant's since phase B step 5 (2026-11-28): IUWGameProfile.Texts.GeneralMessage, UWTextVariantUw2.
 	}
 }

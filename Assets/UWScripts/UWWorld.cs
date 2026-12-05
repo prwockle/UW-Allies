@@ -104,12 +104,13 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             Loader.TeleportTo(piLevelIndex, piTileX, piTileY);
     }
 
-    /// <summary>The walk's teleport with the black between (UWLevelLoader.WalkTeleport): the move is made after the
+    /// <summary>The session's teleport with the black between (UWLevelLoader.Uw2Teleport): the move is made after the
     /// blink, as the original makes it in its main loop after the chain.</summary>
     public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
     {
-        if (Loader != null)
-            Loader.WalkTeleport(pOTarget, true);
+        // do_teleport: on the same level only with room at the target (UWLevelLoader.Uw2TeleportHasRoom).
+        if (Loader != null && Loader.Uw2TeleportHasRoom(pOTarget))
+            Loader.Uw2Teleport(pOTarget, true);
     }
 
     public bool RedrawObject(UWObject pOObject)
@@ -294,7 +295,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         /// <summary>The second game's player object keeps who struck him last (UWDeathRulesUw2.PlayerLastHit, the jail).</summary>
         public void PlayerStruckBy(int piAttacker)
         {
-            if (UWWalkUw2.IsWalking && UWGameSession.Current != null)
+            if (UWGameRun.IsSecondGame && UWGameSession.Current != null)
                 UWDeathRulesUw2.SetPlayerLastHit(UWGameSession.Current.PlayerFileUw2, piAttacker);
         }
 
@@ -302,7 +303,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         {
             // The first game's component stands in the second game's scene too, with vitals nothing runs: the blows
             // landed there, the view shook and the flask stood still (per user, 2026-11-02).
-            if (UWWalkUw2.IsWalking)
+            if (UWGameRun.IsSecondGame)
             {
                 if (UWVitalsUw2.Current != null)
                     UWDamagePipeline.Apply(UWVitalsUw2.Current.Vitals, pORequest);
@@ -549,6 +550,15 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         return UWTargetSpell.Cast(piMinorClass, fEntityOf(pOCreature));
     }
 
+    public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+    {
+        UWEntityInfo lOEntity = fEntityOf(pOCreature);
+        UWCritter lOCritter = lOEntity != null ? lOEntity.GetComponentInParent<UWCritter>() : null;
+
+        return lOCritter != null && lOCritter.Actor != null ? lOCritter.Actor.HitCritterGoal(piGoal, piGTarg, piAttitude, "mind")
+            : UWTargetSpellRules.Result.Missed;
+    }
+
     public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
     {
         UWEntityInfo lOEntity = fEntityOf(pOCreature);
@@ -674,7 +684,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         return lOCritter != null && lOCritter.Actor != null && lOCritter.Actor.KillOutright();
     }
 
-    /// <summary>The schedule host of the second game's walk (UWScheduleHostUw2.ForTraps), null otherwise.</summary>
+    /// <summary>The schedule host of the second game's session (UWScheduleHostUw2.ForTraps), null otherwise.</summary>
     public IUWScheduleHost Schedules => UWScheduleHostUw2.ForTraps(mOLoader);
 
     public bool TeleportCreature(UWObject pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
@@ -705,7 +715,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         if (lOLoader == null || lOLoader.CurrentLevel == null)
             return;
 
-        int liSentHome = UWLevelExit.PassTime(lOLoader.WorldEdit, new NightCreatureHost(lOLoader), out int liRemoved, UWWalkUw2.IsWalking);
+        int liSentHome = UWLevelExit.PassTime(lOLoader.WorldEdit, new NightCreatureHost(lOLoader, Player), out int liRemoved, UWGameSession.Current.Game);
 
         if (liSentHome > 0 || liRemoved > 0)
             Debug.Log(string.Format("The night passed: {0} creatures sent home, {1} removed.", liSentHome, liRemoved));
@@ -727,10 +737,16 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     {
         private readonly UWLevelLoader mOLoader;
 
-        public NightCreatureHost(UWLevelLoader pOLoader)
+        private readonly IUWPlayerAvatar mOPlayer;
+
+        public NightCreatureHost(UWLevelLoader pOLoader, IUWPlayerAvatar pOPlayer)
         {
             mOLoader = pOLoader;
+            mOPlayer = pOPlayer;
         }
+
+        /// <summary>The sleeper's feet: nobody is sent home onto him (UWLevelExit.IsPlayerInTheWay, 2026-11-29).</summary>
+        public UWSpot PlayerSpot => mOPlayer != null ? mOPlayer.FeetSpot : UWSpot.Nowhere;
 
         public void RemoveCreature(UWNpc pONpc)
         {

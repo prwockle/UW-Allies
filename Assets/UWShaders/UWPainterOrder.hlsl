@@ -304,6 +304,23 @@ bool UWPainterUnderDeck(float2 pPixel, float3 pPivotWS)
     float3 lRay = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfAnyDepth, UNITY_MATRIX_I_VP)
         - _WorldSpaceCameraPos;
 
+    // THROUGH THE DECK (per user 2026-11-22, UW1 level 6: from some five squares away the tip of the Wine of Compassion
+    // showed above its plate, and the label named it; the original shows nothing there). The bottle is a little taller
+    // than its pit is deep, so at its own depth the tip stands about a unit and a half above the deck, and at a flat
+    // angle its ray meets the deck beyond the tile. The original paints what lies under a bridge before the bridge
+    // (GAMESORT.C z_part) and nothing of it shows: a pixel of such a sprite on the eye's side of the deck, at the
+    // sprite's own depth and inside its tile, is covered too.
+    float3 lAhead = -UNITY_MATRIX_V[2].xyz;
+    float lfRayAhead = dot(lRay, lAhead);
+
+    if (lfRayAhead > 1.0e-5)
+    {
+        float3 lAtSprite = _WorldSpaceCameraPos + (lRay * (dot(pPivotWS - _WorldSpaceCameraPos, lAhead) / lfRayAhead));
+
+        if ((lAtSprite.y - lPlane.b) * (_WorldSpaceCameraPos.y - lPlane.b) > 0.0 && all(UWPainterTileOf(lAtSprite.xz) == lTile))
+            return true;
+    }
+
     if (abs(lRay.y) < 1.0e-5)
         return false;
 
@@ -544,11 +561,38 @@ bool UWPainterModelAround(float2 pTile)
     return false;
 }
 
+// THE DOOR OF THE SPRITE'S OWN TILE, THE SPRITE BEYOND IT (per user 2026-11-26, UW2 level 17, 22/35: bottles behind an open
+// door showed over its leaf in Remastered, hidden in the palette mode): the original paints what stands beyond a door's plane
+// before the door, so the whole door - the open leaf too, which reaches far into the tile - covers it where nearer. The
+// near-edge plane put the sprite only just behind the closed door's plane (UWOwnTileDoorCrossing), in front of the open leaf;
+// the true depth lets the leaf and the frame decide, as a model painted after it does.
+bool UWPainterBeyondOwnDoor(float3 pPivotWS)
+{
+    float2 lOwn = UWPainterTileOf(pPivotWS.xz);
+
+    if (_UWDoorPlanesReady < 0.5 || any(lOwn < 0.0) || any(lOwn > 63.0))
+        return false;
+
+    float4 lDoor = LOAD_TEXTURE2D(_UWDoorPlanes, int2(lOwn));
+
+    // A door (g 0 or 1), not a bridge's deck (g 2).
+    if (lDoor.r < 0.5 || lDoor.g > 1.5)
+        return false;
+
+    float lfEye = lDoor.g > 0.5 ? _WorldSpaceCameraPos.x : _WorldSpaceCameraPos.z;
+    float lfPivot = lDoor.g > 0.5 ? pPivotWS.x : pPivotWS.z;
+
+    return (lfEye - lDoor.b) * (lfPivot - lDoor.b) < 0.0;
+}
+
 bool UWPainterModelAfterSprite(float3 pPivotWS, float pfBigRadius, float pfKeyBonus, float pfSpriteChain)
 {
     float2 lOwn = UWPainterTileOf(pPivotWS.xz);
     float2 lTile;
     float lfPart;
+
+    if (UWPainterBeyondOwnDoor(pPivotWS))
+        return true;
 
     UWPainterObjectPlace(pPivotWS, pfBigRadius, pfKeyBonus, lTile, lfPart);
 

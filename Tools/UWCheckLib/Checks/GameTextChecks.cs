@@ -27,6 +27,45 @@ namespace UnderworldRevisited.Tools
 
             fCheckGameTextDecoder();
             fCheckGameTextParse();
+            fCheckGameTextPackPlaces();
+        }
+
+        /// <summary>A pack per game (2026-11-25, per user): the second game's in Languages/UW2, the port's own
+        /// texts of its language one folder up; a pack in another folder looks only beside itself.</summary>
+        private static void fCheckGameTextPackPlaces()
+        {
+            Check.Str("pack places: the first game's, the second game's",
+                UWGameTextPack.PlaceOf(UWGame.Uw1, "xz") + " | " + UWGameTextPack.PlaceOf(UWGame.Uw2, "xz"), "Languages/xz.strings.tsv | Languages/UW2/xz.strings.tsv");
+            Check.Str("pack paths in a Languages folder",
+                UWGameTextPack.PathOf("L", UWGame.Uw1, "xz") + " | " + UWGameTextPack.PathOf("L", UWGame.Uw2, "xz"),
+                Path.Combine("L", "xz.strings.tsv") + " | " + Path.Combine("L", "UW2", "xz.strings.tsv"));
+
+            string lsRoot = Path.Combine(Path.GetTempPath(), "UWSelfCheckPacks" + Guid.NewGuid().ToString("N"));
+            string lsLanguages = Path.Combine(lsRoot, "Languages");
+            string lsOther = Path.Combine(lsLanguages, "Other");
+
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(lsLanguages, "UW2"));
+                Directory.CreateDirectory(lsOther);
+                File.WriteAllText(Path.Combine(lsLanguages, "UW2", "xz.strings.tsv"), string.Empty);
+                File.WriteAllText(Path.Combine(lsOther, "xz.strings.tsv"), string.Empty);
+
+                string lsNone = UWGameTextPack.OwnTextsOf(Path.Combine(lsLanguages, "UW2", "xz.strings.tsv")) ?? "none";
+
+                File.WriteAllText(Path.Combine(lsLanguages, "xz.tsv"), string.Empty);
+                File.WriteAllText(Path.Combine(lsLanguages, "xz.strings.tsv"), string.Empty);
+
+                Check.Str("pack's own texts: none yet, one folder up from UW2, beside the first game's, not up from another folder",
+                    lsNone + " | " + (UWGameTextPack.OwnTextsOf(Path.Combine(lsLanguages, "UW2", "xz.strings.tsv")) == Path.Combine(lsLanguages, "xz.tsv"))
+                    + " | " + (UWGameTextPack.OwnTextsOf(Path.Combine(lsLanguages, "xz.strings.tsv")) == Path.Combine(lsLanguages, "xz.tsv"))
+                    + " | " + (UWGameTextPack.OwnTextsOf(Path.Combine(lsOther, "xz.strings.tsv")) ?? "none"),
+                    "none | True | True | none");
+            }
+            finally
+            {
+                try { Directory.Delete(lsRoot, true); } catch (IOException) { }
+            }
         }
 
         private static void fCheckGameTextData(DataImport pOData)
@@ -131,7 +170,7 @@ namespace UnderworldRevisited.Tools
             // Its findings, by line - the made-up mistakes, each where it was put.
             List<string> lsFound = new List<string>();
 
-            foreach (UWGameTextPack.Finding lOFinding in lOPack.Validate(lOEnglish))
+            foreach (UWGameTextPack.Finding lOFinding in lOPack.Validate(lOEnglish, UWGame.Uw1))
                 lsFound.Add((lOFinding.IsError ? "E" : "W") + lOFinding.Line + (lOFinding.Key.Length > 0 ? " " + lOFinding.Key : string.Empty));
 
             Check.Str("fixture: findings", string.Join(", ", lsFound),
@@ -189,14 +228,14 @@ namespace UnderworldRevisited.Tools
             // The game's way: UWGameData lays the pack over the strings as it reads them.
             try
             {
-                UWGameData lOGame = new UWGameData(psDataPath, lsFixture);
+                UWGameData lOGame = new UWGameData(psDataPath, lsFixture, UWGameProfiles.Uw1);
 
                 Check.Bool("fixture: UWGameData lays it over", lOGame.GameText != null && lOGame.GameText.Applied == 11
                     && lOGame.Strings.Blocks[10].Strings[1] == lOLaid.Blocks[10].Strings[1]
                     && lOGame.Strings.Blocks[4].Strings[145] == lOEnglish.Blocks[4].Strings[145], true);
                 Check.Bool("fixture: an object name through UWText", UWText.Block(lOGame.Strings, UWText.ObjectNameBlock, 146) == lOLaid.Blocks[4].Strings[146], true);
                 Check.Bool("fixture: a pack that is not there keeps the English",
-                    new UWGameData(psDataPath, lsFixture + ".missing").GameText == null, true);
+                    new UWGameData(psDataPath, lsFixture + ".missing", UWGameProfiles.Uw1).GameText == null, true);
             }
             catch (Exception lOError)
             {
@@ -226,12 +265,12 @@ namespace UnderworldRevisited.Tools
             {
                 string lsName = lbEmpty ? "template with empty texts" : "template";
                 UWStrings lOBack = new UWStrings(File.ReadAllBytes(psPak));
-                UWGameTextPack lOPack = UWGameTextPack.Parse(UWGameTextPack.Template(lOEnglish, "xx", lbEmpty));
+                UWGameTextPack lOPack = UWGameTextPack.Parse(UWGameTextPack.Template(lOEnglish, "xx", lbEmpty, UWGame.Uw1));
 
                 lOPack.Apply(lOBack);
 
                 Check.Int(lsName + ": rows", lbEmpty ? lOPack.EmptyRows : lOPack.Rows.Count, liNonEmpty);
-                Check.Int(lsName + ": nothing skipped, no finding", lOPack.Problems.Count + lOPack.Validate(lOEnglish).Count, 0);
+                Check.Int(lsName + ": nothing skipped, no finding", lOPack.Problems.Count + lOPack.Validate(lOEnglish, UWGame.Uw1).Count, 0);
                 Check.Int(lsName + ": read back, strings that differ from the English", fDiffering(lOEnglish, lOBack), 0);
             }
         }
@@ -279,10 +318,10 @@ namespace UnderworldRevisited.Tools
                 lONew.Applied + " " + lONew.Mismatched + " | " + (lOModded.Blocks[1].Strings[1] == lsHello + " (changed by a mod)") + " " + lOModded.Blocks[1].Strings[2],
                 "1 1 | True Zwei");
             Check.Bool("checksum: validate-tsv names it as translated from other English",
-                lONew.Validate(lOModded).Exists(pOFinding => pOFinding.IsError && pOFinding.Key == "1:1" && pOFinding.Message.StartsWith("translates other English")), true);
+                lONew.Validate(lOModded, UWGame.Uw1).Exists(pOFinding => pOFinding.IsError && pOFinding.Key == "1:1" && pOFinding.Message.StartsWith("translates other English")), true);
 
             // The template carries them, and still lays over everything.
-            UWGameTextPack lOTemplate = UWGameTextPack.Parse(UWGameTextPack.Template(lOEnglish, "xx", false));
+            UWGameTextPack lOTemplate = UWGameTextPack.Parse(UWGameTextPack.Template(lOEnglish, "xx", false, UWGame.Uw1));
             int liWith = lOTemplate.Rows.FindAll(pORow => pORow.Checksum != null).Count;
 
             Check.Str("checksum: the template has one per entry", (liWith == lOTemplate.Rows.Count && liWith > 0).ToString(), "True");
@@ -344,7 +383,7 @@ namespace UnderworldRevisited.Tools
 
             lOPack.Apply(lOTranslated);
 
-            Check.Int("conversation: the pack's findings", lOPack.Validate(lOEnglish).Count, 0);
+            Check.Int("conversation: the pack's findings", lOPack.Validate(lOEnglish, UWGame.Uw1).Count, 0);
 
             List<string> lsEnglish = fRunConversation(lOConversation, lOEnglish);
             List<string> lsTranslated = fRunConversation(lOConversation, lOTranslated);

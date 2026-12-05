@@ -60,6 +60,8 @@ public class UWLevelLoader : MonoBehaviour
 
     private Material mOModelSolidMaterial;
 
+    private Material mOModelSolidFrontMaterial;
+
     private Material mOPortcullisMaterial;
 
     /// <summary>The material of the portcullis - like that of the model faces, only with
@@ -75,6 +77,13 @@ public class UWLevelLoader : MonoBehaviour
     public Material ModelSolidMaterial
     {
         get { return mOModelSolidMaterial; }
+    }
+
+    /// <summary>The same for the solid-colour faces the original draws from one side only (UW3DModelLayering.FaceFronts):
+    /// back faces culled. The palette renderer recognises it as well.</summary>
+    public Material ModelSolidFrontMaterial
+    {
+        get { return mOModelSolidFrontMaterial; }
     }
 
     /// <summary>The object atlas, so that the palette renderer can get at its index
@@ -232,9 +241,9 @@ public class UWLevelLoader : MonoBehaviour
         miLevelIndex = piLevelIndex;
         fBuildLevel();
 
-        // The second game's level load picks the walking theme as a teleport's does (GAMEWRAP.C:457).
-        if (UWWalkUw2.IsWalking && UWGameScreenUw2.Command != UWGameScreenUw2.CommandEnum.Fight)
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickKeep);
+        // The second game's level load picks the walking theme as a teleport's does (GAMEWRAP.C:457); the first game's
+        // level themes run on (IUWMusicDirector.LevelChanged).
+        UWAudioService.Music.LevelChanged(UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight);
     }
 
     /// <summary>A level change as the second game's automap sees it (UWAutomapStateUw2.ChangeLevel).</summary>
@@ -291,7 +300,7 @@ public class UWLevelLoader : MonoBehaviour
         // mode (see UWGraphicsDetail).
         UWGraphicsDetail.EnsureApplied();
 
-        myNewCharacter = UWCharacterCreationScreen.TakePendingPlayerData();
+        myNewCharacter = UWGameStart.TakeNewCharacterUw1();
 
         // THE GAME THIS START BUILDS (UW2 plan phase 0 step 5, 2026-10-28): the one chosen last when
         // the installation holds it - the first start and every switch (UWGameSwitch) come through
@@ -303,13 +312,13 @@ public class UWLevelLoader : MonoBehaviour
         UWMods.ScanAndLog();
         UWMods.PinGameFiles(UWSettings.Game);
 
-        // The second game (UW2 plan phase 2 step 3): its main menu with its buttons, or the walk its
-        // Create Character asked for (UWWalkUw2) - the screen alone where its data cannot be read.
-        bool lbWalk = UWWalkUw2.Take();
+        // The second game (UW2 plan phase 2 step 3): its main menu with its buttons, or the session its
+        // Create Character asked for (UWGameStartUw2) - the screen alone where its data cannot be read.
+        bool lbStartGame = UWGameStart.TakeSecondGameSession();
 
-        UWWalkUw2.IsWalking = false;
+        UWGameStartUw2.IsRunning = false;
 
-        if (UWSettings.Game.Game == UWGame.Uw2 && fStartUw2(lbWalk))
+        if (UWSettings.Game.Game == UWGame.Uw2 && fStartUw2(lbStartGame))
             return;
 
         if (!UWSettings.Game.IsPlayable && fShowScreenOnly())
@@ -342,8 +351,10 @@ public class UWLevelLoader : MonoBehaviour
 
         // Character creation leaves a black cover up during the rebuild. Until 2026-09-14 the
         // intro that followed removed it; without the intro the screen stayed black (per user).
-        // Start builds the world in this same frame, so nothing half-built becomes visible.
-        if (myNewCharacter != null)
+        // Start builds the world in this same frame, so nothing half-built becomes visible. A LOADED SAVE TOO (per user
+        // 2026-11-28: black after loading, the pointer there): since phase B step 1c every start request puts the cover up
+        // (UWGameStart), the first game's load did not before.
+        if (myNewCharacter != null || UWGameStart.StartedFrom == UWGameStart.KindEnum.Save)
             UWScreenUi.HideLoadingCover();
 
         fPrepareShared();
@@ -354,7 +365,7 @@ public class UWLevelLoader : MonoBehaviour
         // no longer loaded at start, loading happens from the menu only). The static data,
         // atlas and texture array are ready by now and survive the scene reload that starts
         // the chosen game. The UI is still initialised - the main menu lives there.
-        if (myNewCharacter == null && !UWSavegameSlots.IsRestoring)
+        if (myNewCharacter == null && UWGameStart.StartedFrom != UWGameStart.KindEnum.Save)
         {
             HasWorld = false;
 
@@ -430,14 +441,9 @@ public class UWLevelLoader : MonoBehaviour
         UWAudioService.Init(UWDataImporter);
 
         // A piece still playing (the menu's Introduction after a new game or a load from the title screen) plays to
-        // its end, then a level theme follows (GitHub issue 34: the menu's request stayed and the piece looped).
-        if (!UWMainMenu.WillAutoShow)
-        {
-            if (UWAudioService.IsMusicPlaying)
-                UWAudioService.LetPieceEnd();
-            else
-                UWAudioService.PickLevelTheme();
-        }
+        // its end, then a level theme follows (GitHub issue 34: the menu's request stayed and the piece looped) - the
+        // first game's director (IUWMusicDirector.SceneStarted).
+        UWAudioService.Music.SceneStarted(UWMainMenu.WillAutoShow);
 
         // Physics.IgnoreLayerCollision(9, 8) used to be here - the sprite layer was
         // excluded wholesale from player collision, so that one would not get stuck on items
@@ -453,49 +459,74 @@ public class UWLevelLoader : MonoBehaviour
     }
 
     /// <summary>
-    /// THE SECOND GAME'S TELEPORT IN ITS WALK (UW2 plan phase 2 step 5; new_player_pos, see
+    /// THE SECOND GAME'S TELEPORT IN ITS SESSION (UW2 plan phase 2 step 5; new_player_pos, see
     /// UWTeleportUw2): the level the target names (0 the one the player is on), the first free tile near
-    /// the target by the strict pass of find_good_x_and_y (the loose pass clears objects, the first
-    /// game's rule - not run; without a free tile the target itself), the player set up there - near the
-    /// ceiling and falling when the trap says so - and turned to its heading. A level that is not in the
-    /// world leaves the player where he is.
+    /// the target by find_good_x_and_y - the strict pass, then the pass that clears what stands in the way, and with
+    /// no room at all the player dies (hp 0), as the first game's TravelTo (uw2 game/UWEDIT.C:479-485; until
+    /// 2026-11-26 only the strict pass ran and the player stood on the target, duplication audit G23) - the player
+    /// set up there, near the ceiling and falling when the trap says so, and turned to its heading. A level that is
+    /// not in the world leaves the player where he is. do_teleport's own test on the same level comes before
+    /// (Uw2TeleportHasRoom).
     /// pbFade: NewPlyFade 3, the view fades out, the move happens at full black, the view fades in
     /// (UWSleepUw2.Blink) - a trap, Portal and Gate Travel. A conversation's teleport clears NewPlyFade
     /// (do_babl_teleport) and death fades by itself (SKILLS.C:846), so those move at once. While a blink waits
     /// for its black, another teleport is not taken (the trigger the player still stands on).
     /// </summary>
-    public void WalkTeleport(UWTeleportUw2.Target pOTarget, bool pbFade = false)
+    public void Uw2Teleport(UWTeleportUw2.Target pOTarget, bool pbFade = false)
     {
         UWSleepUw2 lOBlack = UWSleepUw2.Current;
 
-        WalkTeleportCount++;
+        TeleportCount++;
 
         if (lOBlack != null && lOBlack.IsBlinking)
             return;
 
-        if (pbFade && lOBlack != null && lOBlack.Blink(() => fWalkTeleportNow(pOTarget)))
+        if (pbFade && lOBlack != null && lOBlack.Blink(() => fUw2TeleportNow(pOTarget)))
             return;
 
-        fWalkTeleportNow(pOTarget);
+        fUw2TeleportNow(pOTarget);
     }
 
-    /// <summary>How many teleports the second game's walk was asked for (WalkTeleport, a blink's included) - the
-    /// player's movement asks whether its triggers teleported (UWPlayerMovement, the fall onto a teleport).</summary>
-    public int WalkTeleportCount { get; private set; }
+    /// <summary>
+    /// do_teleport's test on the SAME level (uw2 event/WORLDEV.C:197-205): the target (level 0 or the one the player is
+    /// on, unless a coordinate is 0x3F) must have room by the strict pass before anyone moves - without it nothing
+    /// happens. For the teleports that go through do_teleport (a trap, a spell); a conversation, death, the jail
+    /// and the Void set the move themselves. The first game's TeleportTo has the same test.
+    /// </summary>
+    public bool Uw2TeleportHasRoom(UWTeleportUw2.Target pOTarget)
+    {
+        int liLevel = UWTeleportUw2.LevelOf(pOTarget, miLevelIndex + 1) - 1;
 
-    private void fWalkTeleportNow(UWTeleportUw2.Target pOTarget)
+        if (liLevel != miLevelIndex || CurrentLevel == null
+            || pOTarget.TileX == UWArrivalRules.NoSearchCoordinate || pOTarget.TileY == UWArrivalRules.NoSearchCoordinate)
+            return true;
+
+        if (fFindArrivalTile(pOTarget.TileX, pOTarget.TileY, false, out int liX, out int liY))
+            return true;
+
+        Debug.Log(string.Format("[Session] A teleport on this level to tile {0}/{1}: no room, nothing happens.", pOTarget.TileX, pOTarget.TileY));
+
+        return false;
+    }
+
+    /// <summary>How many teleports were carried out or asked for (Uw2Teleport, a blink's included; the first game's
+    /// TeleportTo when it has room, cleanup plan 2, G22) - the player's movement asks whether its triggers teleported
+    /// (UWPlayerMovement, the fall onto a teleport).</summary>
+    public int TeleportCount { get; private set; }
+
+    private void fUw2TeleportNow(UWTeleportUw2.Target pOTarget)
     {
         int liLevel = UWTeleportUw2.LevelOf(pOTarget, miLevelIndex + 1) - 1;
 
         if (pOTarget.AutomapOff)
         {
             UWAutomapStateUw2.StopByTrap(UWDataImporter.Session.PlayerFileUw2, miLevelIndex + 1);
-            Debug.Log("[Walk] The teleport trap stops the automap on level " + (miLevelIndex + 1) + ".");
+            Debug.Log("[Session] The teleport trap stops the automap on level " + (miLevelIndex + 1) + ".");
         }
 
         if (liLevel < 0 || liLevel >= UWDataImporter.Levels.Count || UWDataImporter.Levels[liLevel] == null)
         {
-            Debug.LogWarning("[Walk] A teleport to level " + (liLevel + 1) + ", which is not in this world.");
+            Debug.LogWarning("[Session] A teleport to level " + (liLevel + 1) + ", which is not in this world.");
 
             return;
         }
@@ -506,14 +537,14 @@ public class UWLevelLoader : MonoBehaviour
         // do_teleport: asleep in the Void, no teleport leads out of its world (G6, the Void).
         if (lOPlayerFile != null && UWVoidRulesUw2.TeleportRefused(lOPlayerFile, pOTarget.Level))
         {
-            Debug.Log("[Walk] Asleep in the Void: the teleport to level " + pOTarget.Level + " does not go.");
+            Debug.Log("[Session] Asleep in the Void: the teleport to level " + pOTarget.Level + " does not go.");
 
             return;
         }
 
         // do_teleport's jail test (G6 part 3): out of the cell by a teleport is an escape (quest 112 off, 124 on).
         if (lOPlayerFile != null && UWDeathRulesUw2.CheckEscape(lOPlayerFile, pOTarget.Level, pOTarget.TileX, pOTarget.TileY))
-            Debug.Log("[Walk] Out of the jail by a teleport: escaped (quest 124).");
+            Debug.Log("[Session] Out of the jail by a teleport: escaped (quest 124).");
 
         // do_teleport's pits test (G6 part 4): in a fight, a teleport to another level, out of the arena or into another of
         // its quarters is running away (arena_player_runs).
@@ -532,7 +563,7 @@ public class UWLevelLoader : MonoBehaviour
                     if (lONpc != null && lOHost != null && lOHost.Traps != null)
                         lOHost.Traps.TalkTo(lONpc);
                 });
-                Debug.Log("[Walk] Out of the pit fight by a teleport: running away.");
+                Debug.Log("[Session] Out of the pit fight by a teleport: running away.");
             }
         }
 
@@ -547,7 +578,7 @@ public class UWLevelLoader : MonoBehaviour
 
             // do_level_hacks(from, 1): the level left moves on as if time had passed (G3 part H5), then its own cases
             // with the level still in hand (G6 part 5).
-            UWLevelExit.LeaveLevel(WorldEdit, true);
+            UWLevelExit.LeaveLevel(WorldEdit, UWGameSession.Current.Game);
             fLevelHacksLeaving(miLevelIndex + 1, lOPlayerFile);
             fChangeAutomapLevel(liLevel);
             miLevelIndex = liLevel;
@@ -557,11 +588,26 @@ public class UWLevelLoader : MonoBehaviour
         int liX = pOTarget.TileX;
         int liY = pOTarget.TileY;
 
-        if (fFindArrivalTile(pOTarget.TileX, pOTarget.TileY, false, out int liFoundX, out int liFoundY))
+        // new_player_pos: the strict pass, then the clearing one; nowhere at all - death, without the set-up.
+        bool lbFound = fFindArrivalTile(pOTarget.TileX, pOTarget.TileY, false, out int liFoundX, out int liFoundY)
+            || fFindArrivalTile(pOTarget.TileX, pOTarget.TileY, true, out liFoundX, out liFoundY);
+
+        if (!lbFound)
         {
-            liX = liFoundX;
-            liY = liFoundY;
+            fPlacePlayerAtTile(liX, liY);
+
+            UWWorld lODeathWorld = UWWorld.Of(this);
+
+            if (lODeathWorld != null)
+                lODeathWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.ArrivalNowhere(ArrivalNowhereDamage)));
+
+            Debug.Log(string.Format("[Session] Teleport to level {0}, tile {1}/{2}: no room - the player dies.", miLevelIndex + 1, liX, liY));
+
+            return;
         }
+
+        liX = liFoundX;
+        liY = liFoundY;
 
         if (pOTarget.HasHeading)
             fSetPlayerHeading(UWUnits.AngleToDegrees(pOTarget.Heading));
@@ -591,7 +637,7 @@ public class UWLevelLoader : MonoBehaviour
             }
         }
 
-        Debug.Log(string.Format("[Walk] Teleport to level {0}, tile {1}/{2}{3}.", miLevelIndex + 1, liX, liY, pOTarget.Falls ? ", falling" : string.Empty));
+        Debug.Log(string.Format("[Session] Teleport to level {0}, tile {1}/{2}{3}.", miLevelIndex + 1, liX, liY, pOTarget.Falls ? ", falling" : string.Empty));
 
         // do_level_hacks(to, 0): the arriving cases (G6 part 5).
         if (lbLevelChanged)
@@ -603,12 +649,12 @@ public class UWLevelLoader : MonoBehaviour
 
         // The level's load, the weapon sheathed: the world's walking theme, kept within a world (GAMEWRAP.C:457,
         // set_random_walking_music(-2); UW2 plan phase 5 part A).
-        if (lbLevelChanged && UWGameScreenUw2.Command != UWGameScreenUw2.CommandEnum.Fight)
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickKeep);
+        if (lbLevelChanged)
+            UWAudioService.Music.LevelChanged(UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight);
 
         // new_player_pos's npp_func: set_me_inarena after a challenge or a fight's set-up (G6 part 4).
         if (lOPlayerFile != null && UWArenaRulesUw2.Arrive(lOPlayerFile))
-            Debug.Log("[Walk] In the pits.");
+            Debug.Log("[Session] In the pits.");
     }
 
     /// <summary>player_setup's ceiling for a falling arrival: 1000 in fine z, 125 in zpos.</summary>
@@ -628,7 +674,7 @@ public class UWLevelLoader : MonoBehaviour
         IUWScheduleHost lOHost = UWScheduleHostUw2.ForTraps(this);
 
         if (UWLevelHacksUw2.ChecksPrisonAlarm(piLevel) && UWLevelHacksUw2.PrisonAlarmCheck(CurrentLevel, lOProperties, pOFile) > 0)
-            Debug.Log("[Walk] Leaving the Prison Tower with hostile goblins: the alarm (quest 60).");
+            Debug.Log("[Session] Leaving the Prison Tower with hostile goblins: the alarm (quest 60).");
 
         if (UWLevelHacksUw2.FiresPrisonTriggers(piLevel) && lOHost != null && lOHost.Traps != null)
             foreach (int[] liAt in UWLevelHacksUw2.PrisonLevel2Triggers)
@@ -637,7 +683,7 @@ public class UWLevelLoader : MonoBehaviour
         if (UWLevelHacksUw2.KeepCrashes(piLevel, pOFile))
         {
             UWLevelHacksUw2.KeepCrashed(pOFile);
-            Debug.Log("[Walk] Killorn Keep crashes (quest 54).");
+            Debug.Log("[Session] Killorn Keep crashes (quest 54).");
         }
 
         if (UWLevelHacksUw2.TakesTelekinesisWand(piLevel))
@@ -683,7 +729,7 @@ public class UWLevelLoader : MonoBehaviour
         lOWand.YPos = UWLevelHacksUw2.WandHomeY8 & 7;
         lOWand.ZPos = UWLevelHacksUw2.WandHomeZ;
         lOWorld.PutAt(lOWand, new UWTilePos(UWLevelHacksUw2.WandHomeX8 >> 3, UWLevelHacksUw2.WandHomeY8 >> 3), 3);
-        Debug.Log("[Walk] The telekinesis wand goes back to 31/29.");
+        Debug.Log("[Session] The telekinesis wand goes back to 31/29.");
     }
 
     /// <summary>
@@ -705,9 +751,9 @@ public class UWLevelLoader : MonoBehaviour
                 if (lODoor == null || lODoor.Data == null || lODoor.Data.TileX != piX || lODoor.Data.TileY != piY)
                     continue;
 
-                UWLockRules.Unlock(lODoor.LockState, null, null, !lODoor.IsClosed, -UWLevelHacksUw2.DoorHackPickSkill, true);
+                UWLockRules.Unlock(lODoor.LockState, null, null, !lODoor.IsClosed, -UWLevelHacksUw2.DoorHackPickSkill, UWGameProfiles.Uw2.Objects);
                 lODoor.Open(UWTrapRules.Setter.Thing);
-                Debug.Log("[Walk] Arriving on level 1 at a door: it opens.");
+                Debug.Log("[Session] Arriving on level 1 at a door: it opens.");
 
                 break;
             }
@@ -717,7 +763,7 @@ public class UWLevelLoader : MonoBehaviour
         {
             int liKilled = UWLevelHacksUw2.Genocide(lOWorld, UWDataImporter.ObjectClassProperties, UWDataImporter.CommonObjectProperties, out int liSkulls);
 
-            Debug.Log("[Walk] The Tombs after Loth's death: " + liKilled + " undead die, " + liSkulls + " skulls fall.");
+            Debug.Log("[Session] The Tombs after Loth's death: " + liKilled + " undead die, " + liSkulls + " skulls fall.");
         }
     }
 
@@ -737,28 +783,28 @@ public class UWLevelLoader : MonoBehaviour
 
         mfTransitionBlockedUntil = Time.time + TransitionCooldown;
 
-        // THE SECOND GAME'S WALK (UW2 plan phase 2 step 4, for the debug jump to its ice and water):
+        // THE SECOND GAME'S SESSION (UW2 plan phase 2 step 4, for the debug jump to its ice and water):
         // the level built and the player on the tile, nothing of the first game's level change
         // (creatures, carried objects, arrival rules) - the second game's is step 5.
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
         {
             if (UWDataImporter.Levels[piLevelIndex] == null)
             {
-                Debug.LogWarning("[Walk] Level " + (piLevelIndex + 1) + " is not in this world.");
+                Debug.LogWarning("[Session] Level " + (piLevelIndex + 1) + " is not in this world.");
                 return;
             }
 
             if (piLevelIndex != miLevelIndex)
             {
                 UWWorldSync.Capture(this);
-                UWLevelExit.LeaveLevel(WorldEdit, true);
+                UWLevelExit.LeaveLevel(WorldEdit, UWGameSession.Current.Game);
                 fChangeAutomapLevel(piLevelIndex);
                 miLevelIndex = piLevelIndex;
                 fBuildLevel();
             }
 
             fPlacePlayerAtTile(piTileX, piTileZ);
-            Debug.Log(string.Format("[Walk] Level {0}, tile {1}/{2}.", piLevelIndex + 1, piTileX, piTileZ));
+            Debug.Log(string.Format("[Session] Level {0}, tile {1}/{2}.", piLevelIndex + 1, piTileX, piTileZ));
 
             return;
         }
@@ -772,7 +818,7 @@ public class UWLevelLoader : MonoBehaviour
         // attitude per race balanced (see UWLevelExit). A jump WITHIN the level
         // does not count - the original only knows this step on a real transition.
         if (piLevelIndex != miLevelIndex)
-            UWLevelExit.LeaveLevel(WorldEdit);
+            UWLevelExit.LeaveLevel(WorldEdit, UWGameSession.Current.Game);
 
         // Tybal's orb drains the mana in its lair and gives it back on leaving (UWTybalOrbRules) -
         // on a real level change only, like the tidying above; loading a save keeps what it has.
@@ -852,6 +898,8 @@ public class UWLevelLoader : MonoBehaviour
             piTileZ = liY;
         }
 
+        // do_teleport answers 0x10 now (uw1 event/WORLDEV.C:191-198): a fall that met this trigger leaves no impact.
+        TeleportCount++;
         TravelTo(piLevelIndex, piTileX, piTileZ);
     }
 
@@ -1003,6 +1051,9 @@ public class UWLevelLoader : MonoBehaviour
     /// <summary>The xBR passes the shared colour array was built with (fTextureScalePasses).</summary>
     private static int msiSharedScalePasses;
 
+    /// <summary>Whether the shared colour array's small textures were enlarged bilinear (fSmoothEnlarge).</summary>
+    private static bool msbSharedSmoothEnlarge;
+
     /// <summary>The sprites' xBR passes the shared object atlas and the creature atlases are built with (fSpriteScalePasses),
     /// taken when a game is loaded.</summary>
     public static int SpriteScalePasses { get; private set; }
@@ -1061,7 +1112,9 @@ public class UWLevelLoader : MonoBehaviour
         // A save game only when one was chosen in the menu (see UWSavegameSlots). A freshly
         // created character starts in the untouched world of the data folder, and so does the
         // data loaded for the main menu at launch (no world is built then, see Start).
-        string lsSavegame = myNewCharacter != null ? null : UWSavegameSlots.PendingPath;
+        // The first game's save only: the second game loads its save itself, after the data (fStartUw2) - until phase B
+        // step 1c the first game's own holder (UWSavegameSlots.PendingPath) was the only one read here, null in the second.
+        string lsSavegame = myNewCharacter != null || UWSettings.Game.Game == UWGame.Uw2 ? null : UWGameStart.SavePath;
 
         // The game's texts of the language in force (UWLanguage, chosen at startup) are laid over the
         // English strings as the data is read; the shared data is read anew if they differ.
@@ -1117,14 +1170,14 @@ public class UWLevelLoader : MonoBehaviour
 
     /// <summary>
     /// THE SECOND GAME'S START (UW2 plan phase 2 step 3, 2026-10-29): its data read (DataImport with its
-    /// profile) and its session current; then either its main menu (UWMainMenu.InitWalkMenu) or the
-    /// walk - the level a new game starts on, built as the first game's are, seen through the noclip
+    /// profile) and its session current; then either its main menu (UWMainMenu.InitUw2Menu) or the
+    /// session - the level a new game starts on, built as the first game's are, seen through the noclip
     /// camera at the start tile (UWGameProfileUw2.NewGame...). Nothing of the first game's play runs:
     /// no rules file (the session has no rule set), no player (it stays off), no HUD, no creature
     /// driver, death or Void (UW1 components that read the rules). HasWorld stays false for them.
     /// False when the data cannot be read: the screen alone then (fShowScreenOnly).
     /// </summary>
-    private bool fStartUw2(bool pbWalk)
+    private bool fStartUw2(bool pbStartGame)
     {
         // A first-game character waiting from its creation does not belong to this game.
         myNewCharacter = null;
@@ -1134,8 +1187,8 @@ public class UWLevelLoader : MonoBehaviour
             if (!fLoadData())
                 return false;
 
-            // A save chosen in the walk menu's Journey Onward (step 6): its world and its PLAYER.DAT.
-            string lsSave = pbWalk ? UWWalkUw2.TakeSavePath() : null;
+            // A save chosen in the main menu's Journey Onward (step 6): its world and its PLAYER.DAT.
+            string lsSave = pbStartGame ? UWGameStart.SavePath : null;
 
             if (lsSave != null)
             {
@@ -1149,10 +1202,10 @@ public class UWLevelLoader : MonoBehaviour
                     UWSoundOptions.ApplyFromSave(UWPlayerRecordUw2.MusicOn(lOLoaded), UWPlayerRecordUw2.SoundOn(lOLoaded));
             }
 
-            // A character just created (step 5 part B): the new walk is its game.
-            UWPlayerData.NewCharacter lONewCharacter = UWCharacterCreationScreenUw2.TakePendingCharacter();
+            // A character just created (step 5 part B): the new session is its game.
+            UWPlayerData.NewCharacter lONewCharacter = UWGameStart.TakeNewCharacterUw2();
 
-            if (pbWalk && lsSave == null && lONewCharacter != null)
+            if (pbStartGame && lsSave == null && lONewCharacter != null)
                 UWSaveCodec.StartNewCharacterUw2(UWDataImporter.Session, lONewCharacter);
         }
         catch (System.Exception lOError)
@@ -1170,11 +1223,11 @@ public class UWLevelLoader : MonoBehaviour
         HasWorld = false;
 
         // THE MENU'S PIECE PLAYS ON THROUGH A LOAD (per user 2026-11-18: loading a save from the second game's menu
-        // cut the running theme at the start of the black, and the follow-up theme 10 started in the dark): a walk
-        // starts from this game's own menu or creation, whose music is this game's, and the walk's first frames
+        // cut the running theme at the start of the black, and the follow-up theme 10 started in the dark): a session
+        // starts from this game's own menu or creation, whose music is this game's, and the session's first frames
         // change it (change_music_maybe). Only the menu's start stops what plays - a piece of the first game after a
         // switch of game.
-        if (!pbWalk)
+        if (!pbStartGame)
         {
             UWAudioService.StopMusic();
             UWGameClock.Hold(UWGameClock.NoWorldHold);
@@ -1190,16 +1243,16 @@ public class UWLevelLoader : MonoBehaviour
 
             // The sound of this game before its menu asks for its theme (UW2 plan phase 5 part A).
             UWAudioService.Init(UWDataImporter);
-            lOMenu.InitWalkMenu(UWDataImporter);
-            Debug.Log("[Game] " + UWSettings.Game.Title + ": its main menu (Create Character starts a walk through its world).");
+            lOMenu.InitUw2Menu(UWDataImporter);
+            Debug.Log("[Game] " + UWSettings.Game.Title + ": its main menu (Create Character starts a game).");
 
             return true;
         }
 
-        UWWalkUw2.IsWalking = true;
+        UWGameStartUw2.IsRunning = true;
         UWMainMenu.ForgetOpen();
 
-        // The arena's runtime flags (npp_func, running_away) belong to the walk that set them, not to the next one.
+        // The arena's runtime flags (npp_func, running_away) belong to the session that set them, not to the next one.
         UWArenaRulesUw2.InArenaOnArrival = false;
         UWArenaRulesUw2.RunningAway = false;
 
@@ -1220,7 +1273,7 @@ public class UWLevelLoader : MonoBehaviour
 
         if (CurrentLevel == null)
         {
-            Debug.LogWarning("[Walk] Level " + UWGameProfileUw2.NewGameLevel + " is missing from LEV.ARK.");
+            Debug.LogWarning("[Session] Level " + UWGameProfileUw2.NewGameLevel + " is missing from LEV.ARK.");
 
             return false;
         }
@@ -1235,47 +1288,47 @@ public class UWLevelLoader : MonoBehaviour
             // user: saved on a bridge, loaded under it).
             fPlacePlayerAtSavedPosition(UWPlayerRecordUw2.PositionX(lOPlayer), UWPlayerRecordUw2.PositionY(lOPlayer), UWPlayerRecordUw2.ZPosition(lOPlayer) >> 3);
 
-            if (GetComponent<UWWalkUw2View>() == null)
-                gameObject.AddComponent<UWWalkUw2View>();
+            if (GetComponent<UWWorldViewUw2>() == null)
+                gameObject.AddComponent<UWWorldViewUw2>();
 
             UWHelpNotes.LoadFrom(UWDataImporter.SavegamePath);
             fReportSaveMods();
-            Debug.Log(string.Format("[Walk] From {0}: {1}, level {2}, tile {3}/{4}.", UWDataImporter.SavegamePath, lOPlayer.Name,
+            Debug.Log(string.Format("[Session] From {0}: {1}, level {2}, tile {3}/{4}.", UWDataImporter.SavegamePath, lOPlayer.Name,
                 miLevelIndex + 1, UWPlayerRecordUw2.PositionX(lOPlayer) >> 8, UWPlayerRecordUw2.PositionY(lOPlayer) >> 8));
         }
         else
         {
             UWHelpNotes.Clear();
-            fEnterWalkView(UWGameProfileUw2.NewGameTileX, UWGameProfileUw2.NewGameTileY, UWGameProfileUw2.NewGameHeading);
+            fEnterGameView(UWGameProfileUw2.NewGameTileX, UWGameProfileUw2.NewGameTileY, UWGameProfileUw2.NewGameHeading);
         }
 
-        // The debug jump (Shift+F7, "level,X,Y") for the walk's tests, on the debug panel; the panel's
-        // report (F1) reads the first game's character and is not for the walk.
+        // The debug jump (Shift+F7, "level,X,Y") for the session's tests, on the debug panel; the panel's
+        // report (F1) reads the first game's character and is not for the session.
         fInitialiseDebugOverlay();
 
         UWSetupMenu.EnsureInGame(UWDataImporter);
         UWScreenUi.HideLoadingCover();
 
         if (lOPlayer == null || liSavedLevel != miLevelIndex)
-            Debug.Log(string.Format("[Walk] {0}: level {1}, tile {2}/{3} - walking with its motion (N for noclip, Page Down/Up there go a level deeper/back).",
+            Debug.Log(string.Format("[Session] {0}: level {1}, tile {2}/{3} - walking with its motion (N for noclip, Page Down/Up there go a level deeper/back).",
                 UWSettings.Game.Title, miLevelIndex + 1, UWGameProfileUw2.NewGameTileX, UWGameProfileUw2.NewGameTileY));
 
         return true;
     }
 
     /// <summary>
-    /// The walk's start: the player in the tile's centre on its floor, facing piHeading (the original's
+    /// The session's start: the player in the tile's centre on its floor, facing piHeading (the original's
     /// 16-bit heading, 0 north), as player_setup puts a new game's (step 4: the player walks with the
     /// second game's motion; step 3 had the noclip camera here). The second game's light of the level
-    /// follows the view (UWWalkUw2View).
+    /// follows the view (UWWorldViewUw2).
     /// </summary>
-    private void fEnterWalkView(int piTileX, int piTileY, int piHeading)
+    private void fEnterGameView(int piTileX, int piTileY, int piHeading)
     {
         fSetPlayerHeading(UWUnits.AngleToDegrees(piHeading));
         fPlacePlayerAtTile(piTileX, piTileY);
 
-        if (GetComponent<UWWalkUw2View>() == null)
-            gameObject.AddComponent<UWWalkUw2View>();
+        if (GetComponent<UWWorldViewUw2>() == null)
+            gameObject.AddComponent<UWWorldViewUw2>();
     }
 
     /// <summary>
@@ -1344,7 +1397,7 @@ public class UWLevelLoader : MonoBehaviour
             meSharedFilterMode = fGetFilterMode();
         }
 
-        if (msiSharedScalePasses != fTextureScalePasses())
+        if (msiSharedScalePasses != fTextureScalePasses() || msbSharedSmoothEnlarge != fSmoothEnlarge())
             msOSharedTextureArray = null;
 
         // THE SPRITES' xBR (per user 2026-11-22): the object atlas and the creature atlases are made anew when it changed since
@@ -1369,9 +1422,14 @@ public class UWLevelLoader : MonoBehaviour
             if (msOSharedTextureArray == null)
             {
                 msiSharedScalePasses = fTextureScalePasses();
-                msOSharedTextureArray = UWTextureArrayBuilder.Build(UWDataImporter, fGetFilterMode(), msiSharedScalePasses);
+                msbSharedSmoothEnlarge = fSmoothEnlarge();
+                msOSharedTextureArray = UWTextureArrayBuilder.Build(UWDataImporter, fGetWorldFilterMode(), msiSharedScalePasses,
+                    msbSharedSmoothEnlarge);
             }
 
+            // A kept array takes the textures' look's filter of now (UWTextureLook).
+            if (msOSharedTextureArray != null)
+                msOSharedTextureArray.filterMode = fGetWorldFilterMode();
             mOTextureArray = msOSharedTextureArray;
             mODungeonMaterial = UWLevelAssembler.CreateMaterial(mOTextureArray, "UW Dungeon");
 
@@ -1395,10 +1453,10 @@ public class UWLevelLoader : MonoBehaviour
             gameObject.AddComponent<UWRenderPathHost>();
 
         // And for the frame tick of the creatures: the 16-slot clock and the walk over every
-        // creature that is due (see UWCritterDriver). Not on the second game's walk, whose creatures
+        // creature that is due (see UWCritterDriver). Not in the second game's session, whose creatures
         // stand and whose session has no rules (UW2 plan phase 2 step 3) - nor death and the Void
         // below.
-        bool lbFirstGamePlay = !UWWalkUw2.IsWalking;
+        bool lbFirstGamePlay = !UWGameRun.IsSecondGameWorld;
 
         if (lbFirstGamePlay && GetComponent<UWCritterDriver>() == null)
             gameObject.AddComponent<UWCritterDriver>();
@@ -1452,7 +1510,7 @@ public class UWLevelLoader : MonoBehaviour
     public bool ArmageddonActive
     {
         // The second game keeps it in the record (player->b60_11), so a save carries it.
-        get { return UWWalkUw2.IsWalking ? UWPlayerRecordUw2.IsArmageddon(UWDataImporter != null ? UWDataImporter.Session.PlayerFileUw2 : null) : mbArmageddon; }
+        get { return UWGameRun.IsSecondGameWorld ? UWPlayerRecordUw2.IsArmageddon(UWDataImporter != null ? UWDataImporter.Session.PlayerFileUw2 : null) : mbArmageddon; }
         private set { mbArmageddon = value; }
     }
 
@@ -1474,7 +1532,7 @@ public class UWLevelLoader : MonoBehaviour
 
         // UW.EXE MajorSpellClassB clears the silver tree nibble along with the objects (the first game's;
         // the second game's flag is the record's, set by UWExtraSpellRulesUw2).
-        if (!UWWalkUw2.IsWalking)
+        if (!UWGameRun.IsSecondGameWorld)
             UWSilverTree.TreeLevel = 0;
 
         fWipeObjects();
@@ -1647,11 +1705,11 @@ public class UWLevelLoader : MonoBehaviour
 
         // THE SECOND GAME DRAWS NO INVISIBLE THING (do_obj, 3d/DRAWOBJ.C: ID_INVIS): built, but hidden until hack 39 shows
         // it (G3 part H6) - the switches in the walls, the book and the sword a puzzle brings out.
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
             fHideInvisibleObjects();
 
         // The second game's stairs and teleports come with step 5 of its plan.
-        if (!UWWalkUw2.IsWalking)
+        if (!UWGameRun.IsSecondGameWorld)
             fSpawnTransitions(mOLevelRoot.transform);
 
         // After Armageddon every level is empty, even one never entered - see
@@ -1686,6 +1744,93 @@ public class UWLevelLoader : MonoBehaviour
 
         GameObject lORoot = UWLevelAssembler.CreateLevelRoot("Geometry", lOChunks, mODungeonMaterial, miLevelIndex, true);
         lORoot.transform.SetParent(pOParent, false);
+
+        // What the geometry was built from, for the rebuilds after a floor change (fRebuildChangedGeometry).
+        mbGeometryDirty = false;
+        fTakeTileSignatures(null);
+    }
+
+    // ------------------------------------------------- The rebuild after a change of the tiles
+
+    /// <summary>What each tile's faces were last built from (fTileSignature), by tile index; null before a build.</summary>
+    private ulong[] mlTileSignatures;
+
+    /// <summary>A rebuild is asked for and runs once in LateUpdate (RebuildGeometry).</summary>
+    private bool mbGeometryDirty;
+
+    /// <summary>The fields of a tile its faces and its neighbours' depend on (UWLevelMeshBuilder).</summary>
+    private static ulong fTileSignature(UWTile pOTile)
+    {
+        if (pOTile == null)
+            return 0UL;
+
+        ulong luSignature = (ulong)pOTile.TileType;
+
+        luSignature = (luSignature * 31UL) + pOTile.FloorHeight;
+        luSignature = (luSignature * 31UL) + pOTile.CeilingHeight;
+        luSignature = (luSignature * 31UL) + pOTile.Slope;
+        luSignature = (luSignature * 31UL) + pOTile.TextureWall;
+        luSignature = (luSignature * 31UL) + pOTile.TextureFloor;
+        luSignature = (luSignature * 31UL) + pOTile.TextureCeiling;
+        luSignature = (luSignature * 31UL) + (pOTile.HasDoor ? 1UL : 0UL);
+
+        return luSignature;
+    }
+
+    /// <summary>Takes every tile's signature now; with pbChunks marks the chunks a changed tile or its neighbours lie in
+    /// (a tile's walls hang on its neighbours' heights). False when nothing changed.</summary>
+    private bool fTakeTileSignatures(bool[] pbChunks)
+    {
+        UWLevel lOLevel = CurrentLevel;
+
+        if (lOLevel == null || lOLevel.TileData == null)
+        {
+            mlTileSignatures = null;
+
+            return false;
+        }
+
+        bool lbFirst = mlTileSignatures == null || mlTileSignatures.Length != lOLevel.TileData.Length;
+        bool lbChanged = false;
+
+        if (lbFirst)
+            mlTileSignatures = new ulong[lOLevel.TileData.Length];
+
+        for (int liZ = 0; liZ < UWWorldScale.TilesPerAxis; liZ++)
+        {
+            for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+            {
+                int liAt = new UWTilePos(liX, liZ).Index;
+                ulong luNow = fTileSignature(lOLevel.TileData[liAt]);
+
+                if (!lbFirst && luNow != mlTileSignatures[liAt] && pbChunks != null)
+                {
+                    lbChanged = true;
+
+                    for (int liDz = -1; liDz <= 1; liDz++)
+                    {
+                        for (int liDx = -1; liDx <= 1; liDx++)
+                        {
+                            int liNx = liX + liDx;
+                            int liNz = liZ + liDz;
+
+                            if (liNx >= 0 && liNz >= 0 && liNx < UWWorldScale.TilesPerAxis && liNz < UWWorldScale.TilesPerAxis)
+                                pbChunks[UWLevelMeshBuilder.ChunkIndexOf(liNx, liNz)] = true;
+                        }
+                    }
+                }
+
+                mlTileSignatures[liAt] = luNow;
+            }
+        }
+
+        return lbFirst || lbChanged;
+    }
+
+    private void LateUpdate()
+    {
+        if (mbGeometryDirty)
+            fRebuildChangedGeometry();
     }
 
     /// <summary>For UWHeightLever/UWTriggerSystem (original: a lever raises its own
@@ -1697,9 +1842,78 @@ public class UWLevelLoader : MonoBehaviour
     /// player stay untouched).</summary>
     public void RebuildGeometry()
     {
+        // ONCE A FRAME, ONLY WHAT CHANGED (per user 2026-11-29, a Reddit report: UW2's lifts on level 3 hung the game
+        // each time a floor moved). Every terrain change rebuilt the whole level here at once - 16 chunk meshes and their
+        // colliders, the floor heights, the palette materials - and six lifts due on the same step did it six times in a
+        // frame; the original only writes the tile bytes. Now the request is kept and LateUpdate rebuilds the chunks whose
+        // tiles (or a neighbour's) changed since the last build, once (fRebuildChangedGeometry).
         if (mOLevelRoot == null)
             return;
 
+        mbGeometryDirty = true;
+    }
+
+    /// <summary>The rebuild asked for this frame: the chunks of the tiles that changed (and their neighbours), else the
+    /// whole geometry when there is none to mend.</summary>
+    private void fRebuildChangedGeometry()
+    {
+        mbGeometryDirty = false;
+
+        if (mOLevelRoot == null || CurrentLevel == null)
+            return;
+
+        Transform lOGeometry = mOLevelRoot.transform.Find("Geometry");
+        int liChunksPerAxis = UWWorldScale.TilesPerAxis / UWChunkGeometry.ChunkSizeInTiles;
+        bool[] lbChunks = new bool[liChunksPerAxis * liChunksPerAxis];
+        bool lbHadSignatures = mlTileSignatures != null;
+
+        if (!fTakeTileSignatures(lbChunks))
+            return;
+
+        if (lOGeometry == null || !lbHadSignatures)
+        {
+            fRebuildAllGeometry();
+
+            return;
+        }
+
+        GeometryRevision++;
+
+        UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(CurrentLevel, UWTextureArrayBuilder.GetFloorSliceOffset(UWDataImporter), lbChunks);
+
+        for (int liAt = 0; liAt < lOChunks.Length; liAt++)
+        {
+            if (!lbChunks[liAt])
+                continue;
+
+            UWChunkGeometry lOChunk = lOChunks[liAt];
+            Transform lOOld = lOGeometry.Find(UWLevelAssembler.ChunkName(lOChunk.ChunkX, lOChunk.ChunkZ));
+
+            // Taken out at once (see fRebuildAllGeometry): a later find by name must not meet the old chunk.
+            if (lOOld != null)
+            {
+                lOOld.gameObject.SetActive(false);
+                lOOld.SetParent(null, false);
+                fDestroyMeshes(lOOld.gameObject);
+                Destroy(lOOld.gameObject);
+            }
+
+            if (lOChunk.IsEmpty)
+                continue;
+
+            GameObject lONew = UWLevelAssembler.CreateChunk(lOChunk, lOGeometry, mODungeonMaterial, miLevelIndex, true);
+
+            // The render path's material on the new chunk, as on a whole rebuild.
+            fApplyRenderModeTo(lONew);
+        }
+
+        UWOwnTile.SetFloorHeights(CurrentLevel);
+        UWScene.PlayerTerrain?.InvalidateRenderBand();
+    }
+
+    /// <summary>The whole geometry anew (the first rebuild of a level without signatures, or without a "Geometry").</summary>
+    private void fRebuildAllGeometry()
+    {
         Transform lOExisting = mOLevelRoot.transform.Find("Geometry");
 
         // TAKEN OUT AT ONCE, not only destroyed: Destroy waits for the end of the frame, and a
@@ -1828,7 +2042,7 @@ public class UWLevelLoader : MonoBehaviour
         {
             // A CARRIED THING has no picture in the world: the second game's pack redraws (per user 2026-11-16, hack 38
             // turned the red potion in the pack green and the slot kept showing it red).
-            if (pOObject != null && UWWalkUw2.IsWalking && UWGameScreenUw2.Current != null)
+            if (pOObject != null && UWGameRun.IsSecondGameWorld && UWGameScreenUw2.Current != null)
             {
                 UWGameScreenUw2.Current.InventoryChanged();
 
@@ -1838,7 +2052,7 @@ public class UWLevelLoader : MonoBehaviour
             return false;
         }
 
-        if (UWWalkUw2.IsWalking && pOObject.IsHidden && TryGetEntity(pOObject, out UWEntityInfo lOEntity) && lOEntity != null)
+        if (UWGameRun.IsSecondGameWorld && pOObject.IsHidden && TryGetEntity(pOObject, out UWEntityInfo lOEntity) && lOEntity != null)
             lOEntity.gameObject.SetActive(false);
 
         return true;
@@ -3310,6 +3524,13 @@ public class UWLevelLoader : MonoBehaviour
 
         mOModelSolidMaterial.SetFloat(UWShaderIds.VertexIndex, 1f);
         mOPortcullisMaterial.SetFloat(UWShaderIds.VertexIndex, 1f);
+
+        // THE FACES SEEN FROM ONE SIDE (per user 2026-11-22, the bridges of the second game's Void): a model face lying in
+        // the plane of its back-face test is drawn by the original only from the side the test shows (UW3DModelLayering.
+        // FaceFronts); the spawner winds it towards that side and puts it on this copy, which culls its back.
+        mOModelSolidFrontMaterial = new Material(mOModelSolidMaterial);
+        mOModelSolidFrontMaterial.name = "UW Model Faces (front only)";
+        mOModelSolidFrontMaterial.SetFloat(UWShaderIds.Cull, (float)UnityEngine.Rendering.CullMode.Back);
     }
 
     private static FilterMode fGetFilterMode()
@@ -3317,31 +3538,65 @@ public class UWLevelLoader : MonoBehaviour
         return UWSettings.Instance != null ? UWSettings.Instance.TextureFilterMode : FilterMode.Point;
     }
 
-    /// <summary>The xBR texture scaling (per user 2026-11-22): xBR twice, 4x, on the colour array of walls, floors and
-    /// ceilings; 0 without. The palette path's index array is not touched.</summary>
+    /// <summary>The xBR texture scaling (per user 2026-11-22; since 2026-11-25 the textures' look, UWTextureLook): xBR twice,
+    /// 4x, on the colour array of walls, floors and ceilings; 0 without. The palette path's index array is not touched.</summary>
     private static int fTextureScalePasses()
     {
-        return UWUserSettings.XbrTextures ? 2 : 0;
+        return UWTextureLook.ScalesByXbr(UWUserSettings.TextureLook) ? 2 : 0;
     }
 
-    /// <summary>The sprites' xBR (per user 2026-11-22): creatures and things scaled 4x when the switch is on and Remastered
-    /// is the mode at the load; the palette path reads the index atlases, which only grow, so it draws as before.</summary>
+    /// <summary>The sprites' xBR (per user 2026-11-22; since 2026-11-25 the textures' look): creatures and things scaled 4x
+    /// when the look scales by xBR and Remastered is the mode at the load; the palette path reads the index atlases, which
+    /// only grow, so it draws as before.</summary>
     private static int fSpriteScalePasses()
     {
-        return UWUserSettings.XbrSprites && UWGraphicsDetail.Mode == UWGraphicsDetail.ModeEnum.Remastered ? UWSpriteXbr.Passes : 0;
+        return UWTextureLook.ScalesByXbr(UWUserSettings.TextureLook) && UWGraphicsDetail.Mode == UWGraphicsDetail.ModeEnum.Remastered
+            ? UWSpriteXbr.Passes : 0;
     }
 
-    /// <summary>The xBR texture scaling's switch at once: the shared colour array built anew at the chosen size, handed to
-    /// the dungeon material, and water and lava's rotation set up again for it; the old array freed.</summary>
-    public void ApplyXbrTextures()
+    /// <summary>The walls', floors' and ceilings' colour array's filter by the textures' look (per user 2026-11-25): bilinear
+    /// for Smooth, as the 2012 version's textures, else the project's mode. The palette path's index array is not
+    /// touched.</summary>
+    private static FilterMode fGetWorldFilterMode()
     {
-        if (UWDataImporter == null || mODungeonMaterial == null || msiSharedScalePasses == fTextureScalePasses())
+        return UWTextureLook.Filter(UWUserSettings.TextureLook) == UWTextureLook.FilterEnum.Smooth ? FilterMode.Bilinear : fGetFilterMode();
+    }
+
+    /// <summary>The floors (32 square in a 64 slice) enlarged bilinear for Smooth (per user 2026-11-25 with a picture: the floor
+    /// stayed pixelated while the wall was smooth - enlarged by the nearest pixel, the filter only blended the 2x2 blocks'
+    /// seams), as the 2012 version filtered each floor at its own size.</summary>
+    private static bool fSmoothEnlarge()
+    {
+        return UWTextureLook.Filter(UWUserSettings.TextureLook) == UWTextureLook.FilterEnum.Smooth;
+    }
+
+    /// <summary>The sprites' filter (UWShaderIds.SpriteFilter) while Remastered draws: at once, with no rebuild - the shaders
+    /// blend the atlases' texels themselves.</summary>
+    public static float SpriteFilter =>
+        UWGraphicsDetail.Mode == UWGraphicsDetail.ModeEnum.Remastered ? (float)UWTextureLook.Filter(UWUserSettings.TextureLook) : 0f;
+
+    /// <summary>The textures' look at once (per user 2026-11-25): with another xBR the shared colour array built anew at the
+    /// chosen size, handed to the dungeon material, and water and lava's rotation set up again for it, the old array freed;
+    /// with the same, only its filter. The sprites' filter follows in the render path's tick, their xBR at the next load.</summary>
+    public void ApplyTextureLook()
+    {
+        if (UWDataImporter == null || mODungeonMaterial == null)
             return;
+
+        if (msiSharedScalePasses == fTextureScalePasses() && msbSharedSmoothEnlarge == fSmoothEnlarge())
+        {
+            if (msOSharedTextureArray != null)
+                msOSharedTextureArray.filterMode = fGetWorldFilterMode();
+
+            return;
+        }
 
         Texture2DArray lOOld = msOSharedTextureArray;
 
         msiSharedScalePasses = fTextureScalePasses();
-        msOSharedTextureArray = UWTextureArrayBuilder.Build(UWDataImporter, fGetFilterMode(), msiSharedScalePasses);
+        msbSharedSmoothEnlarge = fSmoothEnlarge();
+        msOSharedTextureArray = UWTextureArrayBuilder.Build(UWDataImporter, fGetWorldFilterMode(), msiSharedScalePasses,
+            msbSharedSmoothEnlarge);
         mOTextureArray = msOSharedTextureArray;
         mODungeonMaterial.SetTexture(UWShaderIds.TexArray, mOTextureArray);
         fStartTextureAnimation();
@@ -3362,7 +3617,7 @@ public class UWLevelLoader : MonoBehaviour
         float lfAmbient = fGetAmbientFloor();
 
         foreach (Material lOMaterial in new[] { mODungeonMaterial, mOBillboardMaterial, mOTranslucentBillboardMaterial,
-            mOModelSolidMaterial, mOPortcullisMaterial, mODecalMaterial })
+            mOModelSolidMaterial, mOModelSolidFrontMaterial, mOPortcullisMaterial, mODecalMaterial })
         {
             if (lOMaterial != null)
                 lOMaterial.SetFloat(UWShaderIds.AmbientFloor, lfAmbient);
@@ -3389,7 +3644,7 @@ public class UWLevelLoader : MonoBehaviour
             return;
 
         List<UWTextureArrayBuilder.AnimatedSlice> lOSlices =
-            UWTextureArrayBuilder.BuildAnimatedSlices(UWDataImporter, fGetFilterMode(), msiSharedScalePasses);
+            UWTextureArrayBuilder.BuildAnimatedSlices(UWDataImporter, fGetWorldFilterMode(), msiSharedScalePasses, msbSharedSmoothEnlarge);
 
         if (lOSlices.Count == 0)
             return;

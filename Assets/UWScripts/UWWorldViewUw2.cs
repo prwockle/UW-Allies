@@ -5,18 +5,18 @@ using UWDataImport;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE LIGHT OF THE SECOND GAME'S LEVELS ON ITS WALK (UW2 plan phase 2 step 3, 2026-10-29): DL.DAT
+/// THE LIGHT OF THE SECOND GAME'S LEVELS IN ITS SESSION (UW2 plan phase 2 step 3, 2026-10-29): DL.DAT
 /// gives each level a minimum light, which the tile's light bit turns on or off
 /// (UWDarknessUw2.TileMinimum, load_dl and change_GrSq). The tile is the
 /// one under the camera; its minimum goes to UWLighting.LevelMinimum whenever the tile or the level
 /// changes. The first game never has this component.
 ///
-/// AND ITS DOORS (step 4): the walk has no interface to use things with, so the use key of the modern
+/// AND ITS DOORS (step 4): the session has no interface to use things with, so the use key of the modern
 /// scheme or a click opens and closes the door in front - the one the view's centre (or the free
 /// pointer) points at within DoorReach. A locked door stays shut; its triggers and traps are the second game's
 /// rules (G3, built).
 /// </summary>
-public class UWWalkUw2View : MonoBehaviour
+public class UWWorldViewUw2 : MonoBehaviour
 {
     private UWDarknessUw2 mODarkness;
 
@@ -28,13 +28,64 @@ public class UWWalkUw2View : MonoBehaviour
 
     private int miLastTile = -1;
 
-    /// <summary>The walk's view, for the modern HUD's target name.</summary>
-    public static UWWalkUw2View Current { get; private set; }
+    /// <summary>The session's view, for the modern HUD's target name.</summary>
+    public static UWWorldViewUw2 Current { get; private set; }
 
-    /// <summary>What the view's centre or the free pointer is on.</summary>
+    /// <summary>What the view's middle is on - the crosshair's thing, as the first game names it (Interaction.
+    /// AimAtCrosshair through the crosshair's ray), never the free pointer's (per user 2026-11-24, UW2 plan stage U7: the
+    /// name in the middle named what the free pointer was on, even with the pointer on Classic Wide's frame). The clicks
+    /// still follow the pointer (fPointerRay).</summary>
     public UWEntityInfo PointedEntity()
     {
-        return fFirstEntity();
+        return fCentreEntity();
+    }
+
+    /// <summary>The frontmost thing along the view's middle AS FAR AS ONE SEES (the camera's viewport middle: in Classic
+    /// Wide the window's, which is this game's projection centre) - as the first game's crosshair (Interaction.AimAtCrosshair:
+    /// UWWorldPicker.Measure's Frontmost within the sight). Per user 2026-11-26: UW2's crosshair named nothing beyond
+    /// DoorReach, so a creature in sight had no name and E did not talk to it. What E uses keeps the reach (fUseReaches).</summary>
+    private UWEntityInfo fCentreEntity()
+    {
+        Camera lOCamera = UWViewpoint.Current;
+
+        if (lOCamera == null)
+            return null;
+
+        UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(lOCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)));
+        bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
+            lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
+
+        return lbSeen && lOMeasured.Frontmost != null && lOMeasured.Frontmost.ObjectData != null ? lOMeasured.Frontmost : null;
+    }
+
+    /// <summary>
+    /// A LOCKED DOOR UNDER THE CROSSHAIR, as the first game's (UWModernWorldInput.GetCrosshairLock, part U4e step 2): true
+    /// for a closed, locked door, with the id of the key at hand that fits (UWLockUseUw2.KeyAtHand) or -1 for none - only
+    /// with the automatic key (UWWorldUse.KeyUsedAutomatically, one switch for both).
+    /// </summary>
+    public bool CrosshairLock(out int piKeyId)
+    {
+        piKeyId = -1;
+
+        if (!UWWorldUse.KeyUsedAutomatically || mOScreen == null)
+            return false;
+
+        // The door the name beside the key icon names: the view's middle's (PointedEntity).
+        UWEntityInfo lOThing = fCentreEntity();
+
+        if (lOThing == null || lOThing.ObjectData == null || UWModernWorldInput.HidesFromCrosshair(lOThing.ObjectData.ID))
+            return false;
+
+        UWDoor lODoor = lOThing.GetComponentInParent<UWDoor>();
+
+        if (lODoor == null || !lODoor.IsClosed || !lODoor.IsLocked)
+            return false;
+
+        UWObject lOKey = UWLockUseUw2.KeyAtHand(lODoor, mOScreen.Inventory, mOLoader);
+
+        piKeyId = lOKey != null ? lOKey.ID : -1;
+
+        return true;
     }
 
     private void Start()
@@ -52,7 +103,7 @@ public class UWWalkUw2View : MonoBehaviour
         mOLoader = GetComponent<UWLevelLoader>();
         mOLighting = GetComponent<UWLighting>();
 
-        // The walk leaves the level loader before its sound starts: without this the effects were the first
+        // The session leaves the level loader before its sound starts: without this the effects were the first
         // game's after its menu, or none at all.
         if (mOLoader != null && mOLoader.UWDataImporter != null)
             UWAudioService.Init(mOLoader.UWDataImporter);
@@ -63,15 +114,15 @@ public class UWWalkUw2View : MonoBehaviour
         if (lsFile != null && File.Exists(lsFile))
             mODarkness = new UWDarknessUw2(File.ReadAllBytes(lsFile));
         else
-            Debug.LogWarning("[Walk] No " + UWDarknessUw2.FileName + " - the levels have no minimum light.");
+            Debug.LogWarning("[Session] No " + UWDarknessUw2.FileName + " - the levels have no minimum light.");
 
         // The game screen around the view (phase 3 step 1).
         if (mOLoader != null)
             mOScreen = UWGameScreenUw2.Attach(Camera.main, mOLoader.UWDataImporter);
 
-        // The walk's first theme, the world's first walking theme (MAINMENU.C:224 at the end of real_start; UW2 plan
+        // The session's first theme, the world's first walking theme (MAINMENU.C:224 at the end of real_start; UW2 plan
         // phase 5 part A); the menu's theme gives way at once.
-        UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst);
+        UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickFirst);
     }
 
     private UWGameScreenUw2 mOScreen;
@@ -90,9 +141,13 @@ public class UWWalkUw2View : MonoBehaviour
     /// <summary>The panels and the prompts that have the input while they are up.</summary>
     private bool fIsInputTaken()
     {
+        // The modern game menu and its layout editor hold the world as the first game's (UWControlScheme.IsWorldInputBlocked,
+        // the menu's modal hold; per user at the test of 198, 2026-11-24: things were taken in the world behind the editor).
         return UWControlScheme.SharedControls == null || UWSetupMenu.IsCapturingInput || UWGameScreenUw2.IsOptionsOpen || UWMapScreenUw2.IsOpen
+            || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsWorldInputBlocked)
             || UWConversationScreenUw2.IsOpen || UWGameScreenUw2.IsAskingCount || UWGameScreenUw2.IsAskingYesNo || UWGameScreenUw2.IsWaitingForPage || UWControls.IsTextEntryActive
-            || (UWSleepUw2.Current != null && UWSleepUw2.Current.IsNight) || UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed;
+            || (UWSleepUw2.Current != null && UWSleepUw2.Current.IsNight) || UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed
+            || UWGameScreenUw2.IsCutscenePlaying;
     }
 
     /// <summary>player_key_sleep.</summary>
@@ -106,29 +161,36 @@ public class UWWalkUw2View : MonoBehaviour
     }
 
     /// <summary>
-    /// THE WALK SAVED into SAVE1 to SAVE4 under the save folder (phase 2 step 6; since phase 3 step 4 from
+    /// THE SESSION SAVED into SAVE1 to SAVE4 under the save folder (phase 2 step 6; since phase 3 step 4 from
     /// the options' file page with the description typed there, UWGameScreenUw2): the inventory written
-    /// into the walk's PLAYER.DAT first, then where the player stands, how he faces, on which level - the
+    /// into the session's PLAYER.DAT first, then where the player stands, how he faces, on which level - the
     /// motion's fine position and z and the camera's yaw, as the original stores PN and PlayerFacing. Null,
     /// or what failed.
     /// </summary>
     public static string Save(int piSlot, string psDescription)
     {
+        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
+
+        return SaveTo(UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot), psDescription);
+    }
+
+    /// <summary>The same save into any folder (UWSmokeRun's scratch slots, 2026-11-28). Null, or what failed.</summary>
+    public static string SaveTo(string psSlot, string psDescription)
+    {
         UWGameSession lOSession = UWGameSession.Current;
         UWLevelLoader lOLoader = UWScene.LevelLoader;
         UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
-        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-        string lsSlot = UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot);
+        string lsSlot = psSlot;
 
         if (lOSession == null || lOMovement == null || lOMovement.Motion == null || lsSlot == null || lOLoader == null)
-            return "no walk to save";
+            return "no session to save";
 
         UWWorldSync.Capture(lOLoader);
 
         if (UWVitalsUw2.Current != null)
             UWVitalsUw2.Current.WriteToRecord();
 
-        // The inventory as it is now into the walk's PLAYER.DAT (phase 3 step 3 part D).
+        // The inventory as it is now into the session's PLAYER.DAT (phase 3 step 3 part D).
         UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
         string lsInventoryError = lOScreen != null ? lOScreen.WriteInventoryInto(lOSession.PlayerFileUw2) : null;
 
@@ -148,17 +210,12 @@ public class UWWalkUw2View : MonoBehaviour
         string lsError = UWSaveCodec.SaveUw2(lOSession, lsSlot, psDescription, lOLoader.CurrentLevelIndex, liX, liY, liZ,
             lOMovement.Motion.CameraYaw, UWSoundOptions.SoundEnabled, UWSoundOptions.MusicEnabled);
 
+        // The action bar's places and the open bags beside the save, as the first game's (UWHelpNotes.SaveTo captures them).
         if (lsError == null)
-        {
-            // The bar's places beside the save, as the first game's (UWSavegameWriter).
-            if (lOScreen != null)
-                lOScreen.CaptureBar();
-
             UWHelpNotes.SaveTo(lsSlot);
-        }
 
         if (lsError == null)
-            Debug.Log(string.Format("[Walk] Saved into {0}: level {1}, tile {2}/{3}.", lsSlot, lOLoader.CurrentLevelIndex + 1, lOParams.X >> 8, lOParams.Y >> 8));
+            Debug.Log(string.Format("[Session] Saved into {0}: level {1}, tile {2}/{3}.", lsSlot, lOLoader.CurrentLevelIndex + 1, lOParams.X >> 8, lOParams.Y >> 8));
 
         return lsError;
     }
@@ -167,7 +224,7 @@ public class UWWalkUw2View : MonoBehaviour
     /// THE VIEW'S BUTTONS (phase 3 step 1): the modern use key uses the door in front, as since step 4.
     /// On the classic screen the left button walks (UWPlayerInput, UWGameScreenUw2's window), and the
     /// right button does what the command bar has chosen, as mous_in_3d does with RightButtonThing: none
-    /// or Look looks, Use uses a door, the rest are not in the walk yet. A click on the frame does
+    /// or Look looks, Use uses a door, the rest are not in the session yet. A click on the frame does
     /// nothing here.
     /// </summary>
     private void fUseDoor()
@@ -175,14 +232,14 @@ public class UWWalkUw2View : MonoBehaviour
         UWControls lOControls = UWControlScheme.SharedControls;
 
         // The options panel, the map and a conversation have the input while they are up.
-        if (lOControls == null || fIsInputTaken() || (mOScreen != null && mOScreen.IsPanelOpen))
+        if (lOControls == null || fIsInputTaken())
             return;
 
         UnityEngine.InputSystem.Mouse lOClickMouse = UnityEngine.InputSystem.Mouse.current;
         bool lbClassic = UWControlScheme.Shared != null && UWControlScheme.Shared.Current != UWControlScheme.SchemeEnum.Modern;
         bool lbInView = lOClickMouse != null && (mOScreen == null || mOScreen.IsInView(UWPointer.Position));
         // A missile spell waiting for its aim has the right button (mous_in_3d's GameInputMode 3; UWAttackUw2).
-        bool lbRight = lbClassic && lbInView && !UWMouseButtons.IsBlocked && lOClickMouse.rightButton.wasPressedThisFrame
+        bool lbRight = lbClassic && lbInView && !UWMouseButtons.IsBlocked && UWPointer.Pressed(lOClickMouse.rightButton)
             && (UWAttackUw2.Current == null || !UWAttackUw2.Current.SpellTookClick);
 
         UWInventoryModel lOInventory = mOScreen != null ? mOScreen.Inventory : null;
@@ -220,49 +277,386 @@ public class UWWalkUw2View : MonoBehaviour
                 fToggleDoor(true);
             else if (leCommand == UWGameScreenUw2.CommandEnum.Talk && mOScreen != null)
                 mOScreen.TalkTo(fTalkEntity());
-            else if (leCommand != UWGameScreenUw2.CommandEnum.Fight)
-                UWGameScreenUw2.Say(UWText.T("hud.walk.not_yet"));
+
+            // The fight's click is UWAttackUw2's; the options icon is no command of the view (mous_in_3d's player_disp
+            // knows use, attack, look, get and talk) - nothing here (per user 2026-11-22: no walk placeholder any more).
 
             return;
         }
 
-        // The use key is the modern scheme's only (per user, 2026-11-06: E took things in the classic scheme too).
-        if (!lbClassic && lOControls[UWAct.ModernUse].WasPressedThisFrame())
-            fModernUse();
-        else if (!lbClassic && lOControls[UWAct.ModernLook].WasPressedThisFrame())
-            fLook();
+        // The use and look keys and the free pointer on the world are the modern scheme's only (per user, 2026-11-06: E
+        // took things in the classic scheme too).
+        if (!lbClassic)
+            fUpdateModernActions(lOControls, lOInventory);
     }
 
-    /// <summary>The thing on the pointer goes into the world, from the modern bags.</summary>
-    public void DropHeld(UWInventoryModel pOInventory)
+    // ------------------------------------------------- The modern scheme's way into the world, as the first game's
+
+    /// <summary>
+    /// THE MODERN SCHEME'S KEYS AND THE FREE POINTER ON THE WORLD AS THE FIRST GAME'S (UWModernWorldInput; UW2 plan, the
+    /// modern interface, "the same mechanisms as UW1", per user 2026-11-23 - until then E acted on the press and had no
+    /// hold, and the free pointer's click and drag on the world did nothing): Q looks (over a window at its slot), E
+    /// TAPPED does the default and acts on the release, E HELD uses directly (ModernUseHoldSeconds, the ring at the
+    /// crosshair), over a window E tapped uses the slot there; the free pointer's click on a thing opens its menu and its
+    /// drag takes the thing onto the pointer. The rules behind them stay this game's (fModernUse, fUseAt, fTake, fLookAt).
+    /// Nothing here while something hangs on the pointer.
+    /// </summary>
+    private void fUpdateModernActions(UWControls pOControls, UWInventoryModel pOInventory)
     {
-        fDrop(pOInventory);
+        if (pOInventory != null && pOInventory.CursorItem != null)
+        {
+            mOModernUse.Cancel();
+            mbWorldPress = false;
+
+            return;
+        }
+
+        bool lbOverUi = UWModernPointer.IsFree && UWPointer.HasMouse && UWModernUi.IsOverUi(UWPointer.Position);
+        UnityEngine.InputSystem.InputAction lOLook = pOControls[UWAct.ModernLook];
+
+        // Q: over a window the slot there (the bags first, then the action bar), else the world.
+        if (lOLook.WasPressedThisFrame() && !UWInput.PadPointerTakes(lOLook))
+        {
+            Vector2 lOAt = UWPointer.Position;
+
+            if (!lbOverUi)
+                fLook();
+            else if ((UWModernBags.Instance == null || !UWModernBags.Instance.TryLookAt(lOAt)) && UWModernActionBar.Instance != null)
+                UWModernActionBar.Instance.TryLookAt(lOAt);
+        }
+
+        fUpdateModernUseKey(pOControls[UWAct.ModernUse], lbOverUi);
+        fUpdateModernPointerWorld(pOInventory);
     }
 
-    /// <summary>The modern use key: a creature in front is talked to, what can be taken goes onto the pointer
-    /// with the bags open, a door opens or closes; the rest of using is the second game's rules (G4, built).</summary>
-    private void fModernUse()
+    /// <summary>How long E has to be held for the direct use (UWModernWorldInput's).</summary>
+    private const float ModernUseHoldSeconds = 0.4f;
+
+    /// <summary>E's tap and hold, the first game's UWHoldTap with its policy.</summary>
+    private readonly UWHoldTap mOModernUse = new UWHoldTap(ModernUseHoldSeconds, UWHoldTap.UseKey);
+
+    /// <summary>E went down with the free pointer over a window: its tap uses the slot there, its hold does nothing.</summary>
+    private bool mbModernUseOnUi;
+
+    /// <summary>How far the hold of E has come, 0 to 1, for the crosshair's ring; -1 while there is none to show.</summary>
+    public float UseHoldProgress => mOModernUse.HeldSeconds >= 0.1f && !mOModernUse.HoldDone && !mbModernUseOnUi
+        ? Mathf.Clamp01(mOModernUse.HeldSeconds / ModernUseHoldSeconds) : -1f;
+
+    private void fUpdateModernUseKey(UnityEngine.InputSystem.InputAction pOKey, bool pbOverUi)
     {
-        // A key or a lockpick waiting for its lock takes the use key as its click (G4 part A).
-        if (UWAttackUw2.Current != null && UWAttackUw2.Current.ApplyWaitingUseOn())
+        // The gamepad's pointer takes its A as the click (the PadPointer context).
+        if (pOKey.WasPressedThisFrame() && UWInput.PadPointerTakes(pOKey))
+        {
+            mOModernUse.Cancel();
+
+            return;
+        }
+
+        if (pOKey.WasPressedThisFrame())
+        {
+            // A key or a lockpick waiting for its lock (the classic page's wait) takes the use key as its click (G4 part A).
+            if (!pbOverUi && UWAttackUw2.Current != null && UWAttackUw2.Current.ApplyWaitingUseOn())
+            {
+                mOModernUse.Cancel();
+
+                return;
+            }
+
+            mOModernUse.Press(Time.unscaledTime);
+            mbModernUseOnUi = pbOverUi;
+
+            return;
+        }
+
+        if (!mOModernUse.IsPressed)
             return;
 
-        UWEntityInfo lOThing = fFirstEntity();
-        UWEntityInfo lOPickable = fPickableEntity(false);
+        // Begun on the world and the pointer went onto a window: that press is gone.
+        if (!mbModernUseOnUi && pbOverUi)
+        {
+            mOModernUse.Cancel();
+
+            return;
+        }
+
+        switch (mOModernUse.Update(pOKey.IsPressed(), pOKey.WasReleasedThisFrame(), Time.unscaledTime))
+        {
+            case UWHoldTap.ResultEnum.Hold:
+                if (!mbModernUseOnUi)
+                    fModernUse(true);
+
+                break;
+
+            case UWHoldTap.ResultEnum.Tap:
+                if (!mbModernUseOnUi)
+                    fModernUse(false);
+                else if (pbOverUi)
+                {
+                    Vector2 lOAt = UWPointer.Position;
+
+                    // The bags first, then the action bar (UWModernWorldInput.fUseAtUi).
+                    if ((UWModernBags.Instance == null || !UWModernBags.Instance.TryUseAt(lOAt)) && UWModernActionBar.Instance != null)
+                        UWModernActionBar.Instance.TryUseAt(lOAt);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Screen pixels the pointer moves before a press on the world becomes a drag (UWModernWorldInput's).</summary>
+    private const float WorldDragPixels = 6f;
+
+    private bool mbWorldPress;
+
+    private Vector2 mOWorldPressAt;
+
+    private UWEntityInfo mOWorldPressPickable;
+
+    private UWEntityInfo mOWorldPressThing;
+
+    private UWEntityInfo mOWorldPressBehind;
+
+    /// <summary>What a use from the menu works: the door or thing under the press, within the use's reach.</summary>
+    private UseTarget mOWorldPressUse;
+
+    /// <summary>
+    /// THE FREE POINTER ON THE WORLD (UWModernWorldInput.fUpdateModernPointerWorld): with the weapon put away, a CLICK on
+    /// a thing opens its MENU (UWModernBags.OpenWorldMenu: talk or use, pick up, look); held and DRAGGED it TAKES the
+    /// thing onto the pointer (the take's rules, fTake) and the bags carry it on (BeginWorldDrag). Not over a window, not
+    /// in the use mode, the split box or the menu, not while a spell waits for its click or the rune page is open.
+    /// </summary>
+    private void fUpdateModernPointerWorld(UWInventoryModel pOInventory)
+    {
+        if (!UWPointer.HasMouse || !UWModernPointer.IsFree || UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight
+            || UWModernBags.IsMenuOpen || UWModernBags.IsSplitting || UWModernQuestion.IsBlocking
+            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsingOrTookClick)
+            || (UWAttackUw2.Current != null && UWAttackUw2.Current.IsAnySpellWaiting) || mOScreen == null)
+        {
+            mbWorldPress = false;
+
+            return;
+        }
+
+        Vector2 lOPointer = UWPointer.Position;
+
+        if (UWMouseButtons.LeftPressed)
+        {
+            mbWorldPress = !UWModernUi.IsOverUi(lOPointer);
+
+            if (mbWorldPress)
+            {
+                mOWorldPressAt = lOPointer;
+                mOWorldPressPickable = fPickableEntity(false);
+                mOWorldPressThing = fWorldThingNow(out mOWorldPressBehind);
+                mOWorldPressUse = fUseTargetNow();
+            }
+
+            return;
+        }
+
+        if (!mbWorldPress)
+            return;
+
+        bool lbMoved = Vector2.Distance(lOPointer, mOWorldPressAt) >= WorldDragPixels;
+
+        if (UWMouseButtons.LeftHeld && lbMoved)
+        {
+            mbWorldPress = false;
+
+            if (mOWorldPressPickable != null && mOWorldPressPickable.CanBePickedUp && !fTalks(mOWorldPressPickable) && pOInventory != null)
+            {
+                fTake(mOWorldPressPickable, pOInventory, true);
+
+                if (pOInventory.CursorItem != null && UWModernBags.Instance != null)
+                    UWModernBags.Instance.BeginWorldDrag(mOWorldPressAt);
+            }
+
+            return;
+        }
+
+        if (!UWMouseButtons.LeftHeld)
+        {
+            mbWorldPress = false;
+
+            if (!lbMoved && mOWorldPressThing != null && mOWorldPressThing.ObjectData != null && UWModernBags.Instance != null)
+            {
+                bool lbTalks = fTalks(mOWorldPressThing);
+
+                UWModernBags.Instance.OpenWorldMenu(mOWorldPressThing, mOWorldPressBehind, lbTalks,
+                    mOWorldPressThing.CanBePickedUp && !lbTalks, mOWorldPressAt);
+            }
+        }
+    }
+
+    /// <summary>A creature or a wisp: talked to, not used or taken.</summary>
+    private static bool fTalks(UWEntityInfo pOThing)
+    {
+        return pOThing != null && pOThing.ObjectData != null && (pOThing.ObjectData is UWNpc || UWTalkRulesUw2.IsWisp(pOThing.ObjectData));
+    }
+
+    /// <summary>The thing a menu is for under the pointer (UWModernWorldInput.fWorldThingAt): the frontmost thing, or the
+    /// pickable one behind geometry; not a wall panel (a piece of wall).</summary>
+    private UWEntityInfo fWorldThingNow(out UWEntityInfo pOPickableBehind)
+    {
+        pOPickableBehind = null;
+
+        Camera lOCamera = UWViewpoint.Current;
+
+        if (lOCamera == null)
+            return null;
+
+        UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
+        UWEntityInfo lOFront = lOMeasured.Frontmost != null && lOMeasured.Frontmost.ObjectData != null ? lOMeasured.Frontmost : null;
+        UWEntityInfo lOTarget = lOFront ?? lOMeasured.Pickable;
+
+        if (lOTarget == null || lOTarget.ObjectData == null || UWModernWorldInput.IsWallPanel(lOTarget.ObjectData.ID))
+            return null;
+
+        pOPickableBehind = lOTarget == lOFront && lOMeasured.Pickable != lOFront ? lOMeasured.Pickable : null;
+
+        return lOTarget;
+    }
+
+    /// <summary>The world menu's Use and Talk (IUWModernWorld.UseThing): the direct use, as E held - a creature or a wisp
+    /// is talked to, anything else used where the click measured it (within the use's reach; beyond it "You cannot use
+    /// that.", as the Use command says there).</summary>
+    public void UseFromMenu(UWEntityInfo pOThing)
+    {
+        if (pOThing == null || pOThing.ObjectData == null)
+            return;
+
+        if (fTalks(pOThing))
+        {
+            if (mOScreen != null)
+                mOScreen.TalkTo(pOThing);
+
+            return;
+        }
+
+        UseTarget lOAt = mOWorldPressUse;
+        bool lbSame = lOAt.Thing == pOThing || (lOAt.Door != null && pOThing.GetComponentInParent<UWDoor>() == lOAt.Door);
+
+        fUseAt(lbSame ? lOAt : default(UseTarget), true);
+    }
+
+    /// <summary>The world menu's Look (IUWModernWorld.LookAt): the look at that thing, as Q at it.</summary>
+    public void LookAtThing(UWEntityInfo pOThing)
+    {
+        if (pOThing != null)
+            fLookAt(pOThing, null);
+    }
+
+    /// <summary>The world menu's Pick up and Split (IUWModernWorld.TakeToPointer): the take's rules, onto the pointer - the
+    /// whole, or piCount of a stack without asking.</summary>
+    public bool TakeToPointer(UWEntityInfo pOThing, int piCount = UWWorldPickup.WholeStack)
+    {
+        UWInventoryModel lOInventory = mOScreen != null ? mOScreen.Inventory : null;
+
+        if (pOThing == null || lOInventory == null || lOInventory.CursorItem != null)
+            return false;
+
+        fTake(pOThing, lOInventory, true, piCount);
+
+        return lOInventory.CursorItem != null;
+    }
+
+    /// <summary>
+    /// WHAT E WOULD DO with what the crosshair is on, for the pad's hint under it (UWModernWorldInput.GetCrosshairPadVerb):
+    /// fModernUse's tap without acting - "Talk" to a creature or a wisp, "Pick up" what can be taken, "Use" a door or a
+    /// thing in reach - and null where the tap does nothing; a closed secret door gives none, as the wall it looks like.
+    /// </summary>
+    public string CrosshairPadVerb()
+    {
+        if (!UWPointer.IsLookLocked)
+            return null;
+
+        if (fModernTalkPartner() != null)
+            return UWText.T("hud.crosshair.talk");
+
+        if (fPickableEntity(false) != null)
+            return UWText.T("hud.crosshair.pick_up");
+
+        UseTarget lOAt = fUseTargetNow();
+        UWObject lOData = lOAt.Door != null ? lOAt.Door.Data : lOAt.Thing != null ? lOAt.Thing.ObjectData : null;
+
+        // Only what the hand reaches offers its use (the ray goes to the full range since G10).
+        if (lOData == null || UWModernWorldInput.HidesFromCrosshair(lOData.ID) || !fUseReaches(lOAt, false))
+            return null;
+
+        return UWText.T("hud.crosshair.use");
+    }
+
+    /// <summary>The thing on the pointer goes into the world, from the modern bags: dropped or thrown by the point
+    /// the bags hand over, as the first game's (UWModernSessionUw1.DropOrThrowPointerItem). The system mouse is not
+    /// asked there: captured, it stands in the middle of the screen, and every drop was a throw from the centre (test
+    /// list 183, 2026-11-23).</summary>
+    public void DropHeld(UWInventoryModel pOInventory, Vector2 pOPointer)
+    {
+        fDropHeld(pOInventory, pOPointer);
+    }
+
+    /// <summary>The modern use key: a creature in front is talked to; TAPPED (the default) what can be taken goes into the
+    /// pack, else the door or thing in front is used; HELD (pbDirect) nothing is taken, the thing in front is used - a
+    /// barrel emptied where it stands, as the first game's E held. The using itself is the second game's rules.</summary>
+    private void fModernUse(bool pbDirect)
+    {
+        UWEntityInfo lOPartner = fModernTalkPartner();
+        UWEntityInfo lOPickable = pbDirect ? null : fPickableEntity(false);
 
         UWInventoryModel lOInventory = mOScreen != null ? mOScreen.Inventory : null;
 
-        if (lOThing != null && (lOThing.ObjectData is UWNpc || UWTalkRulesUw2.IsWisp(lOThing.ObjectData)) && mOScreen != null)
-            mOScreen.TalkTo(lOThing);
+        if (lOPartner != null && mOScreen != null)
+            mOScreen.TalkTo(lOPartner);
         else if (lOPickable != null && lOInventory != null)
         {
             fTake(lOPickable, lOInventory, true);
-
-            if (lOInventory.CursorItem != null)
-                mOScreen.OpenBags();
+            fStowTaken(lOInventory);
         }
         else
             fToggleDoor(true);
+    }
+
+    /// <summary>
+    /// WHO THE MODERN USE KEY TALKS TO: a creature or a wisp in front within the use's reach, else, with nothing nearer on
+    /// the ray, one as far as one sees (fTalkEntity) - as the first game's E (UWModernWorldInput.GetCrosshairPadVerb aims
+    /// with Interaction.AimAtCrosshair over the whole sight) and this screen's right drag (fBeginLookPress). Per user
+    /// 2026-11-26: standing far from a creature but in sight of it, E said nothing in UW2's modern scheme. Null when E
+    /// talks to nobody.
+    /// </summary>
+    private UWEntityInfo fModernTalkPartner()
+    {
+        UWEntityInfo lONear = fFirstEntity();
+
+        if (lONear != null)
+            return fTalks(lONear) ? lONear : null;
+
+        UWEntityInfo lOFar = fTalkEntity();
+
+        return fTalks(lOFar) ? lOFar : null;
+    }
+
+    /// <summary>
+    /// WHAT THE MODERN USE KEY TOOK GOES STRAIGHT INTO THE PACK, as on the first game (UWModernWorldInput: "straight
+    /// into the backpack, as there is no pointer to put it on"; UW2 plan, the modern interface's part U4b step 3,
+    /// 2026-11-23 - until then it stayed on the pointer and this screen's own bag cells opened). The take itself is
+    /// the rule's (fTake: reach, weight, theft, triggers); the model then finds the place, a like stack first. Only
+    /// where the pack has no room does the thing stay on the pointer, with the bag windows open and the pointer free
+    /// to deal with it.
+    /// </summary>
+    private void fStowTaken(UWInventoryModel pOInventory)
+    {
+        if (pOInventory.CursorItem == null)
+            return;
+
+        if (pOInventory.ReturnCursorItem(default(UWCursorOrigin), UWInventoryModel.ReturnEnum.OrAnywhere))
+        {
+            pOInventory.ApplyCarriedLight();
+
+            return;
+        }
+
+        if (mOScreen != null)
+            mOScreen.OpenBags();
     }
 
     /// <summary>
@@ -311,7 +705,7 @@ public class UWWalkUw2View : MonoBehaviour
 
     private void fFollowLookPress(UnityEngine.InputSystem.Mouse pOMouse, UWInventoryModel pOInventory)
     {
-        if (pOMouse == null || !pOMouse.rightButton.isPressed)
+        if (pOMouse == null || !UWPointer.Held(pOMouse.rightButton))
         {
             mbLookPending = false;
 
@@ -370,7 +764,7 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOCamera == null)
             return null;
 
-        UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(fPointerRay(lOCamera));
+        UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
 
         return lOMeasured.Pickable != null || !pbOrFrontmost ? lOMeasured.Pickable : lOMeasured.Frontmost;
     }
@@ -378,7 +772,7 @@ public class UWWalkUw2View : MonoBehaviour
     /// <summary>
     /// What the Talk command and a right drag talk to: the frontmost thing under the pointer as far as the light's band
     /// draws (TalkTo has no reach in the original; per user 2026-11-20) - the first game's aim (UWClassicWorldGesture:
-    /// UWWorldPicker.Measure's Frontmost within Interaction.IsWithinSight) and this walk's look (fLook) alike.
+    /// UWWorldPicker.Measure's Frontmost within Interaction.IsWithinSight) and this session's look (fLook) alike.
     /// </summary>
     private UWEntityInfo fTalkEntity()
     {
@@ -387,7 +781,7 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOCamera == null)
             return null;
 
-        UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(fPointerRay(lOCamera));
+        UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
         bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
             lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
 
@@ -419,18 +813,18 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOCamera == null)
             return new List<UWWorldPicker.Hit>();
 
-        return UWWorldPicker.Measure(fPointerRay(lOCamera), pfRange).Hits;
+        return fMeasureAtPointer(lOCamera, pfRange).Hits;
     }
 
     /// <summary>
     /// TAKING A THING FROM THE WORLD (player_3dget, the same in both games but for its strings and the
     /// second game's pressure plates): something that can be taken and lies within the hand's reach
-    /// (InPickRange, UWReachRules.CanReach; the terrain between is not tested yet) leaves its tile and
+    /// (InPickRange and BlockingTerrain, UWReachMeasure, since 2026-11-26 with the terrain between) leaves its tile and
     /// goes onto the pointer, a container with its contents; a stack asks how many first. The theft, the
     /// moonstone and the pick-up trigger are the second game's rules (built, fTakeCount). pbSay: Get says what it cannot
     /// take.
     /// </summary>
-    private void fTake(UWEntityInfo pOEntity, UWInventoryModel pOInventory, bool pbSay)
+    private void fTake(UWEntityInfo pOEntity, UWInventoryModel pOInventory, bool pbSay, int piCount = UWWorldPickup.WholeStack)
     {
         DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
         Camera lOCamera = UWViewpoint.Current;
@@ -449,20 +843,28 @@ public class UWWalkUw2View : MonoBehaviour
 
         UWObject lOItem = pOEntity.ObjectData;
         Vector3 lOFeet = UWPlayerThrow.GetFeet(lOCamera.transform);
-        int liPlayerX = UWTileQueries.WorldToEighths(lOFeet.x);
-        int liPlayerY = UWTileQueries.WorldToEighths(lOFeet.z);
 
-        if (!UWReachRules.CanReach(liPlayerX, liPlayerY, UWUnits.WorldToZPos(lOFeet.y),
-            UWReachRules.ToEighths(lOItem.TileX, lOItem.XPos), UWReachRules.ToEighths(lOItem.TileY, lOItem.YPos), lOItem.ZPos,
-            UWReachRules.GetPickupDistanceSquared(UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis), false))
+        UWReachMeasure.TargetGrid(lOItem, out int liItemX, out int liItemY, out int liItemZ);
+
+        UWReachMeasure.Result leReach = UWReachMeasure.Measure(mOLoader, lOFeet, liItemX, liItemY, liItemZ,
+            UWReachRules.GetPickupDistanceSquared(UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis),
+            false, UWReachMeasure.SwimLoweringUw2());
+
+        if (leReach != UWReachMeasure.Result.Reached)
         {
-            // "That is too far away to take." (string 0x6A of the second game's block 1).
-            UWGameScreenUw2.Say(UWText.Block(lOData, 1, TooFarToTakeString + 1, string.Empty));
+            // game_sprint(inrange + 0x6A): "That is too far away to take." out of range, "You cannot reach that." in range
+            // but past the terrain (uw2 ui/INTERACT.C:390; the second until 2026-11-26, duplication audit G10).
+            int liString = leReach == UWReachMeasure.Result.OutOfRange ? TooFarToTakeString : TooFarToTakeString + 1;
+
+            UWGameScreenUw2.Say(UWText.Block(lOData, 1, liString + 1, string.Empty));
 
             return;
         }
 
-        if (mOScreen == null || !mOScreen.AskCount(lOItem, piCount => fTakeCount(pOEntity, pOInventory, piCount)))
+        // A count given (the modern world menu's Split box) is taken without asking.
+        if (piCount > 0)
+            fTakeCount(pOEntity, pOInventory, System.Math.Min(piCount, UWStackRules.CountAtLeastOne(lOItem)));
+        else if (mOScreen == null || !mOScreen.AskCount(lOItem, piAsked => fTakeCount(pOEntity, pOInventory, piAsked)))
             fTakeCount(pOEntity, pOInventory, UWStackRules.CountAtLeastOne(lOItem));
     }
 
@@ -490,7 +892,7 @@ public class UWWalkUw2View : MonoBehaviour
             UWTriggerSystem.PlayerDidBadUw2(GuardedBookOwner, mOLoader, UWGameScreenUw2.Say);
         }
 
-        UWMoonstoneRules.OnTakenFromWorldSecondGame(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, lOItem,
+        UWMoonstoneRulesUw2.OnTakenFromWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, lOItem,
             mOLoader.CurrentLevelIndex + 1);
         UWTriggerSystem.PlayerGrabbedUw2(lOItem, mOLoader, UWGameScreenUw2.Say);
 
@@ -526,6 +928,9 @@ public class UWWalkUw2View : MonoBehaviour
 
     private const int NothingGet = 3;
 
+    /// <summary>look_nothing's how for the use command (0xA6 + 0: "You cannot use that.").</summary>
+    private const int NothingUse = 0;
+
     private const int CannotPickUpString = 0x6D;
 
     /// <summary>
@@ -537,7 +942,7 @@ public class UWWalkUw2View : MonoBehaviour
     /// </summary>
     private void fDrop(UWInventoryModel pOInventory)
     {
-        fDropHeld(pOInventory);
+        fDropHeld(pOInventory, UWPointer.Position);
     }
 
     /// <summary>punt_mouse_obj: what is on the pointer goes down.</summary>
@@ -546,10 +951,10 @@ public class UWWalkUw2View : MonoBehaviour
         UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
 
         if (lOInventory != null && lOInventory.CursorItem != null)
-            fDropHeld(lOInventory);
+            fDropHeld(lOInventory, UWPointer.Position);
     }
 
-    private void fDropHeld(UWInventoryModel pOInventory)
+    private void fDropHeld(UWInventoryModel pOInventory, Vector2 pOPointer)
     {
         DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
         Camera lOCamera = UWViewpoint.Current;
@@ -558,7 +963,7 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOData == null || lOCamera == null || lOItem == null)
             return;
 
-        if (fTryThrow(pOInventory, lOItem, lOCamera.transform))
+        if (fTryThrow(pOInventory, lOItem, lOCamera.transform, pOPointer))
             return;
 
         bool lbFits = UWPlayerThrow.TryFindDropSpot(lOItem, lOCamera.transform, mOLoader, out Vector3 lOSpot);
@@ -584,16 +989,12 @@ public class UWWalkUw2View : MonoBehaviour
         UWTriggerSystem.CheckPlatesUw2(lOItem.TileX, lOItem.TileY, lOItem.ZPos, UWTrapRulesUw2.EnterMode, mOLoader, UWTrapRules.Setter.Thing);
     }
 
-    private bool fTryThrow(UWInventoryModel pOInventory, UWObject pOItem, Transform pOCamera)
+    private bool fTryThrow(UWInventoryModel pOInventory, UWObject pOItem, Transform pOCamera, Vector2 pOPointer)
     {
-        UnityEngine.InputSystem.Mouse lOMouse = UnityEngine.InputSystem.Mouse.current;
-
         if (UWGameScreenUw2.Current == null || UWAttackUw2.Current == null)
             return false;
 
-        Vector2 lOPointer = UWGameScreenUw2.IsClassicActive || lOMouse == null ? UWPointer.Position : lOMouse.position.ReadValue();
-
-        UWGameScreenUw2.Current.PointerInMissileWindow(lOPointer, out int liX, out int liY);
+        UWGameScreenUw2.Current.PointerInMissileWindow(pOPointer, out int liX, out int liY);
 
         if (!UWPlayerThrow.TryThrowUw2(pOItem, liX, liY, pOCamera, mOLoader, UWAttackUw2.Current))
             return false;
@@ -609,7 +1010,7 @@ public class UWWalkUw2View : MonoBehaviour
     /// place of player->moonstones (UWMoonstoneRules, G4 rest part 3b).</summary>
     private void fNoteMoonstone(UWObject pOItem)
     {
-        UWMoonstoneRules.OnPutIntoWorldSecondGame(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, pOItem,
+        UWMoonstoneRulesUw2.OnPutIntoWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, pOItem,
             mOLoader.CurrentLevelIndex + 1);
     }
 
@@ -625,6 +1026,74 @@ public class UWWalkUw2View : MonoBehaviour
             : pOCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
     }
 
+    /// <summary>
+    /// THE POINTER'S MEASUREMENT AS pick_3d MAKES IT (UW2 beta gate, 2026-11-25; uw2 ui/INTERACT.C pick_3d and check_around):
+    /// the thing drawn under the pointer, and on the classic screen, where the pointer lands on a wall or the floor, the
+    /// first thing found on a square spiral round it up to nine of the original's pixels out - the original reads its pick
+    /// buffer so, and a click beside a small thing on the floor takes it. The second game only (Underworld Exhumed: the
+    /// first has no check_around); the modern scheme keeps the first game's crosshair and pointer (the same mechanisms).
+    /// The spiral is check_around's walk: from the pointer one step down, then turning, r steps on the r-th leg, 45 places;
+    /// a step is one of the original's rows or columns of the view on the screen (its window may be widened, UWClassicWide).
+    /// </summary>
+    private static UWWorldPicker.Measurement fMeasureAtPointer(Camera pOCamera, float pfRange = UWWorldPicker.Range)
+    {
+        UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(fPointerRay(pOCamera), pfRange);
+
+        // Only on a wall or the floor (the pick buffer's texture colours): a thing, a door or nothing at all stays as it is.
+        if (!UWGameScreenUw2.IsClassicActive || !lOMeasured.HasFrontmost || lOMeasured.Frontmost != null)
+            return lOMeasured;
+
+        Rect lOView = pOCamera.pixelRect;
+
+        if (lOView.width <= 0f || lOView.height <= 0f)
+            return lOMeasured;
+
+        float lfColumn = lOView.width / (UWClassicLayoutUw2.Frame.ViewWindowWidth + UWClassicWide.Extra);
+        float lfRow = lOView.height / UWClassicLayoutUw2.Frame.ViewWindowHeight;
+        Vector2 lOAt = UWPointer.Position;
+        int liX = 0;
+        int liY = 0;
+        int liStepX = 0;
+        int liStepY = 1;
+
+        for (int liLeg = 1; liLeg <= AroundReach; liLeg++)
+        {
+            for (int liStep = 0; liStep < liLeg; liStep++)
+            {
+                liX += liStepX;
+                liY += liStepY;
+
+                // The original's rows count down the screen, ours up.
+                Vector2 lOPoint = lOAt + new Vector2(liX * lfColumn, -liY * lfRow);
+
+                if (!lOView.Contains(lOPoint))
+                    continue;
+
+                UWWorldPicker.Measurement lOAround = UWWorldPicker.Measure(pOCamera.ScreenPointToRay(lOPoint), pfRange);
+
+                if (lOAround.Frontmost != null && lOAround.Frontmost.ObjectData != null)
+                    return lOAround;
+            }
+
+            // Turn: a step along x becomes one up the other way, one along y becomes one along x.
+            if (liStepX != 0)
+            {
+                liStepY = -liStepX;
+                liStepX = 0;
+            }
+            else
+            {
+                liStepX = liStepY;
+                liStepY = 0;
+            }
+        }
+
+        return lOMeasured;
+    }
+
+    /// <summary>check_around's reach: legs of 1 to 9 steps.</summary>
+    private const int AroundReach = 9;
+
     /// <summary>What a use aims at: the frontmost door or thing under the pointer within DoorReach (pick_3d).</summary>
     private struct UseTarget
     {
@@ -637,12 +1106,11 @@ public class UWWalkUw2View : MonoBehaviour
     /// anywhere along the ray came first; now the frontmost wins, so a switch beside a door is the switch.</summary>
     private UseTarget fUseTargetNow()
     {
-        // TELEKINESIS LIFTS THE USE'S REACH (UWReachRules.GetDistanceSquared, the original's pick distance 0 for "any"):
-        // the switches high on the wall of the Scintillus pillar hall (level 43) are worked with it, and the ray stopped
-        // at DoorReach (per user, 2026-11-16). Taking had it since 2026-11-11 (fPickableEntity).
-        bool lbTelekinesis = UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis;
-
-        foreach (UWWorldPicker.Hit lOHit in fMeasuredHits(lbTelekinesis ? UWWorldPicker.Range : DoorReach))
+        // pick_3d finds what the pointer shows at any distance; InPickRange and BlockingTerrain judge it afterwards
+        // (fUseAt, UWReachMeasure): "You are unable to use that from here." Until 2026-11-26 the ray ended at DoorReach
+        // and nothing was said beyond it (duplication audit G10). A wall or floor of the level ends the search: nothing
+        // behind it is used.
+        foreach (UWWorldPicker.Hit lOHit in fMeasuredHits(UWWorldPicker.Range))
         {
             UWDoor lODoor = lOHit.Raw.collider.GetComponentInParent<UWDoor>();
 
@@ -652,12 +1120,51 @@ public class UWWalkUw2View : MonoBehaviour
             if (lOHit.Entity != null && lOHit.Entity.ObjectData != null)
                 return new UseTarget { Thing = lOHit.Entity };
 
-            // Over the long reach a wall or floor of the level ends the search: nothing behind it is used.
-            if (lbTelekinesis && lOHit.Raw.collider.GetComponent<UnderworldRevisited.Build.UWLevelChunk>() != null)
+            if (lOHit.Raw.collider.GetComponent<UnderworldRevisited.Build.UWLevelChunk>() != null)
                 break;
         }
 
         return default(UseTarget);
+    }
+
+    /// <summary>"You are unable to use that from here." (string 0xC8 of block 1; player_3duse).</summary>
+    public const int UnableToUseFromHereString = 0xC8;
+
+    /// <summary>The texture map objects (0x16E, 0x16F) say nothing when out of reach (player_3duse).</summary>
+    private const int TextureMapObjectId = 0x16E;
+
+    /// <summary>
+    /// player_3duse's test (uw2 ui/INTERACT.C:448-455): the door or thing within the hand's reach (PickDist, which
+    /// Telekinesis lifts) and no terrain between, else "You are unable to use that from here." - but for the texture map
+    /// objects, which stay silent. True when the use may go on.
+    /// </summary>
+    private bool fUseReaches(UseTarget pOTarget, bool pbSay)
+    {
+        UWObject lOData = pOTarget.Door != null ? pOTarget.Door.Data : pOTarget.Thing != null ? pOTarget.Thing.ObjectData : null;
+        Camera lOCamera = UWViewpoint.Current;
+
+        if (lOData == null || lOCamera == null || mOLoader == null)
+            return true;
+
+        bool lbTelekinesis = UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis;
+        int liX, liY, liZ;
+
+        if (pOTarget.Door != null)
+            UWReachMeasure.TargetGrid(lOData, out liX, out liY, out liZ);
+        else
+            UWReachMeasure.TargetGrid(pOTarget.Thing, out liX, out liY, out liZ);
+
+        if (UWReachMeasure.Measure(mOLoader, UWPlayerThrow.GetFeet(lOCamera.transform), liX, liY, liZ,
+                UWReachRules.GetDistanceSquared(false, lbTelekinesis), false, UWReachMeasure.SwimLoweringUw2())
+            == UWReachMeasure.Result.Reached)
+            return true;
+
+        DataImport lOGame = mOLoader.UWDataImporter;
+
+        if (pbSay && (lOData.ID & 0x1FE) != TextureMapObjectId && lOGame != null)
+            UWGameScreenUw2.Say(UWText.Block(lOGame, 1, UnableToUseFromHereString + 1, string.Empty));
+
+        return false;
     }
 
     /// <summary>The Use command and the modern use: the door or thing under the pointer now.</summary>
@@ -679,26 +1186,46 @@ public class UWWalkUw2View : MonoBehaviour
     /// step (UWUseRulesUw2); another wall picture is looked at. Every use ends with checkTrap(who, obj, 4) - its use
     /// triggers. pbSayOther: a use not built yet says so.
     /// </summary>
-    private void fUseAt(UseTarget pOTarget, bool pbSayOther)
+    /// <summary>A door used as a click on it would (the smoke run, 2026-11-29): the reach, the lock, the spikes.</summary>
+    internal void UseDoor(UWDoor pODoor)
     {
+        fUseAt(new UseTarget { Door = pODoor }, true);
+    }
+
+    private void fUseAt(UseTarget pOTarget, bool pbSayOther, bool pbByHand = true)
+    {
+        // The hand's reach first (player_3duse); a rule that works a thing from afar (UseThing) does not ask.
+        if (pbByHand && !fUseReaches(pOTarget, true))
+            return;
+
         UWDoor lODoor = pOTarget.Door;
 
         if (lODoor != null)
         {
+            // THE MODERN SCHEME'S AUTOMATIC KEY (part U4e step 2, the first game's UWWorldUse.fTryUseDoor): a carried key
+            // that fits unlocks the closed door through the lock rule and names itself, then the door opens.
+            DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
+            UWObject lOKey = lODoor.IsClosed && lODoor.IsLocked && UWWorldUse.KeyUsedAutomatically && mOScreen != null
+                ? UWLockUseUw2.KeyAtHand(lODoor, mOScreen.Inventory, mOLoader) : null;
+
+            if (lOKey != null && UWLockUseUw2.UnlockDoorWithKey(lOKey, lODoor))
+            {
+                if (lOData != null)
+                    UWGameScreenUw2.Say(UWText.Sentence(lOData, "msg.door.unlocked_with", UWText.TheObject(lOData, lOKey.ID, UWGrammarCase.Dative)));
+            }
+
             if (lODoor.IsLocked)
             {
-                DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
-
                 UWGameScreenUw2.Say(lODoor.Data != null && lOData != null
-                    ? UWItemMessages.IsLocked(lOData, lODoor.Data.ID) : UWText.T("hud.walk.door_locked"));
+                    ? UWItemMessages.IsLocked(lOData, lODoor.Data.ID) : UWText.T("hud.uw2.door_locked"));
                 UWAudioService.PlayEffect(LockedDoorSound);
             }
             else
                 lODoor.Toggle(UWTrapRules.Setter.Player);
 
-            // UseObj's checkTrap with mode 4 after the use, locked or not (G3 part H4).
+            // UseObj's checkTrap with mode 4 after the use, locked or not (G3 part H4), and its checkSpell (G20).
             if (lODoor.Data != null)
-                UWTriggerSystem.CheckTrapUw2(lODoor.Data, UWTrapRulesUw2.UseMode, lODoor.Data.TileX, lODoor.Data.TileY, mOLoader);
+                fAfterUse(lODoor.Data);
 
             return;
         }
@@ -706,10 +1233,16 @@ public class UWWalkUw2View : MonoBehaviour
         UWEntityInfo lOThing = pOTarget.Thing;
         UWObject lOObject = lOThing != null ? lOThing.ObjectData : null;
 
+        // NOTHING UNDER THE POINTER (a wall, the floor): look_nothing with how 0, "You cannot use that." (per user
+        // 2026-11-22: ours still said "Not yet in the walk through Ultima Underworld II.").
         if (lOObject == null)
         {
             if (pbSayOther)
-                UWGameScreenUw2.Say(UWText.T("hud.walk.not_yet"));
+            {
+                DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
+
+                UWGameScreenUw2.Say(UWText.Block(lOData, 1, UWTalkRulesUw2.NothingFirstString + NothingUse + 1, string.Empty));
+            }
 
             return;
         }
@@ -718,14 +1251,18 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOObject.ID == UWSleepUw2.BedObjectId && UWSleepUw2.Current != null)
         {
             UWSleepUw2.Current.InBed();
-            UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
+            fAfterUse(lOObject);
 
             return;
         }
 
-        // UseRect's switches, the lever and the switch picture, their use triggers with them.
+        // UseRect's switches, the lever and the switch picture, their use triggers with them; then UseObj's checkSpell (G20).
         if (UWTriggerSystem.UseWallControlUw2(lOObject, mOLoader))
+        {
+            fCheckSpellInWorld(lOObject);
+
             return;
+        }
 
         // UseRect's minor 1 (uses part 2, 2026-11-18): a barrel or a chest not marked as a quantity is emptied as a
         // container (UseCont with how 0), and its owner, if it can have one, counts it once more (player_did_bad after
@@ -740,7 +1277,7 @@ public class UWWalkUw2View : MonoBehaviour
                 && lOData.CommonObjectProperties.TryGet(lOObject.ID, out UWCommonObjectProperties.Entry lOEntry) && lOEntry.CanHaveOwner)
                 UWTriggerSystem.PlayerDidBadUw2(lOObject.Owner, mOLoader, UWGameScreenUw2.Say);
 
-            UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
+            fAfterUse(lOObject);
 
             return;
         }
@@ -751,7 +1288,7 @@ public class UWWalkUw2View : MonoBehaviour
             UWWorld lOWorld = UWWorld.Of(mOLoader);
 
             if (lOWorld != null && UWVitalsUw2.Current != null)
-                UWRuneRulesUw2.Touch(lOObject, null, new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader, lOWorld.Presentation));
+                UWRuneRulesUw2.Touch(lOObject, null, new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader, UWSleepUw2.ScrollOf(lOWorld)));
 
             return;
         }
@@ -759,7 +1296,7 @@ public class UWWalkUw2View : MonoBehaviour
         // UseUtil in the world: the anvil and the pole ask for their target (UWToolUseUw2.UseInWorld).
         if (UWToolUseUw2.UseInWorld(lOObject, mOLoader.UWDataImporter, mOScreen != null ? mOScreen.Inventory : null))
         {
-            UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
+            fAfterUse(lOObject);
 
             return;
         }
@@ -768,7 +1305,7 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOObject.GetCategory() == UWObject.ObjectCategoryEnum.Containers)
         {
             fDumpTheBag(lOThing);
-            UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
+            fAfterUse(lOObject);
 
             return;
         }
@@ -780,7 +1317,7 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOFountain != null)
         {
             fUseFountain(lOFountain);
-            UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
+            fAfterUse(lOObject);
 
             return;
         }
@@ -789,20 +1326,49 @@ public class UWWalkUw2View : MonoBehaviour
         if ((lOObject.ID & 0x1F0) == UWReadRulesUw2.FirstReadable)
             return;
 
-        // UseRect's minor 2: any other wall picture is looked at (RectLook).
-        if ((lOObject.ID & 0x1F0) == WallPictureClass && UWAttackUw2.Current != null && UWAttackUw2.Current.Look != null)
-            UWAttackUw2.Current.Look.LookAtTarget(lOThing, null);
+        // UseRect's minor 2: any other wall picture goes to RectLook with look -1 (USEITEMS.C:913), which speaks only for
+        // a bridge, a gravestone and a plaque (classes 4, 5, 6); a wall panel (14, 15) - a secret wall, per user
+        // 2026-11-22 on UW2 level 52 at 32/43: ours said "You see ...", the original nothing - and the rest stay silent.
+        if ((lOObject.ID & 0x1F0) == WallPictureClass)
+        {
+            int liInClass = lOObject.ID & 0xF;
+
+            if (liInClass >= RectLookFirstSpeaking && liInClass <= RectLookLastSpeaking && UWAttackUw2.Current != null
+                && UWAttackUw2.Current.Look != null)
+                UWAttackUw2.Current.Look.LookAtTarget(lOThing, null);
+        }
         // UseLight in the world: "Lights may only be used if equipped."
         else if (UWObjectMechanics.IsAnyLight(lOObject.ID))
             UWGameScreenUw2.Say(UWText.Block(mOLoader.UWDataImporter, 1, LightsEquippedString + 1, string.Empty));
 
         // ANY OTHER THING (2026-11-18: until then "Not yet in the walk"): UseObj's checkTrap with mode 4 and checkSpell,
         // the thing itself casting on the player without the wait between casts; nothing is said.
-        UWTriggerSystem.CheckTrapUw2(lOObject, UWTrapRulesUw2.UseMode, lOObject.TileX, lOObject.TileY, mOLoader);
-
-        if (UWGameScreenUw2.Current != null && mOLoader.CurrentLevel != null)
-            UWCarriedSpellRulesUw2.CheckSpellInWorld(lOObject, mOLoader.CurrentLevel.Masterlist, UWGameScreenUw2.Current.CastOnPlayer);
+        fAfterUse(lOObject);
     }
+
+    /// <summary>
+    /// WHAT UseObj DOES AFTER EVERY HANDLER (uw2 obj/OBJUSE.C:142-146): checkTrap with mode 4, then checkSpell - the thing
+    /// itself casting on the player, without the wait between casts. Cleanup plan 2, G20 (2026-11-26): until then only the
+    /// last branch of fUseAt cast; a door, the bed, a switch, a barrel or chest, a tool, a container and a fountain only
+    /// ran their traps. The wand, food, books and the runes have no such tail in the original either (UseObj's trap flag).
+    /// </summary>
+    private void fAfterUse(UWObject pOObject)
+    {
+        UWTriggerSystem.CheckTrapUw2(pOObject, UWTrapRulesUw2.UseMode, pOObject.TileX, pOObject.TileY, mOLoader);
+        fCheckSpellInWorld(pOObject);
+    }
+
+    /// <summary>UseObj's checkSpell for a thing used in the world (how 0, UWCarriedSpellRulesUw2.CheckSpellInWorld).</summary>
+    private void fCheckSpellInWorld(UWObject pOObject)
+    {
+        if (UWGameScreenUw2.Current != null && mOLoader.CurrentLevel != null)
+            UWCarriedSpellRulesUw2.CheckSpellInWorld(pOObject, mOLoader.CurrentLevel.Masterlist, UWGameScreenUw2.Current.CastOnPlayer);
+    }
+
+    /// <summary>RectLook's classes that speak when used (look -1): the bridge 4, the gravestone 5, the plaque 6.</summary>
+    private const int RectLookFirstSpeaking = 4;
+
+    private const int RectLookLastSpeaking = 6;
 
     /// <summary>"Lights may only be used if equipped." (UseLight with how 0, 0x89).</summary>
     private const int LightsEquippedString = 0x89;
@@ -816,7 +1382,7 @@ public class UWWalkUw2View : MonoBehaviour
     public void UseThing(UWEntityInfo pOThing)
     {
         if (pOThing != null)
-            fUseAt(new UseTarget { Thing = pOThing }, false);
+            fUseAt(new UseTarget { Thing = pOThing }, false, false);
     }
 
     /// <summary>
@@ -841,13 +1407,34 @@ public class UWWalkUw2View : MonoBehaviour
             return;
         }
 
+        DumpTheBag(pOEntity, true);
+    }
+
+    /// <summary>
+    /// DumpTheBag (uw2 obj/USEITEMS.C:816): the bag's whole chain goes down around it, the owner of a container that can
+    /// have one counts it as a bad deed, and with pbToPlayer "You empty the &lt;name&gt;." or "The &lt;name&gt; is empty.". No
+    /// lock test: that is UseCont's. Without pbToPlayer for a bag burnt or struck to pieces (remove_object, uw2
+    /// combat/DAMAGE.C:126; duplication audit G17, 2026-11-26 - until then its contents went with it).
+    /// </summary>
+    public void DumpTheBag(UWEntityInfo pOEntity, bool pbToPlayer)
+    {
+        DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
+        UWObject lOBag = pOEntity != null ? pOEntity.ObjectData : null;
+
+        if (lOData == null || lOBag == null || mOLoader.CurrentLevel == null)
+            return;
+
+        lOBag.EnsureContentsLoaded(mOLoader.CurrentLevel.Masterlist);
+
         int liOwner = lOData.CommonObjectProperties != null && lOData.CommonObjectProperties.TryGet(lOBag.ID, out UWCommonObjectProperties.Entry lOEntry)
             && lOEntry.CanHaveOwner ? lOBag.Owner : 0;
         int liDumped = UWSpill.Apply(mOLoader, lOBag, UWSpillRules.Partition(lOBag.Contents, UWSpillRules.LocksFreedOnSpill(UWGame.Uw2)), pOEntity.transform.position,
             mOLoader.WorldPositionToTile(pOEntity.transform.position), true);
 
         UWTriggerSystem.PlayerDidBadUw2(liOwner, mOLoader, UWGameScreenUw2.Say);
-        UWGameScreenUw2.Say(liDumped > 0 ? UWItemMessages.Emptied(lOData, lOBag.ID) : UWItemMessages.IsEmpty(lOData, lOBag.ID));
+
+        if (pbToPlayer)
+            UWGameScreenUw2.Say(liDumped > 0 ? UWItemMessages.Emptied(lOData, lOBag.ID) : UWItemMessages.IsEmpty(lOData, lOBag.ID));
     }
 
     /// <summary>
@@ -856,7 +1443,7 @@ public class UWWalkUw2View : MonoBehaviour
     /// (remove_lock(obj, 0)) and uses the chest with no one (UseCont(0, obj, 0)): a second lock still locked says "The
     /// chest is locked." and keeps the contents, else DumpTheBag spills them (its own remove_lock(cont, 1) first) and
     /// counts as theft from the owner; nothing is said. A chest with the door-direction bit only breaks. Until then the
-    /// spill went through the first game's Interaction, which the second game's walk does not have, and the contents
+    /// spill went through the first game's Interaction, which the second game's session does not have, and the contents
     /// went with the chest.
     /// </summary>
     public void SpillDestroyedContainer(UWEntityInfo pOEntity)
@@ -942,7 +1529,7 @@ public class UWWalkUw2View : MonoBehaviour
         UWGameScreenUw2.Say(UWText.Block(lOData, 1, liLine, string.Empty));
     }
 
-    /// <summary>The look of the walk: the first game's picker and look (player_3dlook), the thing in front or the
+    /// <summary>The look of the session: the first game's picker and look (player_3dlook), the thing in front or the
     /// texture behind nothing; what the light's band does not draw is not there (Interaction.IsWithinSight).</summary>
     private void fLook()
     {
@@ -951,12 +1538,21 @@ public class UWWalkUw2View : MonoBehaviour
         if (lOCamera == null || UWAttackUw2.Current == null)
             return;
 
-        UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(fPointerRay(lOCamera));
+        UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
         bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
             lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
         UWEntityInfo lOThing = lbSeen ? lOMeasured.Frontmost : null;
         string lsChunk = lbSeen && lOThing == null
             ? Interaction.ChunkDescriptionAt(mOLoader != null ? mOLoader.UWDataImporter : null, lOMeasured.FrontmostHit) : null;
+
+        fLookAt(lOThing, lsChunk);
+    }
+
+    /// <summary>player_3dlook on a thing (or a piece of the level): the look, the trap search, the look triggers.</summary>
+    private void fLookAt(UWEntityInfo lOThing, string lsChunk)
+    {
+        if (UWAttackUw2.Current == null)
+            return;
 
         UWAttackUw2.Current.Look.LookAtTarget(lOThing, lsChunk);
 
@@ -967,15 +1563,22 @@ public class UWWalkUw2View : MonoBehaviour
         // THE TRAP SEARCH (player_3dlook, G3 part H2): with Look lit on the command bar - or the modern look key, the
         // deliberate look as in the first game (UWUiSchemePolicy.TrapSearchNeedsLookMode) - a Search roll against
         // 10 + twice the world finds a trap in the thing's chain and asks whether to disarm it.
-        if (lOThing != null && lOThing.ObjectData != null && mOScreen != null
-            && (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Look || !UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode))
-            fSearchForTrap(lOThing.ObjectData);
-
         // checkTrap with mode 5 after every look (player_3dlook): the thing's look triggers, a hidden one only for the
-        // Search its z asks (G3 part H4).
-        if (lOThing != null && lOThing.ObjectData != null)
-            UWTriggerSystem.CheckTrapUw2(lOThing.ObjectData, UWTrapRulesUw2.LookMode, lOThing.ObjectData.TileX, lOThing.ObjectData.TileY,
-                mOLoader, UWTrapRules.Setter.Player, fSearchSkill());
+        // Search its z asks (G3 part H4) - AFTER the trap question's answer (uw2 ui/INTERACT.C:426-437: wyorn stands the
+        // game until then; 2026-11-29, until then it fired while the question was still open).
+        if (lOThing == null || lOThing.ObjectData == null)
+            return;
+
+        UWObject lOData = lOThing.ObjectData;
+        System.Action lFLookTrigger = () => UWTriggerSystem.CheckTrapUw2(lOData, UWTrapRulesUw2.LookMode, lOData.TileX, lOData.TileY,
+            mOLoader, UWTrapRules.Setter.Player, fSearchSkill());
+
+        if (mOScreen != null
+            && (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Look || !UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode)
+            && fSearchForTrap(lOData, lFLookTrigger))
+            return;
+
+        lFLookTrigger();
     }
 
     /// <summary>The player's Search, 0 without vitals.</summary>
@@ -986,25 +1589,28 @@ public class UWWalkUw2View : MonoBehaviour
     }
 
     /// <summary>DetectedTrap(thing, Search) &gt; 0: "You found a trap! Do you wish to try to disarm it?", and on yes
-    /// RemoveTrap(thing, Traps) (UWTrapRulesUw2).</summary>
-    private void fSearchForTrap(UWObject pOThing)
+    /// RemoveTrap(thing, Traps) (UWTrapRulesUw2). True when the question was asked: pAfter runs once it is answered (Escape
+    /// answers no), after the disarm.</summary>
+    private bool fSearchForTrap(UWObject pOThing, System.Action pAfter)
     {
         UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
         UWLevel lOLevel = mOLoader != null ? mOLoader.CurrentLevel : null;
 
         if (lOVitals == null || lOLevel == null || UWGameScreenUw2.IsAskingYesNo)
-            return;
+            return false;
 
         UWSkillCheck.ResultEnum? leFound = UWTrapRulesUw2.DetectTrap(pOThing, lOLevel.Masterlist,
             lOVitals.GetSkill(UWPlayerData.Skill.Search), mOLoader.CurrentLevelIndex + 1);
 
         if (!leFound.HasValue || !UWSkillCheck.IsSuccess(leFound.Value))
-            return;
+            return false;
 
-        mOScreen.AskYesNo(UWText.General(mOLoader.UWDataImporter, UWTrapRulesUw2.TrapFoundString), pbYes =>
+        return mOScreen.AskYesNo(UWText.General(mOLoader.UWDataImporter, UWTrapRulesUw2.TrapFoundString), pbYes =>
         {
             if (pbYes && UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
                 UWTriggerSystem.RemoveTrapUw2(pOThing, UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Traps), mOLoader);
+
+            pAfter?.Invoke();
         });
     }
 
@@ -1013,7 +1619,7 @@ public class UWWalkUw2View : MonoBehaviour
     {
         DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
 
-        return mOLighting != null && lOData != null && lOData.Shades != null && lOData.Shades.TryGet(mOLighting.LightLevel, out UWShades.Entry lOShade)
+        return mOLighting != null && lOData != null && lOData.Shades != null && lOData.Shades.TryGet(mOLighting.GameLightLevel, out UWShades.Entry lOShade)
             ? lOShade.ViewingDistance : UWExplorationRules.RenderBandMaxDepth;
     }
 

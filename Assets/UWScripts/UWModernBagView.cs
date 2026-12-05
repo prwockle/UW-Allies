@@ -139,7 +139,7 @@ internal sealed class UWModernBagView
 
         fEnsureArt();
 
-        UWInventory lOInventory = mOBags.Inventory;
+        UWInventoryModel lOInventory = mOBags.Inventory;
         DataImport lOData = mOBags.Data;
         UWModernBagPages lOPages = mOBags.Pages;
         UWModernOpenBags lOOpen = mOBags.OpenBags;
@@ -251,7 +251,8 @@ internal sealed class UWModernBagView
         UWModernLayout.Report(UWModernLayout.ElementEnum.Bags, lOPlaced);
 
         int liCarried = lOInventory.GetCarriedTenthStones(lOData.CommonObjectProperties);
-        int liMax = lOData.InitialPlayer != null ? lOData.InitialPlayer.MaxWeight : 0;
+        // The game's own most (IUWModernCharacter.MaxLoad; the first game's player data alone until stage U5 step 3).
+        int liMax = UWModernUi.Session != null ? UWModernUi.Session.Character.MaxLoad : 0;
         string lsLoad = UWText.F("hud.bag.weight_of", UWInventoryWeight.Format(liCarried), UWInventoryWeight.Format(liMax));
 
         lOPages.LayoutWindow(lOPack, 2, lfRight, lfBottom, -1, UWText.T("hud.bag.backpack"), lsLoad);
@@ -389,7 +390,7 @@ internal sealed class UWModernBagView
     }
 
     /// <summary>The name and the weight of the thing under the pointer.</summary>
-    internal void UpdateTooltip(UWInventory pOInventory, DataImport pOData)
+    internal void UpdateTooltip(UWInventoryModel pOInventory, DataImport pOData)
     {
         UWObject lOItem = null;
         Vector2 lOPointer = Vector2.zero;
@@ -455,6 +456,10 @@ internal sealed class UWModernBagView
         psTalisman = null;
         pbCursed = false;
 
+        // BOTH GAMES (per user 2026-11-29: the second game's tooltip named an identified wand "Wand" while its look said
+        // "a wand of Mending with 4 full charges"): from 2026-11-23 the second game kept the plain name here until its
+        // own tables were wired in; the look reads both games through the same ones since (UWEnchantment with the data's
+        // strings, no talismans on the second game - UWTalismans asks its variant), and so does this.
         if (!UWLoreCheck.CanBeIdentified(pOItem, pOData.CommonObjectProperties)
             || (pOItem.Heading & 0x3) != UWLoreCheck.ResultNamed)
             return string.Empty;
@@ -467,9 +472,8 @@ internal sealed class UWModernBagView
             return string.Empty;
         }
 
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        List<UWObject> lOObjects = pOData.IsSavegame && pOData.InitialPlayer != null ? pOData.InitialPlayer.InventoryRecords
-            : lOLoader != null && lOLoader.CurrentLevel != null ? lOLoader.CurrentLevel.Masterlist : null;
+        // The list the look reads (IUWModernInventory.ItemRecords): the first game's as before, the second game's workspace.
+        List<UWObject> lOObjects = UWModernUi.Session != null ? UWModernUi.Session.Inventory.ItemRecords : null;
         UWEnchantment.Result lOEnchantment = UWEnchantment.Get(pOItem, lOObjects, pOData.Strings);
         string lsEffect = string.Empty;
 
@@ -497,7 +501,7 @@ internal sealed class UWModernBagView
         if (mOSlotArt.IsCurrent(lOStamp))
             return;
 
-        mOSlotArt.Set(lOStamp, UWModernHudArt.BuildPartSlot(UWModernLayout.ElementEnum.Bags, mOBags.Data.Textures, mOBags.Ui.TextureFilterMode));
+        mOSlotArt.Set(lOStamp, UWModernHudArt.BuildPartSlot(UWModernLayout.ElementEnum.Bags, mOBags.Data.Textures, UWModernUi.Filter));
 
         if (mODiscTexture == null)
             mODiscTexture = fBuildCircle(64, 29f, 3.5f, UWModernPalette.BadgeFill, UWModernPalette.Gold);
@@ -552,6 +556,6 @@ internal sealed class UWModernBagView
         mOBags.Drag.BuildPointerItem(mORoot);
 
         mOTooltipBack = UWUiKit.CreateImage(mORoot, "Tooltip", new Color(0.05f, 0.05f, 0.06f, 0.88f));
-        mOTooltip = UWUiKit.CreateText(mORoot, "Tooltip text", TextAnchor.MiddleLeft, UWModernPalette.HudText, mOBags.Ui);
+        mOTooltip = UWUiKit.CreateText(mORoot, "Tooltip text", TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi);
     }
 }

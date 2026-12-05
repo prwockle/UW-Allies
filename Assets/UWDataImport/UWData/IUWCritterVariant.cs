@@ -15,6 +15,11 @@ namespace UWDataImport.UWData
 		/// PATHFIND.C:1282 and :1394).</summary>
 		bool TriesDoor(int piAttitude);
 
+		/// <summary>Whether a creature that tries a door may open it on this level (1-based): try_to_open_door returns at
+		/// once on UW2's level 10, the Prison Tower's second, where no creature opens a door (uw2 critter/PATHFIND.C:1394;
+		/// duplication audit K15, 2026-11-26). The creature is then neither blocked nor through: it bumps on.</summary>
+		bool MayOpenDoorsOn(int piDungeonLevel);
+
 		/// <summary>The sound a dying creature cries, or -1 for none (UW1: effect 6 when the row's byte
 		/// 8 says so, AI.C:1441; UW2: one of four by the death kind, AI.C:1437).</summary>
 		int DeathCry(UWObjectClassProperties.Critter pORow);
@@ -64,5 +69,10 @@ namespace UWDataImport.UWData
 		/// <summary>Whether goal 15 is the held goal that counts its target down and then lets go (UW2 AI.C case 15,
 		/// Paralyze's sp_hold); the first game only sets the interval.</summary>
 		bool CountsDownHeldGoal { get; }
+
+		/// <summary>Whether time passing (a level left, a night) leaves a creature that comes to talk (goal 10) facing as it
+		/// was (UW2 up_crit, CRITTIME.C:157); the first game turns every creature (phase B step 8; a pbSecondGame switch of
+		/// UWLevelExit until then).</summary>
+		bool TimePassKeepsTalkerFacing { get; }
 	}
 }

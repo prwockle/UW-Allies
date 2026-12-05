@@ -7,7 +7,7 @@ namespace UWDataImport.UWData
 	/// THE SPELL A CARRIED THING CASTS WHEN USED (G4, 2026-11-16): the second game's checkSpell, useNSpellCharges and
 	/// UseWand (uw2 obj/OBJUSE.C:229, :353, :492) for a thing used from the pack - a wand, a potion, food with a spell.
 	///
-	/// checkSpell: the thing's spell (UWEnchantSpellRulesUw2.TryDecode) is cast only when it is the kind cast on use
+	/// checkSpell: the thing's spell (UWObjectMechanics.TryDecodeSpell) is cast only when it is the kind cast on use
 	/// (ID_FLAG11). The player may cast one every 0x2FD game clock ticks, about three game seconds ("You are not yet ready
 	/// to cast another spell." with sound 0x15); UseFood clears that wait before and after, so a potion always takes. The
 	/// cast goes to inanimate_spell with the player as caster and target: by class and minor for a major of 0 or more,
@@ -49,8 +49,8 @@ namespace UWDataImport.UWData
 
 		public const int LastPotion = 0xE7;
 
-		/// <summary>nextSpellTime's step: 0x2FD game clock ticks.</summary>
-		public const int CastWait = 0x2FD;
+		/// <summary>nextSpellTime's step: 0x2FD game clock ticks (UWThingSpellWait.Wait).</summary>
+		public const int CastWait = UWThingSpellWait.Wait;
 
 		/// <summary>"You are not yet ready to cast another spell." (0xB; our block counts one higher).</summary>
 		public const int NotReadyString = 0xB + 1;
@@ -61,10 +61,6 @@ namespace UWDataImport.UWData
 		/// <summary>"With a loud &lt;SNAP!&gt;, the wand cracks." (0x8B).</summary>
 		public const int WandCracksString = 0x8B + 1;
 
-		/// <summary>The game clock before which the player casts nothing more from a thing (nextSpellTime). Not saved,
-		/// as the original keeps it in memory only.</summary>
-		private static int msNextSpellTime;
-
 		public static bool IsWand(int piId) => piId >= FirstWand && piId <= LastWand;
 
 		public static bool IsBrokenWand(int piId) => piId >= FirstBrokenWand && piId <= LastBrokenWand;
@@ -74,7 +70,7 @@ namespace UWDataImport.UWData
 		/// <summary>UseFood's nextSpellTime = 0: the next cast from a thing waits for nothing.</summary>
 		public static void ClearWait()
 		{
-			msNextSpellTime = 0;
+			UWThingSpellWait.Clear();
 		}
 
 		/// <summary>
@@ -87,7 +83,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null || IsWand(pOThing.ID))
 				return false;
 
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOThing, pORecords, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			if (!UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				|| !lbCastOnUse)
 				return false;
 
@@ -105,14 +101,16 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static CastEnum CheckSpell(UWObject pOThing, IList<UWObject> pORecords, int piGameClock, Func<int, int, bool> pfCast)
 		{
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOThing, pORecords, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			if (!UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				|| !lbCastOnUse)
 				return CastEnum.None;
 
-			if ((uint)piGameClock < (uint)msNextSpellTime)
+			// nextSpellTime is the session's since cleanup plan 2, K11 (UWThingSpellWait; a static here until then, which
+			// outlived a load).
+			if (UWThingSpellWait.IsWaitingAt(piGameClock))
 				return CastEnum.NotReady;
 
-			msNextSpellTime = piGameClock + CastWait;
+			UWThingSpellWait.StartAt(piGameClock);
 
 			if (pfCast != null)
 				pfCast(liMajor, liEffect);
@@ -129,7 +127,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null || pOThing.HasQuantity || pOThing.Quantity == 0)
 				return 0;
 
-			UWObject lOSpell = UWEnchantSpellRulesUw2.FindSpellObject(pOThing, pORecords);
+			UWObject lOSpell = UWObjectMechanics.FindChainedSpellObject(pOThing, pORecords);
 
 			if (lOSpell == null || (lOSpell.Flags & CastOnUseFlag) == 0)
 				return 0;
@@ -160,7 +158,7 @@ namespace UWDataImport.UWData
 			CastEnum leCast = CheckSpell(pOWand, pORecords, piGameClock, pfCast);
 
 			if (leCast != CastEnum.NotReady && !pOWand.HasQuantity
-				&& UWEnchantSpellRulesUw2.FindSpellObject(pOWand, pORecords) == null)
+				&& UWObjectMechanics.FindChainedSpellObject(pOWand, pORecords) == null)
 			{
 				pOWand.ID = (ushort)(pOWand.ID + BrokenWandStep);
 				pbCracked = true;

@@ -57,7 +57,11 @@ namespace UnderworldRevisited.Build
         /// and floor scaled by xBR twice to 4x (UWXbrScaler). The shader reads the array by its 0..1 coordinate, so nothing
         /// else changes. Walls and floors only: the 256 palette colour slices, a third of the array at 4x, come from
         /// BuildSwatchColours since the same day (per user: "Ja, verkleinern").</param>
-        public static Texture2DArray Build(DataImport pOData, FilterMode peFilterMode = FilterMode.Point, int piScalePasses = 0)
+        /// <param name="pbSmoothEnlarge">THE TEXTURES' LOOK SMOOTH (per user 2026-11-25 with a picture: the floor stayed
+        /// pixelated while the wall was smooth): a texture smaller than a slice - the floors, 32 square - is brought to the
+        /// slice's size bilinear instead of by the nearest pixel, so the filter has no 2x2 blocks to keep.</param>
+        public static Texture2DArray Build(DataImport pOData, FilterMode peFilterMode = FilterMode.Point, int piScalePasses = 0,
+            bool pbSmoothEnlarge = false)
         {
             List<UWTexture> lOWalls = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL);
             List<UWTexture> lOFloors = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.FLOOR);
@@ -75,10 +79,10 @@ namespace UnderworldRevisited.Build
             Color32[][] lOSlices = new Color32[liPaletteBase][];
 
             for (int i = 0; i < lOWalls.Count; i++)
-                lOSlices[i] = fGetPixels(lOWalls[i]);
+                lOSlices[i] = fGetPixels(lOWalls[i], pbSmoothEnlarge);
 
             for (int i = 0; i < lOFloors.Count; i++)
-                lOSlices[lOWalls.Count + i] = fGetPixels(lOFloors[i]);
+                lOSlices[lOWalls.Count + i] = fGetPixels(lOFloors[i], pbSmoothEnlarge);
 
             if (piScalePasses > 0)
                 System.Threading.Tasks.Parallel.For(0, liPaletteBase, i => lOSlices[i] = Scaled(lOSlices[i], piScalePasses));
@@ -155,27 +159,46 @@ namespace UnderworldRevisited.Build
         /// there (_IceRelief): one texel per slice of the colour array (R8), 255 for an ice texture's wall or floor slice,
         /// 0 for anything else. In the second game a texture's number in either list is its T64.TR number. All 0 in the
         /// first game.
+        ///
+        /// THE SECOND GAME'S LAVA SLICES in the second channel (G; per user 2026-11-26: lava walls stood dark without a
+        /// light, and no lava of the second game glowed at all): its lava is no palette range - its colours 16 to 23, the
+        /// first game's lava, are none (UWPaletteRotation.IsLavaIndex) - but a texture TERRAIN.DAT gives the lava class
+        /// (UWTerrainUw2.ClassLava: 60, 177 and 178). Such a slice glows as a whole, walls and floors.
         /// </summary>
         public static Texture2D BuildIceSliceTable(DataImport pOData)
         {
             List<UWTexture> lOWalls = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL);
             List<UWTexture> lOFloors = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.FLOOR);
             int liSliceCount = lOWalls.Count + lOFloors.Count + PaletteSwatchCount;
-            byte[] lyTable = new byte[liSliceCount];
+            byte[] lyTable = new byte[liSliceCount * 2];
 
             if (UWGameSession.Current.Game.Game == UWGame.Uw2)
             {
                 foreach (int liTexture in UWHeightMap.IceTexturesUw2)
                 {
                     if (liTexture < lOWalls.Count)
-                        lyTable[liTexture] = 255;
+                        lyTable[liTexture * 2] = 255;
 
                     if (liTexture < lOFloors.Count)
-                        lyTable[lOWalls.Count + liTexture] = 255;
+                        lyTable[(lOWalls.Count + liTexture) * 2] = 255;
+                }
+
+                UWTerrainUw2 lOTerrain = pOData.Terrain != null ? pOData.Terrain.Uw2 : null;
+
+                for (int liTexture = 0; lOTerrain != null && liTexture < UWTerrainUw2.TextureCount; liTexture++)
+                {
+                    if (lOTerrain.Class(liTexture) != UWTerrainUw2.ClassLava)
+                        continue;
+
+                    if (liTexture < lOWalls.Count)
+                        lyTable[(liTexture * 2) + 1] = 255;
+
+                    if (liTexture < lOFloors.Count)
+                        lyTable[((lOWalls.Count + liTexture) * 2) + 1] = 255;
                 }
             }
 
-            Texture2D lOTable = new Texture2D(liSliceCount, 1, TextureFormat.R8, false, true);
+            Texture2D lOTable = new Texture2D(liSliceCount, 1, TextureFormat.RG16, false, true);
 
             lOTable.name = "UWTextures (ice slices)";
             lOTable.filterMode = FilterMode.Point;
@@ -411,6 +434,78 @@ namespace UnderworldRevisited.Build
         }
 
         /// <summary>
+        /// THE WATER'S RELIEF MOVES WITH ITS COLOURS (per user 2026-11-26: "the shadows stay static, and one notices at
+        /// once"): for every wall and floor texture with the banks that rotate downwards (the first game's water, the second
+        /// game's 0xE0 to 0xEF) the normal map of each rotation step, from the rotated colours and indices as BuildNormals
+        /// makes it - the same states and cycle as BuildAnimatedSlices' colours, so UWAnimatedTextures copies both at one
+        /// step. Lava stays flat (its glow takes the relief off in the shader anyway; per user the same day).
+        /// </summary>
+        public static List<AnimatedSlice> BuildAnimatedNormals(DataImport pOData, float pfStrength)
+        {
+            List<AnimatedSlice> lOResult = new List<AnimatedSlice>();
+            List<UWTexture> lOWalls = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL);
+            List<UWTexture> lOFloors = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.FLOOR);
+            UWGame leGame = pOData.GameData.Profile.Game;
+
+            for (int i = 0; i < lOWalls.Count; i++)
+                fAddAnimatedNormals(leGame, lOWalls[i], i, i, pfStrength, lOResult);
+
+            for (int i = 0; i < lOFloors.Count; i++)
+                fAddAnimatedNormals(leGame, lOFloors[i], lOWalls.Count + i, -1, pfStrength, lOResult);
+
+            return lOResult;
+        }
+
+        private static void fAddAnimatedNormals(UWGame peGame, UWTexture pOTexture, int piSlice, int piWall, float pfStrength, List<AnimatedSlice> pOResult)
+        {
+            if (pOTexture == null || pOTexture.PaletteIndices == null)
+                return;
+
+            bool lbLava = false;
+            bool lbWater = false;
+
+            for (int i = 0; i < pOTexture.PaletteIndices.Length; i++)
+            {
+                byte lyIndex = pOTexture.PaletteIndices[i];
+
+                if (UWPaletteRotation.IsUpIndex(peGame, lyIndex))
+                    lbLava = true;
+                else if (UWPaletteRotation.IsDownIndex(peGame, lyIndex))
+                    lbWater = true;
+            }
+
+            if (!lbWater)
+                return;
+
+            // The colours' cycle (BuildAnimatedSlices), lava's banks counted where a texture has both.
+            int liCycle = UWPaletteRotation.GetCycleLength(lbLava, lbWater);
+
+            if (liCycle <= 1)
+                return;
+
+            Texture2D[] lOStates = new Texture2D[liCycle];
+
+            for (int liStep = 0; liStep < liCycle; liStep++)
+            {
+                byte[] lyRotated = new byte[pOTexture.PaletteIndices.Length];
+
+                for (int i = 0; i < lyRotated.Length; i++)
+                    lyRotated[i] = (byte)UWPaletteRotation.GetSourceIndex(peGame, pOTexture.PaletteIndices[i], liStep);
+
+                Texture2D lOState = new Texture2D(SliceResolution, SliceResolution, TextureFormat.RGBA32, true, true);
+
+                lOState.name = string.Format("UWRotation normals {0}_{1} step {2}", pOTexture.TextureType, pOTexture.Index, liStep);
+                lOState.filterMode = FilterMode.Trilinear;
+                lOState.wrapMode = TextureWrapMode.Repeat;
+                lOState.SetPixels32(fGetNormalPixels(pOTexture.WithPixels(lyRotated), pfStrength, piWall));
+                lOState.Apply(true, false);
+                lOStates[liStep] = lOState;
+            }
+
+            pOResult.Add(new AnimatedSlice { Slice = piSlice, States = lOStates });
+        }
+
+        /// <summary>
         /// Finds all wall and floor textures that use colours from the rotating
         /// palette ranges, and pre-builds the images of all rotation steps for each
         /// (see UWPaletteRotation). At runtime only the matching image is then
@@ -420,7 +515,8 @@ namespace UnderworldRevisited.Build
         /// and lava floors; textures with just a few drops of the colour (the drain, for
         /// example) are included as well, because they rotate along in the original too.
         /// </summary>
-        public static List<AnimatedSlice> BuildAnimatedSlices(DataImport pOData, FilterMode peFilterMode, int piScalePasses = 0)
+        public static List<AnimatedSlice> BuildAnimatedSlices(DataImport pOData, FilterMode peFilterMode, int piScalePasses = 0,
+            bool pbSmoothEnlarge = false)
         {
             List<AnimatedSlice> lOResult = new List<AnimatedSlice>();
 
@@ -432,12 +528,14 @@ namespace UnderworldRevisited.Build
             // the second game has 62 moving textures with 358 states).
             List<Texture2D> lOPending = new List<Texture2D>();
             List<Color32[]> lOPendingPixels = new List<Color32[]>();
+            UWGame leGame = pOData.GameData.Profile.Game;
 
             for (int i = 0; i < lOWalls.Count; i++)
-                fAddIfAnimated(lOWalls[i], i, peFilterMode, piScalePasses, lOResult, lOPending, lOPendingPixels);
+                fAddIfAnimated(leGame, lOWalls[i], i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending, lOPendingPixels);
 
             for (int i = 0; i < lOFloors.Count; i++)
-                fAddIfAnimated(lOFloors[i], lOWalls.Count + i, peFilterMode, piScalePasses, lOResult, lOPending, lOPendingPixels);
+                fAddIfAnimated(leGame, lOFloors[i], lOWalls.Count + i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending,
+                    lOPendingPixels);
 
             if (piScalePasses > 0)
                 System.Threading.Tasks.Parallel.For(0, lOPendingPixels.Count, i => lOPendingPixels[i] = Scaled(lOPendingPixels[i], piScalePasses));
@@ -451,7 +549,7 @@ namespace UnderworldRevisited.Build
             return lOResult;
         }
 
-        private static void fAddIfAnimated(UWTexture pOTexture, int piSlice, FilterMode peFilterMode, int piScalePasses,
+        private static void fAddIfAnimated(UWGame peGame, UWTexture pOTexture, int piSlice, FilterMode peFilterMode, int piScalePasses, bool pbSmoothEnlarge,
             List<AnimatedSlice> pOResult, List<Texture2D> pOPending, List<Color32[]> pOPendingPixels)
         {
             if (pOTexture == null || pOTexture.PaletteIndices == null)
@@ -465,9 +563,9 @@ namespace UnderworldRevisited.Build
                 byte lyIndex = pOTexture.PaletteIndices[i];
 
                 // The banks that rotate, by game (the second game's are no lava or water, UWPaletteRotation).
-                if (UWPaletteRotation.IsUpIndex(lyIndex))
+                if (UWPaletteRotation.IsUpIndex(peGame, lyIndex))
                     lbLava = true;
-                else if (UWPaletteRotation.IsDownIndex(lyIndex))
+                else if (UWPaletteRotation.IsDownIndex(peGame, lyIndex))
                     lbWater = true;
             }
 
@@ -491,7 +589,7 @@ namespace UnderworldRevisited.Build
                 lOState.filterMode = peFilterMode;
                 lOState.wrapMode = TextureWrapMode.Repeat;
                 pOPending.Add(lOState);
-                pOPendingPixels.Add(fGetRotatedPixels(pOTexture, lOPalette, liStep));
+                pOPendingPixels.Add(fGetRotatedPixels(peGame, pOTexture, lOPalette, liStep, pbSmoothEnlarge));
 
                 lOStates[liStep] = lOState;
             }
@@ -503,7 +601,7 @@ namespace UnderworldRevisited.Build
         /// Like fGetPixels, but the colour does not come from the baked texture; it is
         /// taken fresh from the palette via the rotated palette index.
         /// </summary>
-        private static Color32[] fGetRotatedPixels(UWTexture pOTexture, UWPalette pOPalette, int piStep)
+        private static Color32[] fGetRotatedPixels(UWGame peGame, UWTexture pOTexture, UWPalette pOPalette, int piStep, bool pbSmoothEnlarge = false)
         {
             Color32[] lOTarget = new Color32[SliceResolution * SliceResolution];
 
@@ -524,12 +622,72 @@ namespace UnderworldRevisited.Build
                     int liSourceX = Mathf.Min(liWidth - 1, x * liWidth / SliceResolution);
                     int liIndex = lyIndices[liSourceY * liWidth + liSourceX];
 
-                    UWColor32 lOPixel = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(liIndex, piStep));
+                    UWColor32 lOPixel = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(peGame, liIndex, piStep));
                     lOTarget[y * SliceResolution + x] = new Color32(lOPixel.R, lOPixel.G, lOPixel.B, 255);
                 }
             }
 
+            if (pbSmoothEnlarge && (liWidth < SliceResolution || liHeight < SliceResolution))
+            {
+                UWColor32[] lOColours = new UWColor32[liWidth * liHeight];
+
+                for (int i = 0; i < lOColours.Length; i++)
+                {
+                    lOColours[i] = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(peGame, lyIndices[i], piStep));
+                    lOColours[i].A = 255;
+                }
+
+                return fEnlargedSmooth(lOColours, liWidth, liHeight);
+            }
+
             return lOTarget;
+        }
+
+        /// <summary>
+        /// A texture smaller than a slice brought to the slice's size BILINEAR (the textures' look Smooth, per user 2026-11-25):
+        /// each target texel's middle mapped into the source, the four source texels around it mixed, wrapping round as the
+        /// textures repeat; row 0 of the source at the top as fGetPixels flips it.
+        /// </summary>
+        private static Color32[] fEnlargedSmooth(UWColor32[] pOSource, int piWidth, int piHeight)
+        {
+            Color32[] lOTarget = new Color32[SliceResolution * SliceResolution];
+
+            for (int y = 0; y < SliceResolution; y++)
+            {
+                float lfY = (((SliceResolution - 1 - y) + 0.5f) * piHeight / SliceResolution) - 0.5f;
+                int liY0 = Mathf.FloorToInt(lfY);
+                float lfBy = lfY - liY0;
+                int liRow0 = ((liY0 % piHeight) + piHeight) % piHeight;
+                int liRow1 = (liRow0 + 1) % piHeight;
+
+                for (int x = 0; x < SliceResolution; x++)
+                {
+                    float lfX = ((x + 0.5f) * piWidth / SliceResolution) - 0.5f;
+                    int liX0 = Mathf.FloorToInt(lfX);
+                    float lfBx = lfX - liX0;
+                    int liCol0 = ((liX0 % piWidth) + piWidth) % piWidth;
+                    int liCol1 = (liCol0 + 1) % piWidth;
+
+                    UWColor32 l00 = pOSource[liRow0 * piWidth + liCol0];
+                    UWColor32 l10 = pOSource[liRow0 * piWidth + liCol1];
+                    UWColor32 l01 = pOSource[liRow1 * piWidth + liCol0];
+                    UWColor32 l11 = pOSource[liRow1 * piWidth + liCol1];
+
+                    lOTarget[y * SliceResolution + x] = new Color32(
+                        fMix(l00.R, l10.R, l01.R, l11.R, lfBx, lfBy), fMix(l00.G, l10.G, l01.G, l11.G, lfBx, lfBy),
+                        fMix(l00.B, l10.B, l01.B, l11.B, lfBx, lfBy), fMix(l00.A, l10.A, l01.A, l11.A, lfBx, lfBy));
+                }
+            }
+
+            return lOTarget;
+        }
+
+        private static byte fMix(byte py00, byte py10, byte py01, byte py11, float pfBx, float pfBy)
+        {
+            float lfTop = py00 + ((py10 - py00) * pfBx);
+            float lfBottom = py01 + ((py11 - py01) * pfBx);
+
+            return (byte)Mathf.Clamp(Mathf.RoundToInt(lfTop + ((lfBottom - lfTop) * pfBy)), 0, 255);
         }
 
         /// <summary>Solid-colour slice pixels for a palette index.</summary>
@@ -608,7 +766,7 @@ namespace UnderworldRevisited.Build
         /// array must have the same size. With point filtering this is visually
         /// identical to the original.
         /// </summary>
-        private static Color32[] fGetPixels(UWTexture pOTexture)
+        private static Color32[] fGetPixels(UWTexture pOTexture, bool pbSmoothEnlarge = false)
         {
             Color32[] lOTarget = new Color32[SliceResolution * SliceResolution];
 
@@ -631,6 +789,9 @@ namespace UnderworldRevisited.Build
 
             if (lOSource == null || liWidth <= 0 || liHeight <= 0 || lOSource.Length < liWidth * liHeight)
                 return lOTarget;
+
+            if (pbSmoothEnlarge && (liWidth < SliceResolution || liHeight < SliceResolution))
+                return fEnlargedSmooth(lOSource, liWidth, liHeight);
 
             for (int y = 0; y < SliceResolution; y++)
             {

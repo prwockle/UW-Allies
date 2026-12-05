@@ -153,10 +153,31 @@ internal sealed class UWModernBagSplit
         return true;
     }
 
+    /// <summary>
+    /// A STACK IN THE WORLD (the world menu's Split, per user 2026-11-29): the box at the menu's place; OK takes that many
+    /// from the world onto the pointer by the take's own rules (IUWModernWorld.TakeToPointer with a count: reach, weight,
+    /// the second game's theft and triggers) - a stack too heavy as a whole can be taken in part.
+    /// </summary>
+    internal bool TryBeginWorld(UWEntityInfo pOEntity, Rect pOAnchor)
+    {
+        if (pOEntity == null || pOEntity.ObjectData == null || !TryBegin(pOEntity.ObjectData, null, -1, default, pOAnchor, true))
+            return false;
+
+        mOSplitEntity = pOEntity;
+
+        return true;
+    }
+
+    /// <summary>The thing in the world the box splits, null for the bags' own.</summary>
+    private UWEntityInfo mOSplitEntity;
+
     /// <summary>The thing lying where the box was opened now.</summary>
     private UWObject fSplitSource()
     {
-        UWInventory lOInventory = mOBags.Inventory;
+        if (mOSplitEntity != null)
+            return mOSplitEntity.ObjectData;
+
+        UWInventoryModel lOInventory = mOBags.Inventory;
 
         if (lOInventory == null)
             return null;
@@ -182,6 +203,7 @@ internal sealed class UWModernBagSplit
 
         mOSplitItem = null;
         mOSplitWindow = null;
+        mOSplitEntity = null;
         miSplitClosedFrame = Time.frameCount;
 
         if (mOSplitInput.IsOpen)
@@ -319,12 +341,26 @@ internal sealed class UWModernBagSplit
         Window lOWindow = mOSplitWindow;
         int liSlot = miSplitSlot;
         UWArmorItemMap.BodySlot leEquip = meSplitEquip;
-        UWInventory lOInventory = mOBags.Inventory;
+        UWEntityInfo lOEntity = mOSplitEntity;
+        UWInventoryModel lOInventory = mOBags.Inventory;
 
         End();
 
         if (lOInventory == null || lOInventory.CursorItem != null)
             return;
+
+        // From the world: the take's rules for that many (the whole as Pick up).
+        if (lOEntity != null)
+        {
+            IUWModernSession lOGame = UWModernUi.Session;
+
+            if (lOGame != null)
+                lOGame.World.TakeToPointer(lOEntity, Mathf.Clamp(piCount, 1, UWStackRules.CountAtLeastOne(lOItem)));
+
+            mOBags.Clicks.EndPress();
+
+            return;
+        }
 
         int liTotal = UWStackRules.CountAtLeastOne(lOItem);
         int liCount = Mathf.Clamp(piCount, 1, liTotal);
@@ -369,7 +405,7 @@ internal sealed class UWModernBagSplit
         UWArtStamp lOStamp = UWVersionedTexture.Colours();
 
         if (!mOSplitBackArt.IsCurrent(lOStamp))
-            mOSplitBack.texture = mOSplitBackArt.Set(lOStamp, UWModernHudArt.BuildLeather(mOBags.Data.Textures, SplitWidth, SplitHeight, mOBags.Ui.TextureFilterMode));
+            mOSplitBack.texture = mOSplitBackArt.Set(lOStamp, UWModernHudArt.BuildLeather(mOBags.Data.Textures, SplitWidth, SplitHeight, UWModernUi.Filter));
 
         // Over everything of the bags, the tooltip hidden.
         mOSplitRoot.SetAsLastSibling();
@@ -428,8 +464,6 @@ internal sealed class UWModernBagSplit
 
     private void fBuildSplit()
     {
-        UWGameUI lOUi = mOBags.Ui;
-
         mOSplitRoot = UWUiKit.CreateGroup(mOBags.View.Root, "Split stack");
 
         mOSplitBack = UWUiKit.CreateRawImage(mOSplitRoot, "Leather", true);
@@ -437,21 +471,21 @@ internal sealed class UWModernBagSplit
 
         mOSplitBox = UWUiKit.CreateImage(mOSplitRoot, "Number box", UWModernPalette.InputFill);
 
-        mOSplitNumber = UWUiKit.CreateText(mOSplitRoot, "Number", TextAnchor.MiddleCenter, UWModernPalette.HudText, lOUi);
+        mOSplitNumber = UWUiKit.CreateText(mOSplitRoot, "Number", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
         mOSplitNumber.color = UWModernPalette.Text;
         mOSplitNumber.supportRichText = true;
 
         mOSplitMinus = UWUiKit.CreateRawImage(mOSplitRoot, "Minus");
-        mOSplitMinusText = UWUiKit.CreateText(mOSplitRoot, "Minus text", TextAnchor.MiddleCenter, UWModernPalette.HudText, lOUi);
+        mOSplitMinusText = UWUiKit.CreateText(mOSplitRoot, "Minus text", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
         mOSplitMinusText.text = "−";
         mOSplitMinusText.color = UWModernPalette.LightText;
 
         mOSplitPlus = UWUiKit.CreateRawImage(mOSplitRoot, "Plus");
-        mOSplitPlusText = UWUiKit.CreateText(mOSplitRoot, "Plus text", TextAnchor.MiddleCenter, UWModernPalette.HudText, lOUi);
+        mOSplitPlusText = UWUiKit.CreateText(mOSplitRoot, "Plus text", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
         mOSplitPlusText.text = "+";
         mOSplitPlusText.color = UWModernPalette.LightText;
 
-        mOSplitOk = UWUiKit.CreateText(mOSplitRoot, "OK", TextAnchor.MiddleCenter, UWModernPalette.HudText, lOUi);
+        mOSplitOk = UWUiKit.CreateText(mOSplitRoot, "OK", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
         mOSplitOk.text = UWText.T("hud.split.ok");
     }
 

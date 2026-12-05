@@ -82,6 +82,10 @@ public static class UWShaderIds
 
     public static readonly int DitherScale = fGlobal("_UWDitherScale");
     public static readonly int ShadeFormula = fGlobal("_UWShadeFormula");
+
+    /// <summary>The vision grid's reach cuts the palette path's drawing (UWBeyondSight, UWPaletteLookup.hlsl): on an unlit
+    /// level with the palette path on.</summary>
+    public static readonly int SightCut = fGlobal("_UWSightCut");
     public static readonly int ViewScale = fGlobal("_UWViewScale");
     public static readonly int Demaster = fGlobal("_UWDemaster");
 
@@ -91,6 +95,10 @@ public static class UWShaderIds
     public static readonly int InverseLookup = fGlobal("_UWInverseLookup");
 
     public static readonly int XferColours = fGlobal("_UWXferColours");
+
+    /// <summary>1 while the hallucination shows the other palette on the interface (UWUiPaletteSwap), for the original's
+    /// pictures on UW/PixelArtUI (UWPixelArtUI.ApplyOriginal).</summary>
+    public static readonly int UiHallucination = fGlobal("_UWUiHallucination");
 
     public static readonly int XferReady = fGlobal("_UWXferReady");
 
@@ -110,6 +118,10 @@ public static class UWShaderIds
     public static readonly int HallucinationPalette = fGlobal("_UWHallucinationPalette");
 
     public static readonly int RemasterXfer = fGlobal("_UWRemasterXfer");
+
+    /// <summary>The textures' look's filter for the sprites, the pictures on walls, the models' faces and the weapon
+    /// (UWTextureLook.FilterEnum: 0 none, 1 smooth; UWSpriteFilter.hlsl), 0 outside Remastered.</summary>
+    public static readonly int SpriteFilter = fGlobal("_UWSpriteFilter");
 
     public static readonly int RemasterPalettes = fGlobal("_UWRemasterPalettes");
 

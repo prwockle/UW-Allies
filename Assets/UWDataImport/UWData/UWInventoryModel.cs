@@ -49,6 +49,14 @@ namespace UWDataImport.UWData
 		/// <summary>The container of the last rejection, for the message.</summary>
 		public UWObject LastContainerRejectionContainer { get; private set; }
 
+		/// <summary>Clears the last refusal before a put, so a put that fails without a container's refusal says no old
+		/// one (the second game's screen, 2026-11-25: not every drop path resets it).</summary>
+		public void ForgetContainerRejection()
+		{
+			LastContainerRejection = UWContainerCapacity.ResultEnum.Fits;
+			LastContainerRejectionContainer = null;
+		}
+
 		/// <summary>Type and weight test in one place; remembers the reason for the UI.</summary>
 		private bool fContainerAccepts(UWObject pOContainer, UWObject pOItem, UWObject pOReplaced = null)
 		{
@@ -391,6 +399,11 @@ namespace UWDataImport.UWData
 		private bool fFits(UWObject pOItem, UWArmorItemMap.BodySlot peSlot)
 		{
 			IUWInventoryVariant lOVariant = fVariant;
+
+			// NO SAME-WEAPON TEST HERE: ItemFitsSlot's cont test (uw1 inv/INVPANEL.C:584, the thing already in the hand of
+			// the same item) read as a refusal (cleanup plan 2, K14, 2026-11-28), but the original swaps two longswords on
+			// the weapon hand (per user on the original the same day) - the swap takes the held one first, so the test never
+			// sees it. Taken out again; only the stack part stays (the variants).
 
 			return lOVariant != null
 				? lOVariant.FitsBodySlot(pOItem, peSlot, MainHandSlot, fData.ObjectClassProperties)
@@ -1064,6 +1077,12 @@ namespace UWDataImport.UWData
 				return false;
 
 			if (pOFirst.ID != pOSecond.ID)
+				return false;
+
+			// A KIND THAT NEVER STACKS (IUWObjectVariant.NeverStacks: the second game's storage crystals, AddTogether
+			// inv/INVPANEL.C:705; fixed 2026-11-29 after a player's report - two crystals of Talorus's plot merged and
+			// averaged their codes, and the Bliy Skup Chamber refused them for good). The drop becomes a swap.
+			if (UWGameSession.Current != null && UWGameSession.Current.Game.Objects.NeverStacks(pOFirst.ID))
 				return false;
 
 			bool lbMissile = pOFirst.ID >= FirstMissileObjectId && pOFirst.ID <= LastMissileObjectId;

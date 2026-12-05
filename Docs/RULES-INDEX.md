@@ -41,9 +41,9 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg034_2F89_4E` | UWClassicLayout.cs, UWPlayerMotion.cs |
 | `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `seg017_1FDD_DBC` | UWExplorationRules.cs, UWLevel.cs |
-| `AwardKillEXP` (seg022_1725) | UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
 | `PlayerUpdateTick` (seg024_24DC_3A4) | UWPlayerTick.cs, UWPlayerVitals.cs, UWWornRegeneration.cs |
 | `NPCExecuteAttack` (seg022_15DE) | UWCreatureActor.cs, UWCritterBrain.cs, UWCritterCombat.cs, UWObjectClassProperties.cs |
+| `AwardKillEXP` (seg022_1725) | UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
 | `PlayerUpdates` (seg028_2985_13D) | UWPlayerTick.cs, UWPlayerVitals.cs |
 | `SkillCheck` (seg037_32E6_C) | UWCritterCombat.cs, UWCritterRules.cs, UWPlayerCritterRow.cs |
 | `seg043_37F0_8EB` | UWConversationView.cs, UWMessageLogModel.cs, UWScrollEdgeRules.cs |
@@ -319,7 +319,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `LookAt` (ovr122_0) | UWItemDescriptions.cs |
 | `MagicItemDescription` (ovr122_3AC) | UWEnchantment.cs |
 | `Read` (ovr122_586) | UWItemMessages.cs, UWLookService.cs |
-| `LookAtTalisman` (ovr122_CC3) | UWItemDescriptions.cs |
+| `LookAtTalisman` (ovr122_CC3) | IUWObjectVariant.cs, UWItemDescriptions.cs |
 
 ### ovr130
 
@@ -429,7 +429,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `Trigger` (ovr153_3B) | UWTrapChainRemoval.cs, UWTrapRules.cs, UWMotionHost.cs, EasyStepChecks.cs, LevelCommands.cs |
 | `DeleteObjectTrap` (ovr153_ADC) | UWTrapRules.cs |
 | `TriggerNext` (ovr153_D03) | UWTrapRules.cs |
-| `ovr153_DC2` | UWTrapChainRemoval.cs |
+| `ovr153_DC2` | IUWTrapVariant.cs, UWTrapChainRemoval.cs |
 | `ovr153_E83` | UWTrapChainRemoval.cs |
 
 ### ovr154
@@ -565,6 +565,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place | Files |
 |---|---|
 | `seg009_265` | UWAutomapView.cs |
+| `seg009_73` | UWClassicLayoutUw2.cs |
 
 ### seg010
 
@@ -625,7 +626,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `PlayerCombat` (seg022_11BA) | UWPlayerAttackInput.cs |
 | `MissileAttackHit` (seg022_14BF) | IUWMotionWorld.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWCritterRules.cs, UWMissileHitRules.cs, UWCritter.cs, UWMissiles.cs, UWRuleIndexScan.cs, MissileHitChecks.cs |
 | `NPCExecuteAttack` (seg022_15DE) | ICritterHost.cs, UWCreatureActor.cs, UWCritterBrain.cs, UWCritterCombat.cs, UWObjectClassProperties.cs |
-| `AwardKillEXP` (seg022_1725) | ICritterHost.cs, UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs, UWCharacter.cs |
+| `AwardKillEXP` (seg022_1725) | ICritterHost.cs, UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
 | `seg022_230E` | UWClickRules.cs |
 | `seg022_230E_1276` | UWPowerGem.cs, RenderChecks.cs |
 | `seg022_230E_133B` | UWPowerGem.cs |
@@ -800,6 +801,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg032_2DCA_3DA` | UWObjectSpawner.cs |
 | `RenderingObjects` (seg032_2DCA_5) | UW3DModelImport.cs, UWObjectSpawner.cs |
 | `seg032_2DCA_597` | UW3DModelImport.cs, UWObjectSpawner.cs |
+| `RenderDoor` (seg032_2DCA_C56) | UWDoorRules.cs |
 
 ### seg033
 
@@ -886,6 +888,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
+| `seg039_3452` | UWCharacterSheet.cs |
 | `seg039_3452_814` | UWGameScreenUw2.cs |
 | `seg039_3495_85A` | UWConversationTextRules.cs |
 
@@ -893,7 +896,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `CastSpellFromObject` (seg040_1F04) | UWItemUse.cs, UWSoundEffectId.cs, UWItemUseHost.cs |
+| `CastSpellFromObject` (seg040_1F04) | UWItemUse.cs, UWSoundEffectId.cs |
 | `Class_4_2_ObjectUsage` (seg040_352B_16C4) | UWGlowingRockRules.cs |
 | `Fountain` (seg040_352B_1816) | UWObjectMechanics.cs, UWWorldUse.cs |
 | `GlowingRock` (seg040_352B_186E) | UWGlowingRockRules.cs |

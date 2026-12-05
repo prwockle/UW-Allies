@@ -1423,7 +1423,7 @@ namespace UWDataImport.UWData
 			if (mIWorld == null)
 				return;
 
-			IUWCritterVariant lIVariant = UWGameSession.Current != null ? UWGameSession.Current.Game.Critter : UWGameProfiles.Uw1.Critter;
+			IUWCritterVariant lIVariant = UWGameSession.Current.Game.Critter;
 
 			if (!lIVariant.KeepsPlayingTheme(piTheme, mIWorld.MusicTheme, pbSwing) && World != null)
 				World.Presentation.ChangeMusicTheme(piTheme);
@@ -1730,21 +1730,53 @@ namespace UWDataImport.UWData
 
 		/// <summary>Confusion: goal 2, attitude 1, the player as target - the three fields the
 		/// original's spell writes (deviation 39 adopted), after the resistance check
-		/// (fPassesSpellResistance). No duration.</summary>
+		/// (fPassesSpellResistance). No duration.
+		///
+		/// THE GOAL THROUGH change_critter_goal, as every mind spell's (uw1 combat/SPELLS.C:366-374 hit_critter_goal, gtarg 1;
+		/// sp_charm :379-386 gtarg 0; critter_set_goal AI.C:1397 keeps a guard's goal 4 as the old goal): cleanup plan 2,
+		/// K9, 2026-11-28 - until then Confuse, Paralyse and Befriend wrote the goal directly, so a guard woken by a hit
+		/// wandered off instead of guarding again, and Paralyse kept its old target.
+		///
+		/// A DYING CREATURE TAKES IT TOO (K13): neither game's mind spells ask (uw1 SPELLS.C:366, process_area :471-477; uw2
+		/// SPELLS.C:364), so the spell is spent on the one in its death animation. Until then ours passed it by and hit the
+		/// next one behind.</summary>
 		public UWTargetSpellRules.Result Confuse()
 		{
-			if (mOHealth == null || IsDead)
+			return HitCritterGoal(WanderGoal, PlayerIndex, 1, "confusion", "confused");
+		}
+
+		/// <summary>
+		/// hit_critter_goal, BOTH GAMES' ONE ROUTINE (uw1 combat/SPELLS.C:366-374, uw2 the same; cleanup plan 2 phase B step
+		/// 11, cluster 3, 2026-11-29 - until then the second game ran its own copy in UWTargetSpellRulesUw2 with the
+		/// resistance read from the kind's properties and the goal set through SetGoalBySpell, which passed a dying
+		/// creature by): unless check_res turns one point of magic away (fPassesSpellResistance - Spent, the spell gone
+		/// without a picture), change_critter_goal with the goal and its target (-1 keeps the target) and, if not -1, the
+		/// attitude - Shown, the caller puts the picture. A dying creature takes it too (K13); Missed without a body. The
+		/// first game's Confuse, Paralyse and Cause Fear and the second game's Cause Fear, Paralyze and the tym rune
+		/// (IUWWorld.HitCreatureGoal) come here.
+		/// </summary>
+		public UWTargetSpellRules.Result HitCritterGoal(int piGoal, int piGTarg, int piAttitude, string psSpell, string psTrace = null)
+		{
+			if (mOHealth == null)
 				return UWTargetSpellRules.Result.Missed;
 
-			if (!fPassesSpellResistance("confusion"))
+			if (!fPassesSpellResistance(psSpell))
 				return UWTargetSpellRules.Result.Spent;
 
-			fTrace("confused");
-			mORecord.Goal = WanderGoal;
-			mORecord.GTarg = PlayerIndex;
-			mORecord.Attitude = 1;
+			fTrace(psTrace ?? "goal " + piGoal + " by a spell");
+			fApplySpellGoal(piGoal, piGTarg, piAttitude);
 
 			return UWTargetSpellRules.Result.Shown;
+		}
+
+		/// <summary>change_critter_goal (the goal and target, -1 keeps either) and SET_ATTITUDE (-1 keeps it).</summary>
+		private void fApplySpellGoal(int piGoal, int piGTarg, int piAttitude)
+		{
+			if (piGoal >= 0)
+				mORecord.SetNewGoal(piGoal, piGTarg >= 0 ? piGTarg : mORecord.GTarg);
+
+			if (piAttitude >= 0)
+				mORecord.Attitude = piAttitude;
 		}
 
 		/// <summary>
@@ -1777,7 +1809,8 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public UWTargetSpellRules.Result Befriend()
 		{
-			if (mOHealth == null || IsDead)
+			// A dying creature too, and the goal through change_critter_goal (see Confuse; K9, K13).
+			if (mOHealth == null)
 				return UWTargetSpellRules.Result.Missed;
 
 			if (!fPassesSpellResistance("ally"))
@@ -1786,10 +1819,7 @@ namespace UWDataImport.UWData
 			fTrace("befriended");
 
 			if (!mORecord.IsAlly)
-			{
-				mORecord.Goal = WanderGoal;
-				mORecord.GTarg = 0;
-			}
+				mORecord.SetNewGoal(WanderGoal, 0);
 
 			mORecord.IsAlly = true;
 			mORecord.Attitude = 3;
@@ -1802,17 +1832,8 @@ namespace UWDataImport.UWData
 		/// A hit wakes it: the damage reaction sets goal 5.</summary>
 		public UWTargetSpellRules.Result Paralyse()
 		{
-			if (mOHealth == null || IsDead)
-				return UWTargetSpellRules.Result.Missed;
-
-			if (!fPassesSpellResistance("paralysis"))
-				return UWTargetSpellRules.Result.Spent;
-
-			fTrace("paralysed");
-			mORecord.Goal = GoalParalysed;
-			mORecord.Attitude = 1;
-
-			return UWTargetSpellRules.Result.Shown;
+			// A dying creature too, and the goal through change_critter_goal with gtarg 1 (HitCritterGoal; K9, K13).
+			return HitCritterGoal(GoalParalysed, PlayerIndex, 1, "paralysis", "paralysed");
 		}
 
 		/// <summary>The hit points now (Smite Undead's liche in the second game).</summary>
@@ -1829,13 +1850,9 @@ namespace UWDataImport.UWData
 				return false;
 
 			if (piGoal >= 0)
-			{
 				fTrace("goal " + piGoal + " by a spell");
-				mORecord.SetNewGoal(piGoal, piGTarg >= 0 ? piGTarg : mORecord.GTarg);
-			}
 
-			if (piAttitude >= 0)
-				mORecord.Attitude = piAttitude;
+			fApplySpellGoal(piGoal, piGTarg, piAttitude);
 
 			return true;
 		}
@@ -1843,16 +1860,11 @@ namespace UWDataImport.UWData
 		/// <summary>Cause Fear: goal 6 against the player, without a morale roll.</summary>
 		public UWTargetSpellRules.Result Flee()
 		{
-			if (mOHealth == null || IsDead || mIWorld == null || !mIWorld.HasPlayer)
+			// A dying creature too (see Confuse; K13).
+			if (mIWorld == null || !mIWorld.HasPlayer)
 				return UWTargetSpellRules.Result.Missed;
 
-			if (!fPassesSpellResistance("fear"))
-				return UWTargetSpellRules.Result.Spent;
-
-			fTrace("flees (spell)");
-			mORecord.SetNewGoal(GoalWithdraw, PlayerIndex);
-
-			return UWTargetSpellRules.Result.Shown;
+			return HitCritterGoal(GoalWithdraw, PlayerIndex, -1, "fear", "flees (spell)");
 		}
 
 		/// <summary>

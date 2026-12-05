@@ -53,7 +53,7 @@ namespace UWDataImport.UWData
 			// instead of the file's code (2026-11-08, after the made-up Japanese xj showed only "xj").
 			fAdd("setting.Language.name", "English");
 			fAdd("setting.Game", "Game");
-			fAdd("setting.Game.hint", "Which of the games in the installation runs; a switch starts it from its main menu, and only the main menu offers it. Ultima Underworld II is a preview: much of the game works, some parts are still missing.");
+			fAdd("setting.Game.hint", "Which of the games in the installation runs; a switch starts it from its main menu, and only the main menu offers it. Ultima Underworld II is in beta: the whole game can be played, and reports of differences to the original are welcome.");
 			fAdd("setting.SaveFolder", "Save games");
 			fAdd("setting.SaveFolder.hint", "Where the save games of the GOG, Steam or EA app installation are, for both games. Automatic takes the folder the original last played from (its working copy SAVE0), and without one cloud_saves when GOG's DOSBox configuration mounts it. In cloud_saves a slot that is empty there shows the installation's save beneath, as DOSBox shows it, and every save goes to cloud_saves. A DOSBox of your own may write to the installation's folder instead.");
 			fAdd("setting.SaveFolder.choice.automatic", "Automatic");
@@ -120,6 +120,14 @@ namespace UWDataImport.UWData
 			fAdd("setting.DisplayMode", "Mode");
 			fAdd("setting.DisplayMode.choice.window", "Window");
 			fAdd("setting.DisplayMode.choice.borderless", "Borderless fullscreen");
+			fAdd("setting.VSync", "Vertical sync");
+			fAdd("setting.FrameRateLimit", "Frame limit");
+			fAdd("setting.FrameRateLimit.hint", "Only without vertical sync: at most so many pictures a second. With vertical sync the game draws as many as the monitor shows, without tearing.");
+			fAdd("setting.FrameRateLimit.choice.30", "30");
+			fAdd("setting.FrameRateLimit.choice.60", "60");
+			fAdd("setting.FrameRateLimit.choice.120", "120");
+			fAdd("setting.FrameRateLimit.choice.144", "144");
+			fAdd("setting.FrameRateLimit.choice.none", "None");
 
 			// The sound.
 			fAdd("setting.MusicEnabled", "Music");
@@ -141,10 +149,11 @@ namespace UWDataImport.UWData
 			fAdd("setting.ViewAngle", "View");
 			fAdd("setting.ViewGamma", "Gamma");
 			fAdd("setting.ViewGamma.hint", "Lifts the dark tones of the 3D view, in both modes; the interface keeps its colours. 1.00 is the picture as drawn.");
-			fAdd("setting.XbrTextures", "xBR texture scaling (4x)");
-			fAdd("setting.XbrTextures.hint", "Walls, floors and ceilings scaled to four times their size with the pixel art scaler xBR (twice 2x); in Remastered. Things and creatures are not scaled.");
-			fAdd("setting.XbrSprites", "xBR creatures, things and weapons (4x, next load)");
-			fAdd("setting.XbrSprites.hint", "Creatures, things and the weapon in the hand scaled to four times their size with the pixel art scaler xBR, with a hard edge; in Remastered, from the next load of a game on.");
+			fAdd("setting.TextureLook", "Textures");
+			fAdd("setting.TextureLook.hint", "How the world's pictures are drawn in Remastered - walls, floors, ceilings, things, creatures and the weapon alike: the original's pixels, smooth (filtered bilinear, as the project's 2012 version) or xBR (scaled to four times their size by the pixel art scaler). Outlines stay hard. xBR on things and creatures from the next load of a game on.");
+			fAdd("setting.TextureLook.choice.pixels", "Pixels");
+			fAdd("setting.TextureLook.choice.smooth", "Smooth");
+			fAdd("setting.TextureLook.choice.xbr", "xBR");
 			fAdd("setting.OriginalWorldResolution", "World at the original's resolution");
 			fAdd("setting.OriginalWorldResolutionFactor", "Resolution factor");
 
@@ -251,6 +260,7 @@ namespace UWDataImport.UWData
 			fAdd("setting.ModernGemApart", "Power gem");
 			fAdd("setting.ModernGemApart.choice.shelf", "Shelf");
 			fAdd("setting.ModernGemApart.choice.apart", "Apart");
+			fAdd("setting.ModernGemApart.choice.compass", "In compass");
 			fAdd("setting.ModernFlasksApart", "Flasks");
 			fAdd("setting.ModernFlasksApart.choice.shelf", "Shelf");
 			fAdd("setting.ModernFlasksApart.choice.apart", "Apart");
@@ -276,6 +286,9 @@ namespace UWDataImport.UWData
 			fAdd("setting.ModernRuneHollowOutline", "Outline");
 			fAdd("setting.ModernRuneHollowOutline.choice.off", "Off");
 			fAdd("setting.ModernRuneHollowOutline.choice.on", "On");
+			fAdd("setting.ModernSpellHollow", "Look");
+			fAdd("setting.ModernSpellHollow.choice.row", "Row");
+			fAdd("setting.ModernSpellHollow.choice.hollow", "Hollow");
 			fAdd("setting.ModernStoneShelf", "Shown");
 			fAdd("setting.ModernStoneShelf.choice.on", "On");
 			fAdd("setting.ModernStoneShelf.choice.off", "Off");

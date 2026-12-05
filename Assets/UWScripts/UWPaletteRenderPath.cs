@@ -81,6 +81,8 @@ public sealed class UWPaletteRenderPath : IUWRenderPath
 
     private Material mOModelMaterial;
 
+    private Material mOModelFrontMaterial;
+
     private Material mOPortcullisMaterial;
 
     private readonly List<MeshRenderer> mORenderers = new List<MeshRenderer>();
@@ -217,7 +219,8 @@ public sealed class UWPaletteRenderPath : IUWRenderPath
     /// TEXTURE ANIMATION: UWAnimatedTextures copies pre-baked water and lava images
     /// into the slices of the COLOUR array every frame. The palette path does not use this array
     /// at all - it rotates the whole palette via a single number in the shader. The copying
-    /// would be pure waste.
+    /// would be pure waste. The NORMAL array's water slices (the Palette effects' relief) still
+    /// move with it, so the animator stays on and only skips the colours.
     /// </summary>
     private void fSetSideEffects(bool pbPalette)
     {
@@ -231,8 +234,9 @@ public sealed class UWPaletteRenderPath : IUWRenderPath
 
         UWAnimatedTextures lOAnimator = mOHost.GetComponent<UWAnimatedTextures>();
 
+        // The colours stay still on this path, the water's relief moves on for the Palette effects (2026-11-26).
         if (lOAnimator != null)
-            lOAnimator.enabled = !pbPalette;
+            lOAnimator.CopiesColours = !pbPalette;
     }
 
     /// <summary>
@@ -405,6 +409,10 @@ public sealed class UWPaletteRenderPath : IUWRenderPath
         if (lOLoader != null && pOMaterial == lOLoader.ModelSolidMaterial)
             return fGetPaletteModel(ref mOModelMaterial, "UW Model Faces (Palette)",
                 UnityEngine.Rendering.CullMode.Off, true);
+
+        if (lOLoader != null && pOMaterial == lOLoader.ModelSolidFrontMaterial)
+            return fGetPaletteModel(ref mOModelFrontMaterial, "UW Model Faces, front only (Palette)",
+                UnityEngine.Rendering.CullMode.Back, true);
 
         if (lOLoader != null && pOMaterial == lOLoader.PortcullisMaterial)
             return fGetPaletteModel(ref mOPortcullisMaterial, "UW Portcullis (Palette)",

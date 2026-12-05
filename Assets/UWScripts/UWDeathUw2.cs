@@ -72,7 +72,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
 
         int liLevel = lOLoader.CurrentLevelIndex + 1;
 
-        Debug.Log("[Walk] The player dies on level " + liLevel + ".");
+        Debug.Log("[Session] The player dies on level " + liLevel + ".");
 
         // KILLED BY THE CASTLE'S PEOPLE ON LEVEL 1: jail instead (G6 part 3). The killer is the player object's last_hit.
         UWPlayerFile lOFile = lOSession.PlayerFileUw2;
@@ -102,7 +102,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
         UWPlayerRecordUw2.ClearPits(lOFile);
 
         // The death theme at once (load_new_music(MUSIC_DEATH), SKILLS.C:843; UW2 plan phase 5 part B).
-        UWAudioService.Uw2Load(UWMusicSelectorUw2.DeathTheme);
+        UWAudioService.MusicUw2?.Load(UWMusicSelectorUw2.DeathTheme);
         mOVitals.ChangeExperience(-UWDeathRulesUw2.ExperienceLoss(mOVitals.Experience), liLevel);
 
         UWAttackUw2 lOAttack = GetComponent<UWAttackUw2>();
@@ -110,8 +110,8 @@ public sealed class UWDeathUw2 : MonoBehaviour
         if (lOAttack != null)
             lOAttack.ClearFight();
 
-        if (UWWalkUw2View.Current != null)
-            UWWalkUw2View.Current.DropCursorItem();
+        if (UWWorldViewUw2.Current != null)
+            UWWorldViewUw2.Current.DropCursorItem();
 
         // player_is_dead's fadeout3d(5): the way to the gem goes through the black (per user in the original 2026-11-17,
         // test 70.2: a moment of black, then the gem; ours moved at once until then).
@@ -128,11 +128,13 @@ public sealed class UWDeathUw2 : MonoBehaviour
     /// spells gone, a blood stain on the place if it is open, the automap on.</summary>
     private void fWakeAtGem(UWLevelLoader pOLoader, UWGameSession pOSession)
     {
-        int liX = UWDeathRulesUw2.GemTileX;
-        int liY = UWDeathRulesUw2.GemTileY;
+        // move_along, both games' (UWAreaSpellRules.MoveAlong since cleanup plan 2 phase B step 11).
+        UWTilePos lOGemTile = UWAreaSpellRules.MoveAlong(new UWTilePos(UWDeathRulesUw2.GemTileX, UWDeathRulesUw2.GemTileY),
+            UWRandom.Next(UWOriginalRandom.Range), UWDeathRulesUw2.GemDistance);
+        int liX = lOGemTile.X;
+        int liY = lOGemTile.Y;
 
-        UWDeathRulesUw2.MoveAlong(UWRandom.Next(UWOriginalRandom.Range), UWDeathRulesUw2.GemDistance, ref liX, ref liY);
-        pOLoader.WalkTeleport(new UWTeleportUw2.Target { Level = UWDeathRulesUw2.GemLevel, TileX = liX, TileY = liY });
+        pOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = UWDeathRulesUw2.GemLevel, TileX = liX, TileY = liY });
 
         mOVitals.ApplyConversationValues(mOVitals.Hunger, UWDeathRules.ResurrectionHitPoints(mOVitals.MaxHP),
             UWDeathRules.ResurrectionMana(mOVitals.MaxMana), 0);
@@ -152,7 +154,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
         UWAutomapStateUw2.TurnOn(pOSession.PlayerFileUw2);
 
         // do_gem's set_new_music(10) (SKILLS.C:696), after the level's walking choice.
-        UWAudioService.Uw2Request(UWMusicSelectorUw2.FollowTheme);
+        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
         UWGameScreenUw2.ClearScroll();
         UWGameScreenUw2.Say(UWText.Block(pOLoader.UWDataImporter, 1, UWDeathRulesUw2.RegainString + 1, string.Empty));
     }
@@ -169,7 +171,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
         UWPlayerFile lOFile = pOSession.PlayerFileUw2;
         UWWorld lOWorld = UWWorld.Of(pOLoader);
 
-        Debug.Log("[Walk] Killed by the castle's people: the player wakes in jail.");
+        Debug.Log("[Session] Killed by the castle's people: the player wakes in jail.");
 
         mOVitals.ApplyConversationValues(mOVitals.Hunger, mOVitals.Strength, mOVitals.CurrentMana, mOVitals.Poison);
         mOVitals.ChangeExperience(-UWDeathRulesUw2.ExperienceLoss(mOVitals.Experience), piLevel);
@@ -183,10 +185,10 @@ public sealed class UWDeathUw2 : MonoBehaviour
         mOVitals.TakeClock(UWPlayerRecordUw2.GameClock(lOFile));
         UWScheduleHostUw2.RunAll();
 
-        if (UWWalkUw2View.Current != null)
-            UWWalkUw2View.Current.DropCursorItem();
+        if (UWWorldViewUw2.Current != null)
+            UWWorldViewUw2.Current.DropCursorItem();
 
-        pOLoader.WalkTeleport(new UWTeleportUw2.Target { Level = UWDeathRulesUw2.JailLevel, TileX = UWDeathRulesUw2.JailTileX, TileY = UWDeathRulesUw2.JailTileY });
+        pOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = UWDeathRulesUw2.JailLevel, TileX = UWDeathRulesUw2.JailTileX, TileY = UWDeathRulesUw2.JailTileY });
 
         UWLevel lOLevel = pOLoader.CurrentLevel;
         UWObjectClassProperties lOProperties = pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.ObjectClassProperties : null;
@@ -217,7 +219,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
             lOAttack.ClearFight();
 
         // put_player_in_jail's set_new_music(10) (WORLDEV.C:2291; UW2 plan phase 5 part B).
-        UWAudioService.Uw2Request(UWMusicSelectorUw2.FollowTheme);
+        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
     }
 
     /// <summary>real_death(1) (UWEDIT.C:417): the final death's cutscene 0x103 in the view's window (CS403, the skulls;
@@ -241,6 +243,6 @@ public sealed class UWDeathUw2 : MonoBehaviour
         else
             yield return new WaitForSecondsRealtime(FinalPause);
 
-        UWWalkUw2.Leave();
+        UWGameStart.LeaveToMainMenu();
     }
 }

@@ -61,6 +61,16 @@ public sealed class UWCountPrompt
     /// <summary>The count the prompt took, between 1 and the stack - read after Outcome.Taken.</summary>
     public int TakenCount => mOInput.TakenCount;
 
+    /// <summary>An answer the smoke run gives (UWSmokeRun, 2026-11-29): the next Update ends the prompt with it as a
+    /// typed count and Enter would - a negative one cancels as Escape does. The host's flow after the end runs as for a
+    /// press.</summary>
+    private int miScripted = int.MinValue;
+
+    internal void ScriptAnswer(int piCount)
+    {
+        miScripted = piCount;
+    }
+
     /// <summary>Opens the prompt on a stack of piMaximum: "Move how many? 1".</summary>
     public void Begin(int piMaximum)
     {
@@ -109,9 +119,9 @@ public sealed class UWCountPrompt
     /// on Enter with an empty field, however, nothing at all - the line simply stays
     /// (per user, 2026-09-01). The pointer the prompt hid comes back.
     /// </summary>
-    private Outcome fCancel(bool pbShowDash)
+    private Outcome fCancel(bool pbShowDash, string psTyped = "")
     {
-        mFShow(Question + (pbShowDash ? "-" : string.Empty));
+        mFShow(Question + (pbShowDash ? "-" : psTyped ?? string.Empty));
         mFEnd();
 
         mOInput.Cancel();
@@ -129,6 +139,15 @@ public sealed class UWCountPrompt
             return Outcome.Cancelled;
 
         fRefresh();
+
+        if (miScripted != int.MinValue)
+        {
+            int liScripted = miScripted;
+
+            miScripted = int.MinValue;
+
+            return liScripted < 0 ? fCancel(true) : fEnd(liScripted);
+        }
 
         if (UWPointer.HasMouse && UWMouseButtons.LeftPressed)
             return fEnd(1);
@@ -151,8 +170,10 @@ public sealed class UWCountPrompt
             // Enter with an empty field cancels, but leaves no dash - unlike
             // Esc (per user, 2026-09-01). The line shows the number as typed, the count
             // taken is clamped (fEnd).
-            if (!mOInput.HasTypedNumber)
-                return fCancel(false);
+            // A TYPED 0 MOVES NOTHING (both originals' AskHowMany: atoi of the answer, 0 moves nothing; per user
+            // 2026-11-25, UW2 beta gate 224.5: ours took one - fEnd's commit takes at least 1). The line keeps the 0.
+            if (!mOInput.HasTypedNumber || mOInput.Value <= 0)
+                return fCancel(false, mOInput.Text);
 
             return fEnd(mOInput.Value);
         }

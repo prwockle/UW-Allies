@@ -131,7 +131,7 @@ namespace UWCoop
             try
             {
                 string lsFolder = fFolder("send");
-                string lsError = UWSavegameWriter.Save(0, "co-op", lsFolder);
+                string lsError = UWSavegameWriter.SaveTo(lsFolder, "co-op");
 
                 if (lsError != null)
                 {
@@ -262,7 +262,7 @@ namespace UWCoop
                 miFolder++;
 
                 string lsMine = fFolder("mine" + miFolder);
-                string lsError = UWSavegameWriter.Save(0, "co-op", lsMine);
+                string lsError = UWSavegameWriter.SaveTo(lsMine, "co-op");
 
                 if (lsError != null)
                 {
@@ -299,7 +299,7 @@ namespace UWCoop
                 mfRestoringSince = Time.unscaledTime;
                 Debug.Log("[Coop] loading the host's world with this character");
 
-                if (!UWSavegameSlots.Restore(lsRoot, 1))
+                if (!UWGameStart.LoadSave(lsSlot))
                 {
                     mfRestoringSince = -1f;
                     Debug.LogWarning("[Coop] cannot join: the game does not accept the joined save");

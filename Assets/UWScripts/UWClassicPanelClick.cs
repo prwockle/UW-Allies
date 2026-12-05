@@ -164,7 +164,10 @@ public sealed class UWClassicPanelClick
                 mOGameUi.Panel.ToggleRunePanel();
         }
         else if (lOPendingItem != null && lOPendingItem.GetCategory() == UWObject.ObjectCategoryEnum.Containers)
+        {
             mOInventory.TryOpenContainer(lOPendingItem);
+            mODrag.AfterContainerUse(lOPendingItem);
+        }
         // In a conversation the left click does not use anything (per user, 2026-09-11);
         // opening containers and dragging still work - trading needs that. THE ONE
         // EXCEPTION is the combat mode from the weapon hand: the original flips it at
@@ -214,10 +217,9 @@ public sealed class UWClassicPanelClick
         if (mOServices.Data == null || lOItem == null)
             return;
 
-        // IN A CONVERSATION the look goes onto the parchment (UWClassicTradeDrag.TryLook).
-        if (mOTrade.TryLook(lOItem))
-            return;
-
+        // IN A CONVERSATION the look goes onto the parchment: what the look says - "You see ...", a book's text with its
+        // [MORE] - is written into the answer scroll by the message box (UWMessageLog.fToConversation; cleanup plan 2, U8,
+        // 2026-11-27). Until then UWClassicTradeDrag.TryLook gave the description alone, never the text.
         // A text scroll is also read on right click (per user, 2026-09-03).
         // The look message is not lost - it is the first line of what is
         // read. Scrolls without text (picture parchment, map) fall through and are

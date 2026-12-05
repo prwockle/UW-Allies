@@ -65,7 +65,7 @@ namespace UnderworldRevisited.Tools
 
             byte[] lyRgba = new byte[UWAutomapView.BufferLength];
 
-            UWAutomapView.PaintTiles(lyRgba, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, null);
+            UWAutomapView.PaintTiles(lyRgba, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, null, UWGame.Uw1);
 
             // Floor is parchment + 2..4; the palette's entry n is 4n, 4n + 4, 4n + 8.
             int liFloor = fMapPixel(31, 31);
@@ -77,11 +77,11 @@ namespace UnderworldRevisited.Tools
             UWColourFilter lOFilter = new UWColourFilter();
             byte[] lyFiltered = new byte[UWAutomapView.BufferLength];
 
-            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter);
+            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter, UWGame.Uw1);
             fExpectBool("map view: an inactive colour help changes nothing", fSameBytes(lyRgba, lyFiltered), true);
 
             lOFilter.Set(UWColourFilter.ModeEnum.Red, 1f, 1f, 1f);
-            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter);
+            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter, UWGame.Uw1);
 
             byte lyRed = lyRgba[liFloor];
             byte lyGreen = lyRgba[liFloor + 1];
@@ -154,8 +154,8 @@ namespace UnderworldRevisited.Tools
             // from the bottom; AUTOMAP.C note->x = mx, note->y = my + 4, since 2026-10-23).
             fExpectBool("map notes model: a click on the parchment starts a note",
                 lOModel.Click(100f, 50f) == UWMapNotesModel.ClickEnum.NoteStarted && lOModel.IsWriting, true);
-            fExpectBool("map notes model: ... at x and (200 - y) + 4",
-                lfNotes(3)[0].X == 100 && lfNotes(3)[0].Y == 154 && lfNotes(3)[0].Text == string.Empty, true);
+            fExpectBool("map notes model: ... at x and (199 - y) + 4 (the original's rows count up from 199, 2026-11-25)",
+                lfNotes(3)[0].X == 100 && lfNotes(3)[0].Y == 153 && lfNotes(3)[0].Text == string.Empty, true);
 
             int liLeft;
             int liTop;
@@ -246,7 +246,7 @@ namespace UnderworldRevisited.Tools
             }, psText => 0, lOShown);
 
             fExpectBool("map notes model: an empty line has no label, a label is at least one pixel wide",
-                lOShown.Count == 1 && lOShown[0].Index == 1 && lOShown[0].Width == 1 && lOShown[0].Top == 80, true);
+                lOShown.Count == 1 && lOShown[0].Index == 1 && lOShown[0].Width == 1 && lOShown[0].Top == 79, true);
             fExpectBool("map notes model: the key follows a note's text",
                 UWMapNotesModel.Key(2, new List<UWLevel.MapNote> { new UWLevel.MapNote { Text = "A", X = 1, Y = 2 } })
                 != UWMapNotesModel.Key(2, new List<UWLevel.MapNote> { new UWLevel.MapNote { Text = "B", X = 1, Y = 2 } }), true);
@@ -309,12 +309,12 @@ namespace UnderworldRevisited.Tools
             byte[] lyNew = new byte[UWAutomapView.BufferLength];
 
             UWAutomapView.PaintTiles(lyNew, lOParchment.PaletteIndices, lOPalette, lyAutomap,
-                (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), null);
+                (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), null, UWGame.Uw1);
 
             // The old loop, Color32 as four bytes, row 0 at the bottom.
             byte[] lyScreen = (byte[])lOParchment.PaletteIndices.Clone();
 
-            UWAutomapPainter.Paint(lyScreen, lyAutomap, (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse));
+            UWAutomapPainter.Paint(lyScreen, lyAutomap, (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), UWGame.Uw1);
 
             byte[] lyOld = new byte[UWAutomapView.BufferLength];
             int liSize = 64 * 3;

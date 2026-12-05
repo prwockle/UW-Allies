@@ -119,6 +119,13 @@ public sealed class UWHudCompass
 
     private bool mbCompassFrozen;
 
+    /// <summary>The step the compass shows and its turn towards the goal (U10; UWCompassTurn, both games', since cleanup
+    /// plan 2 phase B step 11).</summary>
+    private readonly UWCompassTurn mOTurn = new UWCompassTurn();
+
+    /// <summary>The step the compass shows now, -1 before its first frame (the smoke run compares it with CurrentStep).</summary>
+    internal int ShownStep => mOTurn.Shown;
+
     private int miFrozenCompassStep;
 
     /// <summary>The step in force, 0 (north) to 15 clockwise: the view's, or the frozen one in the
@@ -274,7 +281,12 @@ public sealed class UWHudCompass
         if (Camera.main == null)
             return;
 
-        int liStep = mbCompassFrozen ? miFrozenCompassStep : fGetCompassStepFromView();
+        // THE COMPASS TURNS TOWARDS ITS GOAL (cleanup plan 2, U10, 2026-11-27; uw1 ui/PANELS.C:608 adjust_compass): the
+        // view's step (or the Void's frozen one) is only the goal (display_scr's set_screen_frame), the face and the
+        // needle follow it one step the short way on each slow update - a quick turn or a teleport swings the needle
+        // round. On the game clock, as the second game's (UWGameScreenUw2.fUpdateCompass): held, it stands.
+        int liGoal = mbCompassFrozen ? miFrozenCompassStep : fGetCompassStepFromView();
+        int liStep = mOTurn.Advance(liGoal, Time.deltaTime, UWClassicLayout.Compass.StepSeconds);
 
         for (int liAt = 0; liAt < mCompassBackgrounds.Length; liAt++)
             mCompassBackgrounds[liAt].enabled = (liStep % CompassBackgroundCount) == liAt

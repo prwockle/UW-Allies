@@ -1,7 +1,8 @@
 # Co-op for Underworld Revisited (fork notes)
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
-`coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited).
+`coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
+to upstream release v0.30.0. Co-op works with Ultima Underworld I only.
 
 ## State
 
@@ -107,8 +108,8 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    (3 small edits: the fields and method, the no-brain branch of `Update`, the view direction).
 8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
    would have had when the downed state ends without a revival (about 10 lines).
-9. `UWSavegameWriter.cs` `Save`: an optional folder instead of a slot (the world to send), and
-   `UWCoopHooks.GameSaved` after a save into a slot (about 6 lines).
+9. `UWSavegameWriter.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot (about 5 lines). The save into any
+   folder (the world to send) is the port's own `SaveTo`.
 10. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step and the character creation screen's private steps (`CoopTest`).
 

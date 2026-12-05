@@ -171,6 +171,16 @@ namespace UnderworldRevisited.Tools
             Check.Bool("paging: ... nothing pending", lOPending.Count == 0, true);
             Check.Bool("paging: ... the scroll did not move", lbScrolled, false);
 
+            // THE LAST LINE JOINS THE PAGE (cleanup plan 2, U1, 2026-11-27): a short text, one piece, wrapped to five lines -
+            // its fifth starts in the last piece and passes with the first page; without the text it waits for [MORE].
+            List<string> lOJoinShown = new List<string>();
+            List<string> lOJoinPending = new List<string> { "aa", "bb", "cc", "dd", "ee" };
+            UWMessageLogModel.ShowNextPage(new List<string>(), lOJoinPending, 5, lOJoinShown, "aa bb cc dd ee");
+            Check.Str("paging: the last line in the last piece joins the page", fJoinLog(lOJoinShown) + "/" + lOJoinPending.Count, "aa|bb|cc|dd|ee/0");
+            lOJoinPending = new List<string> { "aa", "bb", "cc", "dd", "ee" };
+            UWMessageLogModel.ShowNextPage(new List<string>(), lOJoinPending, 5, lOJoinShown);
+            Check.Int("paging: ... without the text it waits", lOJoinPending.Count, 1);
+
             // Leading lines count as printed: a long text pushes them out without a confirmation.
             lOPages = fPageThrough(new[] { 5 }, new List<string> { "look", "You read the scroll..." }, out lOScrolled);
             Check.Str("paging: the leading lines pushed out by the first page", lOPages[0], "L1|L2|L3|L4 [MORE]");
@@ -238,6 +248,31 @@ namespace UnderworldRevisited.Tools
             lOMessages.Add("m10");
             lOEdges.Update(pOFont, lOMessages, liWidth, 5, false, false);
             fExpectInt("edges: the loop of five wraps", lOEdges.EdgeFrame, 0);
+
+            // COUNTED BY THE LINES SAID (scroll_up per new line in a full box, 2026-11-25): the same line again turns them,
+            // a box filling up does not, a wiped box starts empty.
+            UWMessageLogModel lOSaid = new UWMessageLogModel();
+            List<string> lOSame = new List<string>();
+            long llSaid = 0;
+
+            for (int liAt = 0; liAt < 5; liAt++)
+            {
+                lOSame.Add("same");
+                llSaid++;
+            }
+
+            lOSaid.Update(pOFont, lOSame, liWidth, 5, false, false, llSaid, 0);
+            fExpectInt("edges by count: filling the box turns nothing", lOSaid.EdgeFrame, 0);
+            lOSame.RemoveAt(0);
+            lOSame.Add("same");
+            llSaid++;
+            lOSaid.Update(pOFont, lOSame, liWidth, 5, false, false, llSaid, 0);
+            fExpectInt("edges by count: the same line again turns them once", lOSaid.EdgeFrame, 1);
+            lOSame.Clear();
+            lOSame.Add("new");
+            llSaid++;
+            lOSaid.Update(pOFont, lOSame, liWidth, 5, false, false, llSaid, 1);
+            fExpectInt("edges by count: a line into a wiped box turns nothing", lOSaid.EdgeFrame, 1);
 
             lOEdges.Invalidate();
             Check.Bool("edges: hidden and shown again redraws", lOEdges.Update(pOFont, lOMessages, liWidth, 5, false, false), true);
@@ -322,7 +357,7 @@ namespace UnderworldRevisited.Tools
             Check.Seq("colours: the line codes are the raster's", liyCodes, liyRaster);
             Check.Seq("colours: ... across lines", liyCodes, new[] { 0, 4, 4, 6, 0 });
 
-            UWColor32[] lyFallback = UWMessageLogModel.ColourTable(null, out bool lbFromPalette);
+            UWColor32[] lyFallback = UWMessageLogModel.ColourTable(null, UWGame.Uw1, out bool lbFromPalette);
 
             Check.Bool("colours: no palette, the fallback table", lbFromPalette, false);
             Check.Bool("colours: ... #3D1C08 for every code", lyFallback.Length == 7 && lyFallback[0].R == 61 && lyFallback[0].G == 28

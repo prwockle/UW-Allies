@@ -20,7 +20,7 @@ using UWDataImport.UWData;
 ///     for UWModernCrosshair);
 ///   - the pictures at the size the frame is drawn at (the scaled copies, kept per scale);
 ///   - THE MODERN BAGS' THING ON THE FREE POINTER hides the system pointer behind it
-///     (ShowSystemPointerForBags) - this class is that hiding's one owner since cleanup 5.17;
+///     (ShowSystemPointerForBags, since 2026-11-29 UWModernPointer.ShowForBags, which both games call);
 ///   - THE HELD POINTER of the classic walk by the mouse was drawn here from 2026-10-23 at the
 ///     position UWPointerZones clamped it to (the system pointer ran past the window's edge with a
 ///     fast hand and sprang back on the next warp, per user); since cleanup step 7.7B the pointer is
@@ -111,18 +111,8 @@ public sealed class UWPointerCursor
             ? UWHudRunes.SpellTargetCursor
             : (int)UWCursors.CursorEnum.Center;
 
-        // The layout editor's arrows (UWModernLayoutEditor.PointerTile, per user 2026-10-10),
-        // as large as the game's own pointers; the middle is where they point.
-        if (UWPointer.IsShown && UWModernLayout.IsEditing && UWModernLayoutEditor.PointerTile >= 0)
-        {
-            Texture2D lOArrow = UWGlyphs.Pointer(UWModernLayoutEditor.PointerTile, fModernPointerScale());
-
-            if (lOArrow != null)
-            {
-                UWPointer.SetPicture(lOArrow, new Vector2(lOArrow.width * 0.5f, lOArrow.height * 0.5f));
-                return;
-            }
-        }
+        if (TryShowEditorPointer())
+            return;
 
         // ALSO WHILE THE POINTER IS HIDDEN (GitHub issue 28, 2026-11-10: after the full map, freeing the pointer showed
         // the map's quill for a frame): in the look mode the pointer is hidden, the picture last set stayed the
@@ -142,9 +132,56 @@ public sealed class UWPointerCursor
     /// rounded to whole pixels), the size the crosshair's picture has with the pointer locked (per
     /// user, 2026-10-23, once Unity drew the pointer at its full size: the classic frame's scale
     /// was too big for the full-screen view, half of it a guess).</summary>
+    /// <summary>
+    /// The layout editor's arrows (UWModernLayoutEditor.PointerTile, per user 2026-10-10: four ways to move, left and
+    /// right for a width, up and down for the lines or the dock), as large as the game's own pointers, the middle where
+    /// they point - true when one is shown. Both games' pointers ask it (the second game's screen since UW2 plan stage
+    /// U6 step 2b: per user at the test of 200, its pointer kept the cross while widening and moving).
+    /// </summary>
+    internal static bool TryShowEditorPointer()
+    {
+        if (!UWPointer.IsShown || !UWModernLayout.IsEditing || UWModernLayoutEditor.PointerTile < 0)
+            return false;
+
+        Texture2D lOArrow = UWGlyphs.Pointer(UWModernLayoutEditor.PointerTile, fModernPointerScale());
+
+        if (lOArrow == null)
+            return false;
+
+        UWPointer.SetPicture(lOArrow, new Vector2(lOArrow.width * 0.5f, lOArrow.height * 0.5f));
+
+        return true;
+    }
+
     private static int fModernPointerScale()
     {
-        return Mathf.Max(1, Mathf.RoundToInt(UWModernUi.PixelScale));
+        return ModernPointerScale;
+    }
+
+    /// <summary>The modern scheme's pointer scale, for both games' pointers (the second game's screen since 2026-11-29, per
+    /// user: its pointer kept the classic frame's size when the modern interface was scaled).</summary>
+    internal static int ModernPointerScale => Mathf.Max(1, Mathf.RoundToInt(UWModernUi.PixelScale));
+
+    /// <summary>A pointer picture at a whole-number scale of its rows, its columns at pfAspectX of the rows - nearest
+    /// neighbour along the columns, whole-number along the rows. Both games' pointers (fGetScaledCursor, the second
+    /// game's screen).</summary>
+    internal static Texture2D ScalePicture(Texture2D pOSource, int piScale, float pfAspectX, TextureWrapMode peWrap, string psName)
+    {
+        int liWidth = Mathf.Max(1, Mathf.RoundToInt(pOSource.width * piScale * pfAspectX));
+        int liHeight = pOSource.height * piScale;
+
+        Color32[] lOSourcePixels = pOSource.GetPixels32();
+        Color32[] lOPixels = new Color32[liWidth * liHeight];
+
+        for (int liY = 0; liY < liHeight; liY++)
+        {
+            int liSourceRow = (liY / piScale) * pOSource.width;
+
+            for (int liX = 0; liX < liWidth; liX++)
+                lOPixels[(liY * liWidth) + liX] = lOSourcePixels[liSourceRow + ((liX * pOSource.width) / liWidth)];
+        }
+
+        return UWTextureFactory.FromColours(lOPixels, liWidth, liHeight, FilterMode.Point, peWrap, psName);
     }
 
     /// <summary>
@@ -170,34 +207,11 @@ public sealed class UWPointerCursor
         return pbLocked && Pictures != null && liCursor < Pictures.Count ? Pictures[liCursor] : null;
     }
 
-    /// <summary>Whether this class hid the system pointer for the bags' thing on it.</summary>
-    private bool mbHidSystemPointer;
-
-    /// <summary>Hides the pointer behind the thing on the free pointer, and shows it
-    /// again when the hand is empty - only if this class hid it, and only while the pointer is
-    /// free (locked, UWControlScheme keeps it hidden anyway; UWPointer.IsShown since 7.7B). Called by the bags' layout every
-    /// frame (UWModernBagDrag.LayoutPointerItem); it writes only when the pointer's visibility is
-    /// to change. Until cleanup 5.17 UWModernBags.fShowSystemPointer.</summary>
+    /// <summary>The first game's part of the bags' thing on the pointer: the shared hiding (UWModernPointer.ShowForBags,
+    /// here until 2026-11-29).</summary>
     internal void ShowSystemPointerForBags(bool pbShow)
     {
-        if (!pbShow)
-        {
-            if (UWModernPointer.IsFree && UWPointer.IsShown)
-            {
-                UWPointer.IsShown = false;
-                mbHidSystemPointer = true;
-            }
-
-            return;
-        }
-
-        if (mbHidSystemPointer)
-        {
-            mbHidSystemPointer = false;
-
-            if (UWModernPointer.IsFree)
-                UWPointer.IsShown = true;
-        }
+        UWModernPointer.ShowForBags(pbShow);
     }
 
     // ------------------------------------------------- The classic scheme
@@ -361,25 +375,7 @@ public sealed class UWPointerCursor
         if (mOScaledCursors[piIndex] != null)
             return mOScaledCursors[piIndex];
 
-        Texture2D lOSource = Pictures[piIndex];
-
-        int liWidth = Mathf.Max(1, Mathf.RoundToInt(lOSource.width * liScale * pfAspectX));
-        int liHeight = lOSource.height * liScale;
-
-        Color32[] lOSourcePixels = lOSource.GetPixels32();
-        Color32[] lOPixels = new Color32[liWidth * liHeight];
-
-        for (int liY = 0; liY < liHeight; liY++)
-        {
-            int liSourceRow = (liY / liScale) * lOSource.width;
-
-            // Nearest neighbour along the columns, whole-number along the rows.
-            for (int liX = 0; liX < liWidth; liX++)
-                lOPixels[(liY * liWidth) + liX] = lOSourcePixels[liSourceRow + ((liX * lOSource.width) / liWidth)];
-        }
-
-        Texture2D lOScaled = UWTextureFactory.FromColours(lOPixels, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Repeat,
-            "UWGameUI scaled picture");
+        Texture2D lOScaled = ScalePicture(Pictures[piIndex], liScale, pfAspectX, TextureWrapMode.Repeat, "UWGameUI scaled picture");
 
         mOScaledCursors[piIndex] = lOScaled;
 

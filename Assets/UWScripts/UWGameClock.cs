@@ -37,11 +37,37 @@ public static class UWGameClock
     /// floor to stand on yet.</summary>
     public const string NoWorldHold = "no world";
 
+    /// <summary>The first game's prompts in the scroll - "Move how many?", a yes or no question, a mantra: the
+    /// original's wdialog and wyorn are blocking loops, the game stands still (cleanup plan 2, U16, 2026-11-27;
+    /// uw1 SCROLLIO.C:505-675). Interaction holds it; the second game's prompts hold their own.</summary>
+    public const string PromptHold = "prompt";
+
     private static readonly HashSet<string> msHolds = new HashSet<string>();
 
     public static bool IsHeld
     {
         get { return msHolds.Count > 0; }
+    }
+
+    /// <summary>Whether this hold stands (the smoke run asks for a prompt's own hold).</summary>
+    internal static bool IsHeldBy(string psReason)
+    {
+        return msHolds.Contains(psReason);
+    }
+
+    /// <summary>The holds standing, for a report.</summary>
+    internal static string HoldsText => string.Join(", ", msHolds);
+
+    /// <summary>A screen outside the world is up - the main menu, the character creation, the victory, or no game yet:
+    /// the world behind it stands, and what it keeps sounding (the water's rushing) goes quiet. The conversation, the
+    /// options, a page and a prompt are modal loops inside the game and do not count.</summary>
+    public static bool IsOutsideTheWorld
+    {
+        get
+        {
+            return msHolds.Contains(MainMenuHold) || msHolds.Contains(CharacterCreationHold) || msHolds.Contains(VictoryHold)
+                || msHolds.Contains(NoWorldHold);
+        }
     }
 
     public static void Hold(string psReason)

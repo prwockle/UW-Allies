@@ -139,32 +139,28 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
     private static UWConversationScreenUw2 msOCurrent;
 
-    private UWTextEntry mOEntry;
+    /// <summary>The keys, the clicks, the pad and the typed answer - both games' (UWConversationInput, cleanup plan 2 phase B
+    /// step 11, cluster 17; this screen's own until then). The release rule stays this game's (fButtonReleased).</summary>
+    private UWConversationInput mOInputField;
 
-    private bool mbTyping;
+    private UWConversationInput mOInput => mOInputField
+        ?? (mOInputField = new UWConversationInput(mOView, () => fFont, fDrawTyped, pbTyping => IsTyping = pbTyping, false));
 
     private bool mbClosing;
 
     private int miOpenedFrame;
 
-    /// <summary>The answers typed since the last menu: wdialog writes into the answer scroll, and only a
-    /// menu clears it.</summary>
-    private readonly List<string> mOTypedLines = new List<string>();
-
-    /// <summary>What wdialog writes after the prompt on Escape.</summary>
-    private const string EscapedAnswer = "-";
-
     /// <summary>When the wait before the partner's line is over.</summary>
     private float mfHoldUntil;
-
-    /// <summary>\\P's 200 ticks at 256 a second.</summary>
-    private const float PartnerHoldSeconds = 0xC8 / 256f;
 
     private UWFont fFont => mOData.Fonts != null ? mOData.Fonts.Get(UWFonts.FontType.Normal) : null;
 
     private static UWConversationView.Policy fPolicy => new UWConversationView.Policy
     {
         PauseForMore = !IsModern,
+        // The modern history scrolls, but where the text asks for a page (\m) it waits as the classic scroll does -
+        // before a group conversation's next speaker (GitHub issue 39).
+        PauseAtPageMarks = true,
         WrapWidth = UWClassicLayoutUw2.Conversation.HistoryWidth,
         LinesCapacity = UWClassicLayoutUw2.Conversation.HistoryLines,
         HoldBeforePartner = true
@@ -190,13 +186,13 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         msOCurrent = this;
 
         // The world's first walking theme while talking (strt_converse, CONVERSE.C:172; UW2 plan phase 5 part A).
-        UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst, true);
+        UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickFirst, true);
         mbClosing = false;
         miOpenedFrame = Time.frameCount;
         miTradeVersion = -1;
         miPressedSlot = -1;
         miButtonsUpFrame = -1;
-        mOTypedLines.Clear();
+        mOInput.Opened();
 
         foreach (RawImage lOPiece in mOPieces)
             lOPiece.gameObject.SetActive(true);
@@ -221,6 +217,24 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (mOSession.Trade != null && mOSession.Trade.Version != miTradeVersion)
             fDrawTrade();
 
+        // THE MODERN [MORE] AT A PAGE MARK (Policy.PauseAtPageMarks, GitHub issue 39): "[MORE]" in the answers' place as a
+        // look text, until a key, a click or a pad button. Before the look text's own handling below, which would take
+        // the click and end the marker, not the wait (the first build looped so).
+        if (IsModern && mOView.MorePending)
+        {
+            if (!mOView.IsLookTextShown)
+                mOView.ShowLookText(UWConversationView.MoreMarker, Time.unscaledTime);
+
+            if (fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
+            {
+                mOView.EndLookText();
+                mOView.ContinueAfterMore();
+                fRedraw();
+            }
+
+            return;
+        }
+
         // switch_pic acts at once; the wait comes with the partner's next line.
         while (mOView.PendingPicture != 0)
         {
@@ -232,7 +246,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         // npc_say's \\P: scroll_wait(200), which a key or a click cuts short.
         if (mOView.HoldPending)
         {
-            if (Time.unscaledTime >= mfHoldUntil || fAnyInput())
+            if (Time.unscaledTime >= mfHoldUntil || fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
             {
                 mOView.HoldOver();
                 fRedraw();
@@ -252,7 +266,15 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             if (fUpdateLookPaging())
                 return;
 
-            if (mOView.IsLookTextOver(Time.unscaledTime) || UWMouseButtons.LeftReleased)
+            bool lbCutShort = UWMouseButtons.LeftReleased;
+
+            if (lbCutShort && mbLookIgnoresRelease)
+            {
+                mbLookIgnoresRelease = false;
+                lbCutShort = false;
+            }
+
+            if (mOView.IsLookTextOver(Time.unscaledTime) || lbCutShort)
             {
                 mOView.EndLookText();
                 fRedraw();
@@ -270,7 +292,9 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
         if (mOView.MorePending)
         {
-            if (fAnyInput())
+            // Any pad button as well, as the first game's [MORE] (UWConversationController.fAnyInput, 2026-11-25 the
+            // gamepad on UW2); the pad's pointer leaves that press alone (MoreTakesPad, UWPadOwners).
+            if (fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
             {
                 mOView.ContinueAfterMore();
                 fRedraw();
@@ -291,7 +315,16 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             return;
         }
 
-        int liChoice = fReadChoice();
+        // The answers on the pad, then a digit or a release on a row (UWConversationInput): the modern rows
+        // (UWModernConversation, its history scrolled by the stick) or the classic scroll's (ClassicRows); the modern scheme
+        // takes the first game's count of keys (UWUiSchemePolicy, 1 to 9), the classic one the original's (duplication
+        // audit U6, 2026-11-26).
+        IUWConversationChoiceRows lORows = IsModern ? UWModernConversation.Instance : (IUWConversationChoiceRows)mOClassicRows;
+
+        mOInput.StepChoicesByPad(mOSession, lORows, IsModern ? UWControlScheme.Ui.ConversationHistoryRect : default);
+
+        int liChoice = mOInput.ReadChoice(mOSession,
+            IsModern ? UWControlScheme.Ui.Policy.ConversationChoiceKeys : UWClassicLayoutUw2.Conversation.ChoiceKeys, fButtonReleased, lORows);
 
         if (liChoice <= 0)
             return;
@@ -302,10 +335,95 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
     private bool fAnyInput()
     {
-        if (UWTextEntry.AnyKeyPressed)
+        // As the first game's (UWConversationInput.AnyKeyPressed): not while a window has the keyboard, not F or Tab.
+        if (mOInput.AnyKeyPressed)
             return true;
 
         return fButtonReleased();
+    }
+
+    /// <summary>"[MORE]" WAITS FOR ANY PRESS, a pad button too (2026-11-25, the gamepad on UW2, as the first game's
+    /// UWConversationController.MoreTakesPad): UWPadOwners asks when the frame begins, so the pad's pointer does not click
+    /// with that press - its release would fetch the next page as well.</summary>
+    internal bool MoreTakesPad => mOSession != null && mOView != null && (mOView.MorePending || mOView.HoldPending)
+        && !mOSession.IsAskingText && !IsKeyboardTaken && !UWLetterGrid.IsShown && miOpenedFrame != Time.frameCount;
+
+    /// <summary>THE END'S HOLD WAITS FOR ANY PRESS, a pad button too (2026-11-26, the rest of the gamepad check on UW2, as the
+    /// first game's UWConversationController.EndTakesPad): the last line before the fade; UWPadOwners keeps the press from
+    /// the pad's pointer. MoreTakesPad covers npc_say's \P hold as well (scroll_wait takes any press).</summary>
+    internal bool EndTakesPad => mbEndHoldWaits && mbClosing && IsOpen && !IsKeyboardTaken && !UWLetterGrid.IsShown;
+
+    /// <summary>The end's hold is waiting (fCloseWithFade).</summary>
+    private bool mbEndHoldWaits;
+
+    /// <summary>
+    /// THE CLASSIC SCROLL'S ANSWERS as the conversation's rows (IUWConversationChoiceRows, the first game's interface;
+    /// cleanup plan 2 phase B step 11, cluster 17): their rectangles for the pad, the answer under a point for a click.
+    /// </summary>
+    private sealed class ClassicRows : IUWConversationChoiceRows
+    {
+        private readonly UWConversationScreenUw2 mOScreen;
+
+        public ClassicRows(UWConversationScreenUw2 pOScreen)
+        {
+            mOScreen = pOScreen;
+        }
+
+        public void GetChoiceRects(List<Rect> pORects)
+        {
+            pORects.Clear();
+            mOScreen.fClassicChoiceRects(pORects);
+        }
+
+        public int ChoiceAt(Vector2 pOPointer)
+        {
+            return mOScreen.fClassicChoiceAt(pOPointer);
+        }
+    }
+
+    private ClassicRows mOClassicRowsField;
+
+    private ClassicRows mOClassicRows => mOClassicRowsField ?? (mOClassicRowsField = new ClassicRows(this));
+
+    /// <summary>The classic scroll's answers as screen rectangles, one per answer over all its rows (the rows a click
+    /// chooses, mOAnswerOfRow), from the top.</summary>
+    private void fClassicChoiceRects(List<Rect> pORects)
+    {
+        if (mOFrame == null)
+            return;
+
+        int liAnswer = 0;
+        int liFirstRow = 0;
+
+        for (int liRow = 0; liRow <= mOAnswerOfRow.Count; liRow++)
+        {
+            int liAt = liRow < mOAnswerOfRow.Count ? mOAnswerOfRow[liRow] : 0;
+
+            if (liAt == liAnswer)
+                continue;
+
+            if (liAnswer > 0)
+                pORects.Add(fScreenRect(UWClassicLayoutUw2.Conversation.AnswerClickLeft,
+                    UWClassicLayoutUw2.Conversation.AnswersTopRow - (liRow * UWClassicLayoutUw2.Conversation.LineHeight) + 1,
+                    UWClassicLayoutUw2.Conversation.AnswerClickRight + 1,
+                    UWClassicLayoutUw2.Conversation.AnswersTopRow - (liFirstRow * UWClassicLayoutUw2.Conversation.LineHeight) + 1));
+
+            liAnswer = liAt;
+            liFirstRow = liRow;
+        }
+    }
+
+    /// <summary>A rectangle of the 320x200 screen (fPoint's numbers: x from the left, y up from the bottom) in screen
+    /// pixels.</summary>
+    private Rect fScreenRect(int piLeft, int piBottom, int piRight, int piTop)
+    {
+        Vector2 lOMin = RectTransformUtility.WorldToScreenPoint(null, mOFrame.TransformPoint(new Vector3(
+            piLeft - (UWClassicLayout.Screen.Width / 2f), piBottom - (ScreenHeight / 2f), 0f)));
+        Vector2 lOMax = RectTransformUtility.WorldToScreenPoint(null, mOFrame.TransformPoint(new Vector3(
+            piRight - (UWClassicLayout.Screen.Width / 2f), piTop - (ScreenHeight / 2f), 0f)));
+
+        return Rect.MinMaxRect(Mathf.Min(lOMin.x, lOMax.x), Mathf.Min(lOMin.y, lOMax.y), Mathf.Max(lOMin.x, lOMax.x),
+            Mathf.Max(lOMin.y, lOMax.y));
     }
 
     /// <summary>The frame both buttons were up for the first time since the opening, -1 before that.</summary>
@@ -317,40 +435,19 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     {
         Mouse lOMouse = Mouse.current;
 
-        if (miButtonsUpFrame < 0 && (lOMouse == null || (!lOMouse.leftButton.isPressed && !lOMouse.rightButton.isPressed)))
+        if (miButtonsUpFrame < 0 && (lOMouse == null || (!UWPointer.Held(lOMouse.leftButton) && !UWPointer.Held(lOMouse.rightButton))))
             miButtonsUpFrame = Time.frameCount;
 
         return miButtonsUpFrame >= 0 && Time.frameCount > miButtonsUpFrame && (UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased);
     }
 
-    /// <summary>While the help has the keyboard (typing in its notes, reading the manual) or another entry takes typed
-    /// keys (the split box, a count prompt: UWControls.IsTextEntryActive), the conversation hears no key, as the first
-    /// game's (UWConversationController.IsKeyboardTaken, 2026-10-14): a digit typed in the notes must not choose an
-    /// answer (per user 2026-11-22, the second game's did). Its own typed answer is the one entry it keeps.</summary>
-    private static bool IsKeyboardTaken => UWHelpWindow.BlocksGameKeys || (UWControls.IsTextEntryActive && !IsTyping);
+    /// <summary>Another window has the keys (UWConversationInput.IsKeyboardTaken).</summary>
+    private bool IsKeyboardTaken => mOInput.IsKeyboardTaken;
 
-    /// <summary>conv_play_menu: the keys 1 to 5, or a click on the scroll's row; both buttons, on the release as
-    /// in the first game (per user on the original, 2026-09-18).</summary>
-    private int fReadChoice()
+    /// <summary>conv_play_menu's click: the answer of the classic scroll's row under the point, 0 for none.</summary>
+    private int fClassicChoiceAt(Vector2 pOPointer)
     {
-        Keyboard lOKeyboard = Keyboard.current;
-
-        if (lOKeyboard != null && !IsKeyboardTaken)
-        {
-            for (int liAt = 0; liAt < UWClassicLayoutUw2.Conversation.ChoiceKeys && liAt < mOSession.Choices.Count; liAt++)
-            {
-                if (lOKeyboard[Key.Digit1 + liAt].wasPressedThisFrame)
-                    return liAt + 1;
-            }
-        }
-
-        if (!fButtonReleased())
-            return 0;
-
-        if (IsModern)
-            return UWModernConversation.Instance != null ? UWModernConversation.Instance.ChoiceAt(UWPointer.Position) : 0;
-
-        if (!fPoint(out int liX, out int liY))
+        if (!fPoint(pOPointer, out int liX, out int liY))
             return 0;
 
         if (liX < UWClassicLayoutUw2.Conversation.AnswerClickLeft || liX > UWClassicLayoutUw2.Conversation.AnswerClickRight
@@ -362,61 +459,25 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         return liRow < mOAnswerOfRow.Count ? mOAnswerOfRow[liRow] : 0;
     }
 
-    /// <summary>babl_ask: the typed line stands in the answers' scroll; Enter or a click ends it, Escape gives
-    /// the empty text (wdialog).</summary>
+    /// <summary>babl_ask: the typed line stands in the answers' scroll; Enter, Escape (the empty text) or a click ends it
+    /// (wdialog; UWConversationInput, the release this game's).</summary>
     private void fUpdateTyping()
     {
-        if (!mbTyping)
-        {
-            mbTyping = true;
-            IsTyping = true;
-            mOView.BeginTyping();
+        mOInput.BeginTyping();
 
-            if (mOEntry == null)
-                mOEntry = new UWTextEntry(fOnTyped);
+        string lsAnswer = mOInput.UpdateTyping(fButtonReleased);
 
-            mOEntry.Begin();
-            fDrawTyped();
-        }
-
-        // The help's notes have the keyboard: the typed answer waits, as in the first game.
-        if (IsKeyboardTaken)
+        if (lsAnswer == null)
             return;
 
-        bool lbEscape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
-
-        // wdialog ends on Enter, Escape or a click.
-        if (UWTextEntry.EnterPressed || lbEscape || fButtonReleased())
-        {
-            string lsAnswer = lbEscape ? string.Empty : mOView.TypedAnswer;
-
-            mOTypedLines.Add(UWConversationLayout.TypedAnswerPrompt + (lbEscape ? EscapedAnswer : lsAnswer));
-            mbTyping = false;
-            IsTyping = false;
-            mOView.EndTyping();
-            mOEntry.End();
-            mOSession.SupplyText(lsAnswer);
-            fRedraw();
-
-            return;
-        }
-
-        if (UWTextEntry.BackspacePressed && mOView.Backspace())
-            fDrawTyped();
-
-        mOEntry.ReadKeys();
-    }
-
-    private void fOnTyped(char pcTyped)
-    {
-        if (mbTyping && !IsKeyboardTaken && mOView.TryType(pcTyped, fFont))
-            fDrawTyped();
+        mOSession.SupplyText(lsAnswer);
+        fRedraw();
     }
 
     private void fDrawTyped()
     {
         mOLines.Clear();
-        mOLines.AddRange(mOTypedLines);
+        mOLines.AddRange(mOInput.TypedLines);
         mOLines.Add(mOView.TypedAnswerLine);
         fDrawLines(mOAnswers, mOLines, null, UWClassicLayoutUw2.Conversation.AnswersWidth);
     }
@@ -431,7 +492,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             return;
 
         mOView.Refresh(lOFont, fPolicy);
-        mfHoldUntil = Time.unscaledTime + PartnerHoldSeconds;
+        mfHoldUntil = Time.unscaledTime + mOView.HoldSeconds;
         mOView.VisibleHistory(fPolicy, mOLines, mORoles);
 
         if (mOView.RollEdges(mOLines))
@@ -457,9 +518,9 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         }
 
         if (mOLines.Count > 0)
-            mOTypedLines.Clear();
+            mOInput.TypedLines.Clear();
         else
-            mOLines.AddRange(mOTypedLines);
+            mOLines.AddRange(mOInput.TypedLines);
 
         fDrawLines(mOAnswers, mOLines, null, UWClassicLayoutUw2.Conversation.AnswersWidth);
     }
@@ -526,7 +587,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     {
         UWFont lOFont = fFont;
         UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
-        string lsPlayer = lOFile != null ? UWPlayerRecordUw2.Name(lOFile) : UWPlayerRecordUw2.WalkerName;
+        string lsPlayer = lOFile != null ? UWPlayerRecordUw2.Name(lOFile) : UWPlayerRecordUw2.NoSaveName;
         Color32 lOInk = fPalette(UWClassicLayoutUw2.Conversation.NameInk);
 
         if (lOFont == null)
@@ -590,24 +651,13 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// when it is missing.</summary>
     private Texture2D fOpaque(UWTexture.TextureTypes peType, int piIndex)
     {
-        UWTexture lOPicture;
+        UWTexture lOPicture = mOData.Textures != null ? mOData.Textures.Find(peType, piIndex) : null;
 
-        try
-        {
-            lOPicture = mOData.Textures != null ? mOData.Textures.GetTextureByType(peType, piIndex) : null;
-        }
-        catch (System.ArgumentOutOfRangeException)
-        {
-            return null;
-        }
-
+        // An empty entry has no portrait here (the second game's CHARHEAD fills its empty ones with a whole picture).
         if (lOPicture == null || lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
             return null;
 
-        byte[] lyRgba = UWUploadPixels.FromTexture(lOPicture, UWColourVision.Filter);
-
-        for (int liAt = UWUploadPixels.BytesPerPixel - 1; liAt < lyRgba.Length; liAt += UWUploadPixels.BytesPerPixel)
-            lyRgba[liAt] = 255;
+        byte[] lyRgba = UWUploadPixels.FromTextureWhole(lOPicture, UWColourVision.Filter, false);
 
         return UWTextureFactory.Upload(lyRgba, lOPicture.Width, lOPicture.Height, FilterMode.Point, TextureWrapMode.Clamp, "UW2 conversation " + peType + " " + piIndex);
     }
@@ -660,9 +710,15 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     }
 
     /// <summary>A long look waits with [MORE] in the answer scroll, or for the buttons to come up after its last page:
-    /// the walk's panels take no click meanwhile (UWGameScreenUw2.fUpdatePaging).</summary>
+    /// the session's panels take no click meanwhile (UWGameScreenUw2.fUpdatePaging).</summary>
     public static bool IsLookPaging => msOCurrent != null && IsOpen && msOCurrent.mOView != null && msOCurrent.mOView.IsLookTextShown
         && (msOCurrent.mOLookPending.Count > 0 || msOCurrent.mbLookPageRelease);
+
+    /// <summary>The partner's text waits - [MORE] or a hold (\\P, \\p): the session's panels take no click, as during a
+    /// look's [MORE] (UWGameScreenUw2.fUpdatePaging; per user 2026-11-27 on the original: a right click looks at nothing
+    /// while the partner's long text waits, only once the answers stand).</summary>
+    public static bool IsTextWaiting => msOCurrent != null && IsOpen && !msOCurrent.mbClosing && msOCurrent.mOView != null
+        && (msOCurrent.mOView.MorePending || msOCurrent.mOView.HoldPending);
 
     /// <summary>The conversation has ended and closes (the hold before the fade, the fade): a click is taken by the end.</summary>
     public static bool IsClosing => msOCurrent != null && IsOpen && msOCurrent.mbClosing;
@@ -688,6 +744,9 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// does not end the look when it is let go.</summary>
     private bool mbLookPageRelease;
 
+    /// <summary>The look text came from a left press still held: its release is not the click that cuts it short (U7).</summary>
+    private bool mbLookIgnoresRelease;
+
     /// <summary>A new look, or more of the one of this frame.</summary>
     private void fStartOrJoinLook(string psText)
     {
@@ -697,6 +756,10 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             mOLookPending.Clear();
             mbLookPageRelease = false;
             msLookText = psText;
+            // THE PRESS THAT SHOWED IT does not cut it short (cleanup plan 2, U7, 2026-11-26; the first game's
+            // UWConversationController.mbLookIgnoresRelease): the modern menu's Look acts on the left press, and its
+            // release a frame later took the text away at once.
+            mbLookIgnoresRelease = UWMouseButtons.LeftHeld;
         }
         else
         {
@@ -724,8 +787,8 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
     /// <summary>
     /// A TEXT LONGER THAN THE ANSWER SCROLL WAITS WITH [MORE] (per user 2026-11-20 on the original, Devrow's letter in a
-    /// conversation: four lines and [MORE], then the rest filling the scroll; outside a conversation the smaller walk
-    /// scroll asks twice). The walk scroll's paging (UWGameScreenUw2.fShowNextPage, scroll_more): four lines a page - the
+    /// conversation: four lines and [MORE], then the rest filling the scroll; outside a conversation the smaller session
+    /// scroll asks twice). The session scroll's paging (UWGameScreenUw2.fShowNextPage, scroll_more): four lines a page - the
     /// scroll's five less the [MORE] row -, the older lines scroll away, so "You see a book." and "You read the book..."
     /// have left the scroll before the first [MORE]. While [MORE] waits no time runs; the look's two seconds start with
     /// the last page.
@@ -831,10 +894,8 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (Time.frameCount == miLookPageFrame)
             return true;
 
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
-
-        if (UWMouseButtons.AnyPressed || (lOKeyboard != null && !IsKeyboardTaken && lOKeyboard.anyKey.wasPressedThisFrame)
-            || UWGamepad.AnyPressed(false))
+        // The routine of both games (UWPageInput): one page a frame, a click's release no second one.
+        if (UWPageInput.TryConfirm(!IsKeyboardTaken))
             fNextLookPage();
 
         return true;
@@ -873,6 +934,8 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// release, or takes when the pointer is dragged off: the player's own at any time, the partner's once a
     /// deal has left them to take.
     /// </summary>
+    private bool mbTradePressHeld;
+
     private void fUpdateTrade()
     {
         UWConversationTrade lOTrade = mOSession.Trade;
@@ -881,6 +944,14 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (lOTrade == null || lOInventory == null)
             return;
 
+        Mouse lOMouse = UWMouseButtons.GameMouse;
+
+        // Whether the left button's hold began on a trade slot (below): its release is that press's own.
+        bool lbOwnPress = mbTradePressHeld;
+
+        if (lOMouse == null || !UWPointer.Held(lOMouse.leftButton))
+            mbTradePressHeld = false;
+
         if (miPressedSlot >= 0)
         {
             fFollowSlotPress(lOTrade, lOInventory);
@@ -888,9 +959,22 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             return;
         }
 
-        Mouse lOMouse = UWMouseButtons.GameMouse;
+        // A THING DRAGGED FROM A BAG WINDOW AND LET GO OVER THE PLAYER'S SLOT goes there (UW2 plan, the modern
+        // interface's part U4b step 3, 2026-11-23: the first game's bag windows drag with the button held, and their
+        // own trade slots are the first game's conversation's). The same drop as the press with a thing on the pointer.
+        if (IsModern && !lbOwnPress && lOMouse != null && UWPointer.Released(lOMouse.leftButton) && lOInventory.CursorItem != null
+            && UWModernConversation.Instance != null
+            && UWModernConversation.Instance.TryGetTradeSlotAt(UWPointer.Position, out bool lbDropNpc, out int liDropAt) && !lbDropNpc)
+        {
+            UWObject lODropBack = lOTrade.DropOnPlayerSlot(liDropAt, lOInventory.TakeCursorItem());
 
-        if (lOMouse == null || miOpenedFrame == Time.frameCount || !(lOMouse.leftButton.wasPressedThisFrame || lOMouse.rightButton.wasPressedThisFrame))
+            if (lODropBack != null)
+                lOInventory.PickUpToCursor(lODropBack);
+
+            return;
+        }
+
+        if (lOMouse == null || miOpenedFrame == Time.frameCount || !(UWPointer.Pressed(lOMouse.leftButton) || UWPointer.Pressed(lOMouse.rightButton)))
             return;
 
         int liPlayerSlot = -1;
@@ -916,6 +1000,9 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (liSlot < 0)
             return;
 
+        if (UWPointer.Pressed(lOMouse.leftButton))
+            mbTradePressHeld = true;
+
         if (lOInventory.CursorItem != null)
         {
             if (lbPlayer)
@@ -934,7 +1021,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (lOItem == null)
             return;
 
-        if (lOMouse.rightButton.wasPressedThisFrame)
+        if (UWPointer.Pressed(lOMouse.rightButton))
         {
             if (lbPlayer)
                 mOSession.LookAtOwnTradeItem(lOItem);
@@ -953,7 +1040,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     {
         Mouse lOMouse = Mouse.current;
 
-        if (lOMouse == null || !lOMouse.leftButton.isPressed)
+        if (lOMouse == null || !UWPointer.Held(lOMouse.leftButton))
         {
             if (mbPressedPlayer)
                 pOTrade.TogglePlayerSelected(miPressedSlot);
@@ -1042,10 +1129,16 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// <summary>The point under the pointer in the original's pixels, y from the bottom.</summary>
     private bool fPoint(out int piX, out int piY)
     {
+        return fPoint(UWPointer.Position, out piX, out piY);
+    }
+
+    /// <summary>A screen point as the 320x200 screen's column and row (y up from the bottom); false off the frame.</summary>
+    private bool fPoint(Vector2 pOScreen, out int piX, out int piY)
+    {
         piX = 0;
         piY = 0;
 
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, UWPointer.Position, null, out Vector2 lOLocal))
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, pOScreen, null, out Vector2 lOLocal))
             return false;
 
         piX = Mathf.FloorToInt(lOLocal.x + (UWClassicLayout.Screen.Width / 2f));
@@ -1127,13 +1220,17 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     {
         bool lbTimed = mOSession.EndsWithTimedPause;
 
+        mbEndHoldWaits = true;
+
         for (float lfAt = 0f; !lbTimed || lfAt < UWClassicLayoutUw2.Conversation.EndHoldSeconds; lfAt += Time.unscaledDeltaTime)
         {
             yield return null;
 
-            if (fAnyInput())
+            if (fAnyInput() || (EndTakesPad && UWGamepad.AnyPressed(false)))
                 break;
         }
+
+        mbEndHoldWaits = false;
 
         UWScreenUi.ShowLoadingCover();
 
@@ -1167,16 +1264,16 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         mbClosing = false;
 
         // A walking theme by chance afterwards (free_converse, CONVERSE.C:235).
-        UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickRandom);
+        UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickRandom);
 
         foreach (RawImage lOPiece in mOPieces)
             lOPiece.gameObject.SetActive(false);
 
         foreach (string lsCall in lOSession.RulesToCome)
-            Debug.Log("[Walk] The conversation called " + lsCall + " (its rules come in phase 4).");
+            Debug.Log("[Session] The conversation called " + lsCall + " (its rules come in phase 4).");
 
         foreach (string lsCall in lOSession.MissingFunctions)
-            Debug.Log("[Walk] The conversation called " + lsCall + ", which is not built.");
+            Debug.Log("[Session] The conversation called " + lsCall + ", which is not built.");
 
         // free_converse: Sched_SetAllClocks(1) while the partner is still talking_to (a kill row spares it), then
         // do_babl_teleport (G6 part 1).
@@ -1184,11 +1281,11 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
         // do_babl_teleport: the talker first in ours, the player's move below changes the level (G5 part 2).
         if (lOSession.HasTalkerTeleport && !lOSession.DoTalkerTeleport())
-            Debug.Log("[Walk] The talker's teleport to " + lOSession.TalkerTeleportX + "/" + lOSession.TalkerTeleportY + " found no room.");
+            Debug.Log("[Session] The talker's teleport to " + lOSession.TalkerTeleportX + "/" + lOSession.TalkerTeleportY + " found no room.");
 
         if (lOSession.HasPlayerTeleport && UWScene.LevelLoader != null)
         {
-            UWScene.LevelLoader.WalkTeleport(new UWTeleportUw2.Target
+            UWScene.LevelLoader.Uw2Teleport(new UWTeleportUw2.Target
             {
                 Level = lOSession.TeleportLevel,
                 TileX = lOSession.TeleportX,
@@ -1205,9 +1302,29 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             UWEndingUw2.Play();
         else if (liCutscene >= 0 && UWScene.IntroPlayer != null)
         {
-            Debug.Log("[Walk] The conversation's cutscene " + liCutscene + ".");
+            Debug.Log("[Session] The conversation's cutscene " + liCutscene + ".");
             UWScene.IntroPlayer.PlayCutscene(liCutscene);
         }
+    }
+
+    /// <summary>
+    /// THE CONVERSATION ENDED AT ONCE (the smoke run, 2026-11-29): no last line's hold and no fade - a typed answer ends,
+    /// then free_converse (fClose) as after the script's end, with its schedules and teleports. The game's own end stays
+    /// Tick's (the hold until a press, the fade).
+    /// </summary>
+    internal void Close()
+    {
+        StopAllCoroutines();
+        mbEndHoldWaits = false;
+
+        if (mbClosing)
+            UWScreenUi.HideLoadingCover();
+
+        if (mOInput.IsTyping)
+            mOInput.EndTyping();
+
+        if (mOSession != null)
+            fClose();
     }
 
     private void OnDestroy()
@@ -1215,8 +1332,8 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         IsOpen = false;
         IsTyping = false;
 
-        if (mbTyping && mOEntry != null)
-            mOEntry.End();
+        if (mOInputField != null && mOInputField.IsTyping)
+            mOInputField.EndTyping();
     }
 
     private RawImage fPiece(string psName, int piLeft, int piTop)

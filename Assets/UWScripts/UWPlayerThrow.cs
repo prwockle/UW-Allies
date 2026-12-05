@@ -68,6 +68,9 @@ public static class UWPlayerThrow
     /// pack gives it.</summary>
     public const int NoSpaceMessage = 0xFD + 1;
 
+    /// <summary>The drop without room: effect 0xF at volume -10 (uw1 combat/MISSILE.C:229).</summary>
+    private const int NoSpaceDropVolume = -10;
+
     /// <summary>
     /// Drops or throws the item at the pointer. Returns false if it stays at the pointer.
     /// </summary>
@@ -269,7 +272,9 @@ public static class UWPlayerThrow
         {
             pOInteraction?.AddGeneralMessage(NoSpaceMessage);
 
-            UWAudioService.PlayEffect(UWSoundEffectId.Landing);
+            // play_effect_here(0xF, 0x40, -10) (uw1 combat/MISSILE.C:229; cleanup plan 2, G14, 2026-11-28 - until then at
+            // its full volume).
+            UWAudioService.PlayEffect(UWSoundEffectId.Landing, NoSpaceDropVolume);
 
             return false;
         }
@@ -296,7 +301,7 @@ public static class UWPlayerThrow
     /// The drop's spot (ReturnObject, the same in both games): (player radius + item radius + 1)
     /// eighth tiles ahead in the player's facing, and if the item fits there three eighths further,
     /// where it must fit again. False when it does not - the spot is then where it was tried. The
-    /// second game's walk drops through it too (UWGameScreenUw2, UW2 plan phase 3 step 3).
+    /// second game's session drops through it too (UWGameScreenUw2, UW2 plan phase 3 step 3).
     /// </summary>
     public static bool TryFindDropSpot(UWObject pOItem, Transform pOCamera, UWLevelLoader pOLevelLoader, out Vector3 pOSpot)
     {

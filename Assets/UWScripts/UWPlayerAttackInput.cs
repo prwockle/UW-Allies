@@ -123,7 +123,9 @@ public sealed class UWPlayerAttackInput
 
             // In the classic view window; the modern scheme: on the world, not on a window of its
             // UI (a drag from a bag onto the world must not strike) - IUWUiScheme.PressAimsAtWorld.
-            mOState.PressInViewport = UWControlScheme.Ui.PressAimsAtWorld(mOState.FromPad);
+            // Not the press that pages a long text (cleanup plan 2, U2, 2026-11-27: in combat mode the right click
+            // through [MORE] started a swing once the last page came).
+            mOState.PressInViewport = UWControlScheme.Ui.PressAimsAtWorld(mOState.FromPad) && !mOInteraction.IsPagingPress;
         }
 
         if (mOInteraction.IsCombatModeActive && !mOState.IsAttacking && !mOState.BlowPending && mOState.PressInViewport
@@ -200,7 +202,11 @@ public sealed class UWPlayerAttackInput
 
                 mOState.BlowPending = false;
 
-                if (lbDrawn)
+                // ONLY WITH THE POINTER IN THE VIEW on the release (uw1 combat/COMBAT.C:692-695: player_fire only if
+                // mous_in_3d_p, missile_finish either way; cleanup plan 2, G9, 2026-11-27 - until then released over the
+                // panel it shot). The pad aims at the world wherever its pointer is, as the press does; the second game
+                // asks the same (UWAttackUw2).
+                if (lbDrawn && (mOState.FromPad || UWControlScheme.Ui.PressAimsAtWorld(false)))
                     fResolveAttack();
             }
 

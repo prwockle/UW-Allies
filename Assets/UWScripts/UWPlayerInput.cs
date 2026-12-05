@@ -85,12 +85,28 @@ public sealed class UWPlayerInput
     /// <summary>The fight mode of the original scheme (the drawn weapon, PD[0x5F] bit 1).</summary>
     private static bool fIsFightMode()
     {
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
 
         Interaction lOInteraction = UWScene.Interaction;
 
         return lOInteraction != null && lOInteraction.IsCombatModeActive;
+    }
+
+    /// <summary>A press that pages a long text, or comes while its last page's click is held: it never starts
+    /// a walk (cleanup plan 2, U2, 2026-11-27; scroll_wait's mouse_release, uw1 SCROLLIO.C:102-121 - ours walked as the
+    /// last page came).</summary>
+    private static bool fPressPages()
+    {
+        // The second game's paging (UWGameScreenUw2.IsWaitingForPage: [MORE], its ending frame and the release after the
+        // last page) - per user 2026-11-27 the same walk-off there, after noclip only because the last left press before
+        // reading had been in the view.
+        if (UWGameRun.IsSecondGameWorld)
+            return UWGameScreenUw2.IsWaitingForPage;
+
+        Interaction lOInteraction = UWScene.Interaction;
+
+        return lOInteraction != null && lOInteraction.IsPagingPress;
     }
 
     /// <summary>Left button held with a press that started in the viewport, original scheme. The second game's
@@ -100,7 +116,7 @@ public sealed class UWPlayerInput
     private bool fIsCursorMoving()
     {
         return mScheme != null && !UWControlScheme.IsModern
-            && (mGameUi != null || UWWalkUw2.IsWalking) && UWMouseButtons.LeftHeld && mbCursorDragStartedInViewport;
+            && (mGameUi != null || UWGameRun.IsSecondGameWorld) && UWMouseButtons.LeftHeld && mbCursorDragStartedInViewport;
     }
 
     /// <summary>
@@ -461,16 +477,22 @@ public sealed class UWPlayerInput
         // The left button is read through UWMouseButtons: a click under a held right button is
         // ignored there, everywhere (per user on the original, 2026-09-19).
         //
-        // THE SECOND GAME'S WALK (UW2 plan phase 3 step 1) drives in its own screen's window, 208 by 128
+        // THE SECOND GAME'S SESSION (UW2 plan phase 3 step 1) drives in its own screen's window, 208 by 128
         // (UWGameScreenUw2); the first game's interface stays uninitialised there.
-        UWGameScreenUw2 lOWalkScreen = UWWalkUw2.IsWalking ? UWGameScreenUw2.Current : null;
+        UWGameScreenUw2 lOUw2Screen = UWGameRun.IsSecondGameWorld ? UWGameScreenUw2.Current : null;
 
-        if (!lbHeldDrag && (mGameUi != null || lOWalkScreen != null) && UWMouseButtons.LeftPressed && UWPointer.HasMouse)
-            mbCursorDragStartedInViewport = lOWalkScreen != null
-                ? lOWalkScreen.IsInViewWindow(UWPointer.Position)
-                : mGameUi.ClassicScreen.IsScreenPositionInGameArea(UWPointer.Position);
+        // WHILE A TEXT PAGES the world and this frame stand still, so the paging's own presses never reach here: the drag
+        // of a press from before the text must not drive once its last page comes with the button held (per user
+        // 2026-11-27, test 255.2 in the pointer scheme: ours walked off).
+        if (fPressPages())
+            mbCursorDragStartedInViewport = false;
 
-        IsCursorMovementInProgress = !lbHeldDrag && (mGameUi != null || lOWalkScreen != null) && UWMouseButtons.LeftHeld
+        if (!lbHeldDrag && (mGameUi != null || lOUw2Screen != null) && UWMouseButtons.LeftPressed && UWPointer.HasMouse)
+            mbCursorDragStartedInViewport = lOUw2Screen != null
+                ? lOUw2Screen.IsInViewWindow(UWPointer.Position)
+                : mGameUi.ClassicScreen.IsScreenPositionInGameArea(UWPointer.Position) && !fPressPages();
+
+        IsCursorMovementInProgress = !lbHeldDrag && (mGameUi != null || lOUw2Screen != null) && UWMouseButtons.LeftHeld
             && mbCursorDragStartedInViewport;
 
         if (IsCursorMovementInProgress)
@@ -481,8 +503,8 @@ public sealed class UWPlayerInput
             {
                 UWPlayerMotion.Command leCommand;
 
-                if (lOWalkScreen != null)
-                    UWPlayerMotion.PointerCommand(lOWalkScreen.CursorAreaX, lOWalkScreen.CursorAreaY,
+                if (lOUw2Screen != null)
+                    UWPlayerMotion.PointerCommand(lOUw2Screen.CursorAreaX, lOUw2Screen.CursorAreaY,
                         UWGameScreenUw2.CursorAreaWidth, UWGameScreenUw2.CursorAreaHeight,
                         out leCommand, out miPointerWalk, out miPointerTurn);
                 else

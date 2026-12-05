@@ -26,6 +26,13 @@ public sealed class UWClassicUiScheme : IUWUiScheme
 
     /// <summary>The classic box's lines (UWHudMessageLog.LogLineCount); the model's fallback
     /// without a UI.</summary>
+    /// <summary>The classic box's own width.</summary>
+    public int ShownLogWidth(int piClassicWidth) => piClassicWidth;
+
+    /// <summary>The classic box: the pixel font at its width.</summary>
+    public System.Collections.Generic.List<string> WrapShownLog(UWDataImport.UWData.UWFont pOFont, string psText, int piClassicWidth)
+        => UWDataImport.UWData.UWMessageLogModel.WrapForPaging(pOFont, psText, piClassicWidth);
+
     public int ShownLogLines
     {
         get
@@ -42,6 +49,11 @@ public sealed class UWClassicUiScheme : IUWUiScheme
     /// <summary>Outside the original's view window (UWClassicScreen.IsScreenPositionInGameArea).</summary>
     public bool IsPointerOverInterface(Vector2 pOAt)
     {
+        // The second game's screen, its view window (2026-11-25, the gamepad on UW2: the left stick walked with the
+        // pointer on its panels instead of scrolling, as the first game's does).
+        if (UWGameRun.IsSecondGameWorld)
+            return UWGameScreenUw2.Current != null && !UWGameScreenUw2.Current.IsInViewWindow(pOAt);
+
         UWGameUI lOUi = fUi();
 
         return lOUi != null && !lOUi.ClassicScreen.IsScreenPositionInGameArea(pOAt);

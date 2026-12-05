@@ -292,8 +292,12 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// objects four units, halved under Speed; UWCritterDriver.StepWorld, since 2026-10-05).</summary>
     private void fReportEasyMovementStep()
     {
+        // check_physics' easy step: game_clock += 0x40 (PLAYMOVE.C:304, uw2 :297), which the spells from things wait on
+        // (UWThingSpellWait; cleanup plan 2, K11).
+        UWThingSpellWait.AddEasyStep();
+
         // The second game's step to its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter took it).
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
         {
             if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
                 UWVitalsUw2.Current.Vitals.ReportEasyMovementStep();
@@ -302,8 +306,14 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
             if (UWScene.PlayerTerrain != null)
                 UWScene.PlayerTerrain.EasyStepNoiseUw2();
         }
-        else if (UWScene.Character != null)
-            UWScene.Character.Vitals.ReportEasyMovementStep();
+        else
+        {
+            if (UWScene.Character != null)
+                UWScene.Character.Vitals.ReportEasyMovementStep();
+
+            // make_noise with easy: the step's footstep at once (K21; UWPlayerFootsteps.EasyStep).
+            mOFootsteps.EasyStep(fIsOnFootForSteps());
+        }
 
         if (UWCritterDriver.Instance != null)
             UWCritterDriver.Instance.StepWorld();
@@ -436,9 +446,9 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-        // The second game's walk moves the player without the first game's world around it (UW2 plan
+        // The second game's session moves the player without the first game's world around it (UW2 plan
         // phase 2 step 4): HasWorld stays false there for the systems that are the first game's play.
-        if (lOLoader == null || lOLoader.UWDataImporter == null || (!lOLoader.HasWorld && !UWWalkUw2.IsWalking))
+        if (lOLoader == null || lOLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
             return Motion;
 
         UWMotionHost lOWorld = UWMotionHost.Ensure(lOLoader);
@@ -489,7 +499,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // the teleport trap answers 0x10 and stop_me holds him there (uw2 MOTION.C:535-538); new_player_pos then fades
         // out, moves him and fades in (UWEDIT.C:466) with no physics frame between. Ours ran on during the blink's fade,
         // the fall reached the floor and hurt. No step, no time gathered, until the blink has reached its black.
-        if (UWWalkUw2.IsWalking && UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking)
+        if (UWGameRun.IsSecondGameWorld && UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking)
         {
             fStandStill();
 
@@ -612,7 +622,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // frame, so that a teleport is not overwritten by the step.
         UWMotionHost lOTriggerWorld = UWScene.LevelLoader != null ? UWMotionHost.Ensure(UWScene.LevelLoader) : null;
 
-        int liTeleportsBefore = UWScene.LevelLoader != null ? UWScene.LevelLoader.WalkTeleportCount : 0;
+        int liTeleportsBefore = UWScene.LevelLoader != null ? UWScene.LevelLoader.TeleportCount : 0;
 
         if (lOTriggerWorld != null)
             lOTriggerWorld.FirePendingPlayerTriggers();
@@ -624,7 +634,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 
             miHeldFallDamage = 0;
 
-            if (UWScene.LevelLoader == null || UWScene.LevelLoader.WalkTeleportCount == liTeleportsBefore)
+            if (UWScene.LevelLoader == null || UWScene.LevelLoader.TeleportCount == liTeleportsBefore)
                 fDealFallDamage(liHeld);
             else
                 Debug.Log("[Motion] A fall onto a teleport: no fall damage (" + liHeld + "), as do_zbounce stops on the trigger.");
@@ -643,13 +653,18 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// in the air or hovering.</summary>
     private void fUpdateFootsteps()
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        // The second game makes its own footsteps (make_noise, UWPlayerTerrain.fUpdateNoiseUw2 - ice sounds, easy
-        // steps, strokes); here only the momentum is measured for it.
-        bool lbOnFoot = !(mController == null || IsInLiquid || fIsHovering() || !fIsOnGround()
-            || (lOLoader != null && !lOLoader.HasWorld && !UWWalkUw2.IsWalking) || UWWalkUw2.IsWalking);
+        mOFootsteps.Step(transform.position, Mathf.Max(mfModernForwardSpeed, mfOriginalForwardSpeed), fIsOnFootForSteps());
+    }
 
-        mOFootsteps.Step(transform.position, Mathf.Max(mfModernForwardSpeed, mfOriginalForwardSpeed), lbOnFoot);
+    /// <summary>The first game's footsteps may sound: a world, on the ground, not in a liquid, not hovering. The second
+    /// game makes its own footsteps (make_noise, UWPlayerTerrain.fUpdateNoiseUw2 - ice sounds, easy steps, strokes); there
+    /// only the momentum is measured.</summary>
+    private bool fIsOnFootForSteps()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+        return !(mController == null || IsInLiquid || fIsHovering() || !fIsOnGround()
+            || (!UWGameRun.IsWorldRunning) || UWGameRun.IsSecondGameWorld);
     }
 
     /// <summary>The character's values the frame reads: the abilities (a change re-applies the
@@ -680,22 +695,22 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         if (lOLoader != null)
             pOMotion.LevelNumber = lOLoader.CurrentLevelIndex + 1;
 
-        // The second game's walk: the Swimming skill of the save it came from (UW2 plan phase 2 step 6).
-        UWPlayerFile lOWalker = UWWalkUw2.IsWalking ? UWGameSession.Current.PlayerFileUw2 : null;
+        // The second game's session: the Swimming skill of the save it came from (UW2 plan phase 2 step 6).
+        UWPlayerFile lOPlayer = UWGameRun.IsSecondGameWorld ? UWGameSession.Current.PlayerFileUw2 : null;
 
         // Acrobat too (G0 of the 2026-11-06 sweep: it came from the idle UWCharacter, whose skills are 0).
-        if (lOWalker != null)
+        if (lOPlayer != null)
         {
-            pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOWalker, UWPlayerRecordUw2.SwimmingSkill);
-            pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOWalker, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
+            pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.SwimmingSkill);
+            pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
         }
         UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
         UWInventory lOInventory = UWScene.Inventory;
 
         // The second game's load comes from its record and its screen's inventory: the first game's stand idle.
-        if (lOWalker != null && lOData != null && UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null)
+        if (lOPlayer != null && lOData != null && UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null)
         {
-            pOMotion.MaxWeight = UWPlayerRecordUw2.MaxWeight(lOWalker);
+            pOMotion.MaxWeight = UWPlayerRecordUw2.MaxWeight(lOPlayer);
             pOMotion.CarriedWeight = Mathf.Max(0, UWGameScreenUw2.Current.Inventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
         }
         else if (lOData != null && lOData.InitialPlayer != null && lOInventory != null)
@@ -740,7 +755,10 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // MOTION.C:535): the teleport trap answers 0x10 (do_teleport, WORLDEV.C:226), stop_me, and no impact is left for
         // phys_affect_player's damage (PHYSICS.C:601). Ours fires the player's move triggers after the frame, the fall
         // having reached the floor - so a step that queued one holds its fall damage until they have fired.
-        UWMotionHost lOHost = UWWalkUw2.IsWalking && UWScene.LevelLoader != null ? UWMotionHost.Ensure(UWScene.LevelLoader) : null;
+        // BOTH GAMES (cleanup plan 2, G22, 2026-11-27): the first game's do_zbounce hands the trigger to do_objhit the same
+        // way (uw1 motion/MOTION.C:519-522, motion/OBJPHYS.C:188-189) and its do_teleport answers 0x10 (event/WORLDEV.C:197);
+        // until then the first game hurt on arrival.
+        UWMotionHost lOHost = UWScene.LevelLoader != null ? UWMotionHost.Ensure(UWScene.LevelLoader) : null;
 
         if (lOResult.FallDamage > 0 && lOHost != null && lOHost.HasPendingPlayerTriggers)
             miHeldFallDamage += lOResult.FallDamage;
@@ -759,7 +777,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // The second game's fall and wall hit through the world's player body (UWWorld.DamagePlayer to its vitals,
         // UWVitalsUw2), per user 2026-11-06: a running jump head-on into a wall hurt in the original, ours not -
         // since 2026-10-29 the value was only written to the log, from before the second game had vitals.
-        if (UWWalkUw2.IsWalking)
+        if (UWGameRun.IsSecondGameWorld)
         {
             UWWorld lOWorld = UWScene.World;
 

@@ -5,7 +5,7 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE MODERN HUD'S MESSAGES (out of UWModernHud, cleanup 5.16, 2026-10-22): above the flasks the
-/// last messages, as many as the box has lines (Interaction.ModernMessageCount), colour codes
+/// last messages (IUWModernMessages), as many as the box has lines (UWMessageLog.ModernShownCount), colour codes
 /// turned into colours, [MORE] while the game waits for a page - or the original's scroll in
 /// their place (UWModernScroll), which draws and places itself. The box's dark back gives way to
 /// the part's generated back where one is chosen (UWModernPartBacks).
@@ -28,6 +28,60 @@ public class UWModernMessageBox : UWModernPart
     public UWModernMessageBox(UWModernHud pOHud, UWModernScroll pOScroll) : base(pOHud)
     {
         mOScroll = pOScroll;
+        msCurrent = this;
+    }
+
+    /// <summary>The box last built: the paging asks it how it wraps (WrapForBox).</summary>
+    private static UWModernMessageBox msCurrent;
+
+    /// <summary>
+    /// A TEXT WRAPPED AS THE BOX SHOWS IT (per user 2026-11-27, test 255.1): the box draws in its own font and wraps at its
+    /// own width, so a page of lines wrapped in the pixel font grew in it. Each paragraph (a line break of the text) laid
+    /// out by the box's text at the box's width, cut into the rows it makes. Null without a box laid out yet.
+    /// </summary>
+    public static System.Collections.Generic.List<string> WrapForBox(string psText)
+    {
+        Text lOText = msCurrent != null ? msCurrent.mOMessages : null;
+
+        if (lOText == null || lOText.font == null || string.IsNullOrEmpty(psText))
+            return null;
+
+        float lfWidth = ((RectTransform)lOText.transform).rect.width;
+
+        if (lfWidth <= 1f)
+            return null;
+
+        System.Collections.Generic.List<string> lOLines = new System.Collections.Generic.List<string>();
+        TextGenerationSettings lOSettings = lOText.GetGenerationSettings(new Vector2(lfWidth, 0f));
+        TextGenerator lOGenerator = new TextGenerator();
+
+        lOSettings.horizontalOverflow = HorizontalWrapMode.Wrap;
+        lOSettings.verticalOverflow = VerticalWrapMode.Overflow;
+        lOSettings.richText = false;
+
+        foreach (string lsParagraph in psText.Replace("\r", string.Empty).Split('\n'))
+        {
+            if (lsParagraph.Length == 0)
+            {
+                lOLines.Add(string.Empty);
+
+                continue;
+            }
+
+            lOGenerator.Populate(lsParagraph, lOSettings);
+
+            System.Collections.Generic.IList<UILineInfo> lOInfos = lOGenerator.lines;
+
+            for (int liAt = 0; liAt < lOInfos.Count; liAt++)
+            {
+                int liStart = Mathf.Clamp(lOInfos[liAt].startCharIdx, 0, lsParagraph.Length);
+                int liEnd = liAt + 1 < lOInfos.Count ? Mathf.Clamp(lOInfos[liAt + 1].startCharIdx, liStart, lsParagraph.Length) : lsParagraph.Length;
+
+                lOLines.Add(lsParagraph.Substring(liStart, liEnd - liStart).TrimEnd());
+            }
+        }
+
+        return lOLines;
     }
 
     /// <summary>Where the message box starts above the flasks (screen pixels from the bottom) -
@@ -49,7 +103,7 @@ public class UWModernMessageBox : UWModernPart
     {
         mOMessageBack = UWUiKit.CreateImage(pORoot, "Message back", new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Color(0.05f, 0.05f, 0.06f, BackAlpha));
-        mOMessages = UWUiKit.CreateText(pORoot, "Messages", new Vector2(0f, 0f), new Vector2(0f, 0f), TextAnchor.LowerLeft, UWModernPalette.HudText, mOUi, UWUiKit.HudText);
+        mOMessages = UWUiKit.CreateText(pORoot, "Messages", new Vector2(0f, 0f), new Vector2(0f, 0f), TextAnchor.LowerLeft, UWModernPalette.HudText, mOSession.TextUi, UWUiKit.HudText);
     }
 
     /// <summary>The box's size and place at the UI's scale, and where the left column starts.</summary>
@@ -64,7 +118,7 @@ public class UWModernMessageBox : UWModernPart
         mOMessages.fontSize = liFontSize;
 
         float lfMessageWidth = Mathf.Min(Screen.width * 0.45f, liFontSize * 36f);
-        float lfMessageHeight = liFontSize * 1.35f * Interaction.ModernMessageCount + (2f * lfMargin);
+        float lfMessageHeight = liFontSize * 1.35f * UWMessageLog.ModernShownCount + (2f * lfMargin);
         float lfFlaskRow = ((UWModernVitals.ShelfMargin + 42) * liScale) + (liFontSize * 1.5f) + lfMargin;
 
         mfLeftColumnBottom = lfFlaskRow;
@@ -94,7 +148,7 @@ public class UWModernMessageBox : UWModernPart
         float lfMargin = 6f * miPixelScale * lfScale;
         int liFontSize = Mathf.Max(9, Mathf.RoundToInt(FontSize * lfScale));
         float lfWidth = Mathf.Min(Screen.width * 0.45f, liFontSize * 36f);
-        float lfHeight = (liFontSize * 1.35f * Interaction.ModernMessageCount) + (2f * lfMargin);
+        float lfHeight = (liFontSize * 1.35f * UWMessageLog.ModernShownCount) + (2f * lfMargin);
 
         // As tall as its text needs at least - long lines wrap, and the font's lines are taller
         // than 1.35 of its size (per user, 2026-10-04: the text stood out over the box's top).
@@ -130,7 +184,7 @@ public class UWModernMessageBox : UWModernPart
     }
 
     /// <summary>
-    /// The last messages, as many as the box has lines (Interaction.ModernMessageCount). THE FADE (GitHub
+    /// The last messages, as many as the box has lines (UWMessageLog.ModernShownCount). THE FADE (GitHub
     /// issue 18, 2026-11-07; the layout editor's "Fade out", UWUserSettings.ModernMessageFade): each line fades
     /// out that many seconds after it was written (UWMessageLogModel.LineAlpha), a gone line leaves the box,
     /// and the dark back fades with the newest. Nothing fades while the game waits for a page or while the
@@ -145,7 +199,7 @@ public class UWModernMessageBox : UWModernPart
         {
             mOMessages.enabled = false;
             mOMessageBack.enabled = false;
-            mOScroll.Update(mOInteraction, miPixelScale, new Vector2(6f * miPixelScale, mfLeftColumnBottom));
+            mOScroll.Update(mOSession.Messages, miPixelScale, new Vector2(6f * miPixelScale, mfLeftColumnBottom));
             return;
         }
 
@@ -154,18 +208,19 @@ public class UWModernMessageBox : UWModernPart
 
         mOMessages.enabled = true;
 
-        System.Collections.Generic.IReadOnlyList<string> lOLines = mOInteraction.ActiveStrings;
-        System.Collections.Generic.IReadOnlyList<float> lOTimes = mOInteraction.ActiveStringTimes;
+        IUWModernMessages lOSaid = mOSession.Messages;
+        System.Collections.Generic.IReadOnlyList<string> lOLines = lOSaid.Lines;
+        System.Collections.Generic.IReadOnlyList<float> lOTimes = lOSaid.LineTimes;
         System.Text.StringBuilder lOText = new System.Text.StringBuilder();
         int liColour = 0;
-        int liFade = mOInteraction.IsWaitingForPage || UWModernLayout.IsEditing ? 0 : UWUserSettings.ModernMessageFade;
-        int liPrompt = mOInteraction.PromptLineIndex;
+        int liFade = lOSaid.IsWaitingForPage || UWModernLayout.IsEditing ? 0 : UWUserSettings.ModernMessageFade;
+        int liPrompt = lOSaid.PromptLine;
         float lfNow = Time.unscaledTime;
         float lfNewest = 0f;
         bool lbAny = false;
 
         // The list keeps more for the tall scroll; the box shows the newest of its lines.
-        int liFirst = lOLines != null ? Mathf.Max(0, lOLines.Count - Interaction.ModernMessageCount) : 0;
+        int liFirst = lOLines != null ? Mathf.Max(0, lOLines.Count - UWMessageLog.ModernShownCount) : 0;
 
         for (int liAt = liFirst; lOLines != null && liAt < lOLines.Count; liAt++)
         {
@@ -189,10 +244,10 @@ public class UWModernMessageBox : UWModernPart
 
         // The input box at the one rate of both schemes (decision 17, 2026-10-20; until then the
         // first half of every second).
-        if (mOInteraction.ShowsPromptTextCursor && UWMessageLogModel.IsCursorOn(Time.unscaledTime))
+        if (lOSaid.ShowsPromptCursor && UWMessageLogModel.IsCursorOn(Time.unscaledTime))
             lOText.Append('_');
 
-        if (mOInteraction.IsWaitingForPage)
+        if (lOSaid.IsWaitingForPage)
             lOText.Append("  ").Append(UWMessageLogModel.MoreMarkerText);
 
         mOMessages.text = lOText.ToString();
@@ -258,10 +313,18 @@ public class UWModernMessageBox : UWModernPart
 
     private bool fOpenColour(System.Text.StringBuilder pOText, int piColour, float pfAlpha)
     {
-        if (piColour <= 0 || mOUi == null || mOUi.mOUWData == null || mOUi.mOUWData.Palettes == null)
+        DataImport lOData = mOSession != null ? mOSession.Data : null;
+
+        if (piColour <= 0 || lOData == null || lOData.Palettes == null)
             return false;
 
-        Color32 lOColour = fReadable(UWScreenUi.GetColour(mOUi.mOUWData.Palettes, 0, UWMessageLogModel.ColourIndices[piColour]));
+        // The running game's log colours (the second game's own since UW2 plan stage U6 step 2b).
+        int[] liIndices = UWMessageLogModel.ColourIndicesOf(lOData.Textures != null ? lOData.Textures.Game : UWGame.Uw1);
+
+        if (piColour >= liIndices.Length)
+            return false;
+
+        Color32 lOColour = fReadable(UWScreenUi.GetColour(lOData.Palettes, 0, liIndices[piColour]));
 
         if (pfAlpha < 1f)
         {

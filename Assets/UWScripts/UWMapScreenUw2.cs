@@ -72,8 +72,10 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
         mOCanvas.gameObject.SetActive(true);
 
         // A walking theme of the world unless one plays (AUTOMAP.C:101; UW2 plan phase 5 part A).
-        if (!UWMusicSelectorUw2.IsWalking(UWAudioService.Uw2CurrentTheme))
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst, true);
+        UWMusicDirectorUw2 lOMusic = UWAudioService.MusicUw2;
+
+        if (lOMusic != null && !UWMusicSelectorUw2.IsWalking(lOMusic.CurrentTheme))
+            lOMusic.Walking(UWMusicSelectorUw2.PickFirst, true);
 
         IsOpen = true;
         fShow(UWAutomapStateUw2.OpeningLevel(fPlayerFile(), lOLoader.CurrentLevelIndex + 1));
@@ -94,7 +96,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
         // The weapon drawn: the armed theme again (AUTOMAP.C:232).
         if (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight)
-            UWAudioService.Uw2RequestNow(UWMusicSelectorUw2.ArmedTheme);
+            UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.ArmedTheme);
     }
 
     private void OnDestroy()
@@ -190,7 +192,10 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
         int liX = Mathf.FloorToInt((lOAt.x - lOScreen.xMin) / lOScreen.width * UWScreenUi.ScreenWidth);
         int liY = Mathf.FloorToInt((lOAt.y - lOScreen.yMin) / lOScreen.height * UWScreenUi.ScreenHeight);
 
-        if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+        // ESCAPE, AND IN THE MODERN SCHEME START AND THE PAD'S B (2026-11-25, the gamepad on UW2): the first game's big map
+        // closes by the back chain's ModernMap row (UWHotkeys group 1); the classic map keeps Escape alone, as there -
+        // through the chain's ClassicMapUw2 row since cleanup plan 2's U18 (2026-11-26), not past what has the key.
+        if (UWGameScreenUw2.IsModernScheme ? UWBack.Takes(UWBackOwner.ModernMap) : UWBack.Takes(UWBackOwner.ClassicMapUw2, UWBackKey.Escape))
         {
             Close();
 
@@ -205,7 +210,8 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     /// <summary>The keys of the note: Enter or a click ends it, Escape keeps it too and closes the map.</summary>
     private void fUpdateWriting()
     {
-        if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+        // Through the back chain's MapNote row, as the first game's note (UWHudMap.fUpdateMapWriting; U18).
+        if (UWBack.Takes(UWBackOwner.MapNote))
         {
             Close();
 
@@ -251,8 +257,16 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
         {
             IsErasing = false;
 
-            if (mONotes.EraseAt(piX, piY - UWClassicLayoutUw2.Map.EraserRowsBelow))
-                fShowNotes();
+            // From the point leftwards, the nearest column first (EraserReachLeft, per user on the original).
+            for (int liLeft = 0; liLeft <= UWClassicLayoutUw2.Map.EraserReachLeft; liLeft++)
+            {
+                if (mONotes.EraseAt(piX - liLeft, piY - UWClassicLayoutUw2.Map.EraserRowsBelow))
+                {
+                    fShowNotes();
+
+                    break;
+                }
+            }
 
             return;
         }
@@ -314,7 +328,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     /// place on the 320x200 screen from the top-left, also when the arrow is not drawn - the help's Map tab centres
     /// on it (UWHelpMapUw2). Null without the blank map. Shared by this screen and the help (per user, 2026-11-07).
     /// </summary>
-    public static byte[] ComposeScreen(DataImport pOData, int piLevel, out Vector2 pOPlayer)
+    public static byte[] ComposeScreen(DataImport pOData, int piLevel, out Vector2 pOPlayer, bool pbPlayerMark = true)
     {
         pOPlayer = new Vector2(UWScreenUi.ScreenWidth / 2f, UWScreenUi.ScreenHeight / 2f);
 
@@ -337,24 +351,54 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
         fShowGem(pOData, lyScreen, piLevel);
 
-        Camera lOCamera = Camera.main;
-
-        if (lOLoader != null && lOCamera != null && piLevel == lOLoader.CurrentLevelIndex + 1)
+        if (lOLoader != null && piLevel == lOLoader.CurrentLevelIndex + 1 && fArrowPlace(pOData, out UWTexture lOArrow, out int liLeft, out int liTop))
         {
-            UWTilePos lOAt = UWTileQueries.WorldToTile(lOCamera.transform.position.x, lOCamera.transform.position.z);
-            UWTexture lOArrow = fPictureOf(pOData, UWTexture.TextureTypes.BUTTONS, UWClassicLayoutUw2.Map.PlayerPicture);
-            int liLeft = ((lOAt.X - 1) * 3) + UWClassicLayoutUw2.Map.PlayerOffsetX;
-            int liTop = ((lOAt.Y - 1) * 3) + UWClassicLayoutUw2.Map.PlayerOffsetY;
-
             // fOverlay's rows start at ScreenHeight - 1 - piTop, counted from the top.
             if (lOArrow != null)
                 pOPlayer = new Vector2(liLeft + (lOArrow.Width / 2f), UWScreenUi.ScreenHeight - 1 - liTop + (lOArrow.Height / 2f));
 
-            if (UWAutomapStateUw2.IsOn(fPlayerFile()))
+            // The modern minimap draws its own arrow (UWAutomapPicturesUw2, as the first game's minimap leaves its mark out).
+            if (pbPlayerMark && UWAutomapStateUw2.IsOn(fPlayerFile()))
                 fOverlay(lyScreen, lOArrow, liLeft, liTop);
         }
 
         return lyScreen;
+    }
+
+    /// <summary>The map's arrow (BUTTONS.GR) and its place for the character's tile, the left and the row from the bottom
+    /// as fOverlay takes them; false without a camera.</summary>
+    private static bool fArrowPlace(DataImport pOData, out UWTexture pOArrow, out int piLeft, out int piTop)
+    {
+        Camera lOCamera = Camera.main;
+
+        pOArrow = null;
+        piLeft = 0;
+        piTop = 0;
+
+        if (lOCamera == null)
+            return false;
+
+        UWTilePos lOAt = UWTileQueries.WorldToTile(lOCamera.transform.position.x, lOCamera.transform.position.z);
+
+        pOArrow = fPictureOf(pOData, UWTexture.TextureTypes.BUTTONS, UWClassicLayoutUw2.Map.PlayerPicture);
+        piLeft = ((lOAt.X - 1) * 3) + UWClassicLayoutUw2.Map.PlayerOffsetX;
+        piTop = ((lOAt.Y - 1) * 3) + UWClassicLayoutUw2.Map.PlayerOffsetY;
+
+        return true;
+    }
+
+    /// <summary>The middle of the map's arrow for where the character stands now, on the map screen from the top-left
+    /// (ComposeScreen's pOPlayer) - for the modern minimap, which asks at every frame (UWAutomapPicturesUw2).</summary>
+    public static bool PlayerPixelNow(DataImport pOData, out Vector2 pOPixel)
+    {
+        pOPixel = Vector2.zero;
+
+        if (pOData == null || !fArrowPlace(pOData, out UWTexture lOArrow, out int liLeft, out int liTop) || lOArrow == null)
+            return false;
+
+        pOPixel = new Vector2(liLeft + (lOArrow.Width / 2f), UWScreenUi.ScreenHeight - 1 - liTop + (lOArrow.Height / 2f));
+
+        return true;
     }
 
     /// <summary>The indices in the map's palette as a texture, top row first in pyScreen, opaque; pOOld is
@@ -531,14 +575,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
     private static UWTexture fPictureOf(DataImport pOData, UWTexture.TextureTypes peType, int piIndex)
     {
-        try
-        {
-            return pOData != null && pOData.Textures != null ? pOData.Textures.GetTextureByType(peType, piIndex) : null;
-        }
-        catch (System.ArgumentOutOfRangeException)
-        {
-            return null;
-        }
+        return pOData != null && pOData.Textures != null ? pOData.Textures.Find(peType, piIndex) : null;
     }
 
     /// <summary>The indices in the map's palette onto the screen's picture (UploadScreen).</summary>

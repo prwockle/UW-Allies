@@ -260,6 +260,13 @@ public class UWItemDrag : MonoBehaviour
             && (mOInteraction.IsWaitingForPage || mOInteraction.PageInputConsumedThisFrame))
             return;
 
+        // While a conversation's text waits ([MORE], a hold) the pack takes no click either (UWConversationController.
+        // IsTextWaiting; per user 2026-11-27 on the original).
+        UWConversationController lOTalk = UWConversationController.IsAnyOpen ? UWScene.ConversationController : null;
+
+        if (lOTalk != null && lOTalk.IsTextWaiting)
+            return;
+
         // During the quantity prompt the rest of the drag flow does not run - otherwise
         // the click used to answer would immediately start the next drag.
         if (fUpdateCountPrompt())
@@ -614,6 +621,12 @@ public class UWItemDrag : MonoBehaviour
     /// step 5.13, 2026-10-22; until then its keys, pad and line lived here).</summary>
     private UWCountPrompt mOCountPrompt;
 
+    /// <summary>The smoke run's answer to the running count prompt (UWCountPrompt.ScriptAnswer).</summary>
+    internal void ScriptCountAnswer(int piCount)
+    {
+        mOCountPrompt?.ScriptAnswer(piCount);
+    }
+
     private UWCountPrompt fCountPrompt()
     {
         if (mOCountPrompt == null)
@@ -743,6 +756,21 @@ public class UWItemDrag : MonoBehaviour
             mOInventory != null ? mOInventory.Model : null, lOHost);
     }
 
+    /// <summary>
+    /// After a carried container was opened or closed by a use: UseObj's checkTrap with mode 4, then checkSpell (uw1
+    /// obj/USEITEMS.C:96-97, 172-174; cleanup plan 2, G16, 2026-11-27 - the second game's fix of 2026-11-20). The classic
+    /// panel's click and the modern bags' use call it.
+    /// </summary>
+    public void AfterContainerUse(UWObject pOContainer)
+    {
+        if (pOContainer == null)
+            return;
+
+        UWTriggerSystem.TryFireCarriedUseTrigger(pOContainer, UWScene.LevelLoader, mOInteraction);
+        UWItemUse.TryCastCarriedSpell(pOContainer, mOUWData, mOInventory != null ? mOInventory.Model : null,
+            new UWItemUseHost(mOUseServices, pOContainer, UWItemUseHost.ConsumptionEnum.Nothing, UWDragSource.None));
+    }
+
     /// <summary>The classic use mode for a carried piece: its icon on the pointer and "Use ...
     /// on what?".</summary>
     public void BeginUseMode(UWObject pOItem)
@@ -800,9 +828,7 @@ public class UWItemDrag : MonoBehaviour
     /// </summary>
     public bool TryBeginWorldDrag(UWEntityInfo pOTarget)
     {
-        if (pOTarget == null || mOInventory == null || mOGameUi == null || State != DragState.Idle
-            || mOInventory.CursorItem != null || mOGameUi.Map.IsMapVisible
-            || (mOControlScheme != null && mOControlScheme.IsInventoryInputBlocked) || !UWControlScheme.Ui.Policy.WorldDragPicksUp)
+        if (pOTarget == null || WorldDragRefusal() != null)
             return false;
 
         mOSource = UWDragSource.World(pOTarget);
@@ -818,6 +844,40 @@ public class UWItemDrag : MonoBehaviour
             fTakeFromSource(1);
 
         return true;
+    }
+
+    /// <summary>For the smoke run, which takes a thing off the pointer straight into the pack (its take step when there
+    /// is no room ahead): a drag left with nothing on the pointer ends, as after a placement (fEndDragAfterPlacement).
+    /// Until 2026-11-29 it stayed sticky and the next step's world drag was refused.</summary>
+    public void SmokeEndEmptyDrag()
+    {
+        if (IsDragging && mOInventory != null && mOInventory.CursorItem == null)
+            fCancelDrag();
+    }
+
+    /// <summary>Why a drag from the world would be refused now, null when it would not (TryBeginWorldDrag; the smoke run
+    /// names it when its count step fails).</summary>
+    public string WorldDragRefusal()
+    {
+        if (mOInventory == null || mOGameUi == null)
+            return "no inventory or interface";
+
+        if (State != DragState.Idle)
+            return "a drag in state " + State;
+
+        if (mOInventory.CursorItem != null)
+            return "something on the pointer";
+
+        if (mOGameUi.Map.IsMapVisible)
+            return "the map is open";
+
+        if (mOControlScheme != null && mOControlScheme.IsInventoryInputBlocked)
+            return "the inventory input is blocked";
+
+        if (!UWControlScheme.Ui.Policy.WorldDragPicksUp)
+            return "the scheme does not pick up by a drag";
+
+        return null;
     }
 
     /// <summary>For Interaction (use mode, right click in the view window): the held item onto

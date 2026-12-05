@@ -249,8 +249,10 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         if (pOOutcome.Landed && pORequest.FlashColour != UWDamageRequest.NoFlash)
             fPresentation.FlashWindow(pORequest.FlashColour, pORequest.FlashSeconds);
 
-        if (pORequest.TellsMusic)
-            UWAudioService.OnPlayerDamaged(fVitals.CurrentHP, fVitals.MaxHP, pORequest.Music == UWDamageMusic.Player);
+        // The killing blow changes no music: the death's theme follows (uw1 critter/AI.C:1490-1495 returns before the music
+        // block, game/SKILLS.C:831 player_is_dead loads MUSIC_DEATH; cleanup plan 2, G6, 2026-11-27, as the second game).
+        if (pORequest.TellsMusic && !pOOutcome.Died)
+            UWAudioService.MusicUw1?.PlayerDamaged(fVitals.CurrentHP, fVitals.MaxHP, pORequest.Music == UWDamageMusic.Player);
     }
 
     /// <summary>What the vitals show and say (cleanup step 3.1, 2026-10-17): the lines go to this
@@ -297,9 +299,9 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         if (mOMovement == null)
             mOMovement = UWScene.PlayerMovement;
 
-        // The second game's walk hands its own on (UWVitalsUw2.RefreshStatus); this idle component must not
+        // The second game's session hands its own on (UWVitalsUw2.RefreshStatus); this idle component must not
         // overwrite them.
-        if (mOMovement != null && !UWWalkUw2.IsWalking)
+        if (mOMovement != null && !UWGameRun.IsSecondGameWorld)
             mOMovement.MagicalMotionAbilities = mOStatus.MotionAbilities;
 
         if (mOLevelLoaderForStatus == null)
@@ -381,6 +383,15 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     /// <summary>The vitals' IdentificationReset: better Lore makes the world unidentified again.</summary>
     public void ResetIdentification()
     {
+        ResetWorldIdentification();
+    }
+
+    /// <summary>
+    /// The level's lore tries cleared (clear_all_loretries) - for both games: UW2's get_skill does it too (uw2
+    /// game/SKILLS.C:180-184), which its player host never asked for until 2026-11-26 (duplication audit G3).
+    /// </summary>
+    public static void ResetWorldIdentification()
+    {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
         if (lOLoader == null || lOLoader.CurrentLevel == null || lOLoader.UWDataImporter == null)
@@ -388,6 +399,13 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
 
         UWLoreCheck.ResetAttempts(lOLoader.CurrentLevel.Masterlist,
             lOLoader.UWDataImporter.CommonObjectProperties);
+
+        // And what the player carries: the original's walk reaches it through the player object (UWLoreCheck).
+        UWInventoryModel lOCarried = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory
+            : UWScene.Inventory != null ? UWScene.Inventory.Model : null;
+
+        if (lOCarried != null)
+            UWLoreCheck.ResetAttempts(lOCarried.EnumerateAll(), lOLoader.UWDataImporter.CommonObjectProperties);
     }
 
     /// <summary>The vitals' FiveMinuteBlockDue: the level's share of the five-minute block, in duration_check's
@@ -518,15 +536,26 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         fPresentation.AddMessage(psMessage);
     }
 
-    /// <summary>The vitals' KillRewarded: a creature was slain. A dragon nods (UW.EXE
-    /// AwardKillEXP_seg022_1725, before the fanfare); the victory fanfare only if a reward is
-    /// due (reference: AwardXPKill).</summary>
+    /// <summary>The vitals' KillRewarded: a creature was slain. A dragon nods and the victory fanfare plays for every
+    /// creature, with or without a reward (uw1 combat/COMBAT.C:836 player_killed_a sets MUSIC_VICTORY before the
+    /// experience is worked out; cleanup plan 2, G5, 2026-11-27 - until then only with a reward, after the
+    /// reference's AwardXPKill; the second game always played it).</summary>
     public void OnKillRewarded(bool pbRewarded)
     {
         UWHudDragons.Request(UWHudDragons.NodAnimation);
+        UWAudioService.MusicUw1?.Request(UWMusicSelector.FanfareTheme);
+    }
 
-        if (pbRewarded)
-            UWAudioService.ChangeTheme(UWMusicSelector.FanfareTheme);
+    /// <summary>A modal screen other than the conversation lies over the world: the map or a modern window (the control
+    /// scheme's UI modal), a yes/no question, a window picture (G8).</summary>
+    private bool fWeaponHeld()
+    {
+        UWControlScheme lOScheme = UWScene.ControlScheme;
+        UWGameUI lOUi = UWScene.GameUi;
+
+        return (lOScheme != null && lOScheme.IsUIModalOpen)
+            || (mInteraction != null && mInteraction.IsAskingYesNo)
+            || (lOUi != null && lOUi.Pictures != null && lOUi.Pictures.IsWindowPictureVisible);
     }
 
     // ------------------------------------------------- Active spells
@@ -537,13 +566,13 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     /// STATIC, because every critter of the level needs this in its own frame update and there
     /// is only one player character - the same pattern as UWConversationController.IsAnyOpen.
     /// </summary>
-    /// <summary>Freeze Time among the player's active spells - on the second game its walk's vitals (UWVitalsUw2),
+    /// <summary>Freeze Time among the player's active spells - on the second game its session's vitals (UWVitalsUw2),
     /// where this component stands idle.</summary>
     public static bool TimeIsFrozen
     {
         get
         {
-            if (UWWalkUw2.IsWalking)
+            if (UWGameRun.IsSecondGameWorld)
                 return UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.TimeIsFrozen;
 
             return msbTimeIsFrozen;
@@ -815,6 +844,13 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         // the same for sheathing and for a strike (per user on the original, 2026-09-18).
         // Everything from here to the end of Update is the weapon.
         if (UWConversationController.IsAnyOpen)
+            return;
+
+        // THE OTHER MODAL SCREENS STOP IT TOO (cleanup plan 2, G8, 2026-11-27): the swing's frames and its blow are jobs of
+        // the original's main loop (uw1 ui/PANELS.C:336-379 adjust_weapon, ui/INTERACT.C:225 player_attack, game/UWEDIT.C:119),
+        // which stands still under the map, a yes/no question or a window picture; paging and the options hold the clock
+        // already. Until then a blow released before M landed behind the map. The second game stops on IsModalOpen.
+        if (fWeaponHeld())
             return;
 
         // The weapon hand and the gem (UWWeaponView and its engine-free UWWeaponSwing since

@@ -162,6 +162,9 @@ namespace UWDataImport.UWData
 			// The display.
 			fText(DisplayMode);
 			fChoices(DisplayMode, new[] { "window", "borderless" });
+			fText(VSync);
+			fText(FrameRateLimit, true);
+			fChoices(FrameRateLimit, new[] { "30", "60", "120", "144", "none" });
 
 			// The sound: a volume is greyed while its switch is off.
 			fText(MusicEnabled);
@@ -182,8 +185,8 @@ namespace UWDataImport.UWData
 			ViewAngle.Format = UWSettingFormat.Degrees;
 			fText(ViewGamma, true);
 			ViewGamma.Format = UWSettingFormat.TwoDecimals;
-			fText(XbrTextures, true);
-			fText(XbrSprites, true);
+			fText(TextureLook, true);
+			fChoices(TextureLook, new[] { "pixels", "smooth", "xbr" });
 			fText(OriginalWorldResolution);
 			fText(OriginalWorldResolutionFactor);
 			OriginalWorldResolutionFactor.Format = UWSettingFormat.Factor;
@@ -305,6 +308,8 @@ namespace UWDataImport.UWData
 			fShown(ModernRuneHollow);
 			fText(ModernRuneHollowOutline);
 			fChoices(ModernRuneHollowOutline, msOffOn);
+			fText(ModernSpellHollow);
+			fChoices(ModernSpellHollow, new[] { "row", "hollow" });
 
 			fShown(ModernStoneShelf);
 			fText(ModernStoneShelfWidth);

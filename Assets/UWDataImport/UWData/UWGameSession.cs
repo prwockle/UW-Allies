@@ -28,11 +28,13 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// The session the forwarding statics read. Never null: without a started game (a tool, a
-		/// self-check group that needs no data) it is an empty session of its own.
+		/// self-check group that needs no data) it is an empty session of its own - THE FIRST GAME'S,
+		/// named here, the one place that picks a game nobody asked for (phase B step 2, 2026-11-28).
+		/// The game sets its own before anything reads it (UWLevelLoader.Start, MakeCurrent).
 		/// </summary>
 		public static UWGameSession Current
 		{
-			get { return msCurrent ?? (msCurrent = new UWGameSession(null)); }
+			get { return msCurrent ?? (msCurrent = new UWGameSession(UWGameProfiles.Uw1)); }
 		}
 
 		/// <summary>A new game or a loaded one: a fresh session becomes the current one.</summary>
@@ -50,17 +52,42 @@ namespace UWDataImport.UWData
 			msCurrent = pOSession;
 		}
 
-		/// <summary>A session whose generator is seeded from the clock, as a game's is.</summary>
+		/// <summary>A session on the data of a game, its generator seeded from the clock, as a game's is.</summary>
 		public UWGameSession(UWGameData pOData)
 			: this(pOData, UWSessionRandom.ClockSeed())
 		{
 		}
 
-		/// <summary>A session with a given seed - a test or a replay.</summary>
+		/// <summary>A session on the data of a game with a given seed - a test or a replay. Its game is the data's
+		/// profile; the data must be there (a session without data names its game, below).</summary>
 		public UWGameSession(UWGameData pOData, int piSeed)
+			: this(pOData ?? throw new System.ArgumentNullException(nameof(pOData), "a session without data names its game"),
+				pOData.Profile, piSeed)
+		{
+		}
+
+		/// <summary>A session without data of the game pOGame, seeded from the clock.</summary>
+		public UWGameSession(IUWGameProfile pOGame)
+			: this(pOGame, UWSessionRandom.ClockSeed())
+		{
+		}
+
+		/// <summary>
+		/// A session without data of the game pOGame with a given seed - a tool or a self-check group that needs no data.
+		/// Until phase B step 2 (2026-11-28) such a session was made with null data and played the first game silently;
+		/// now its game is named.
+		/// </summary>
+		public UWGameSession(IUWGameProfile pOGame, int piSeed)
+			: this(null, pOGame ?? throw new System.ArgumentNullException(nameof(pOGame), "name the session's game"), piSeed)
+		{
+		}
+
+		private UWGameSession(UWGameData pOData, IUWGameProfile pOGame, int piSeed)
 		{
 			Data = pOData;
+			Game = pOGame;
 			Random = new UWSessionRandom(piSeed);
+			PresentationRandom = new UWSessionRandom(piSeed ^ PresentationSeedMask);
 
 			// The second game's rule set since phase 2 step 4 (per user, 2026-10-29): the first game's
 			// numbers with the second game's motion; Docs/UW2-PLAN.md lists the domains phase 4 holds to
@@ -71,15 +98,23 @@ namespace UWDataImport.UWData
 		/// <summary>The installation this game runs on; null in a session without data.</summary>
 		public UWGameData Data { get; }
 
-		/// <summary>The game being played (Docs/UW2-PLAN.md section 4.1): its data's profile, the first
-		/// game's in a session without data.</summary>
-		public IUWGameProfile Game
-		{
-			get { return Data != null ? Data.Profile : UWGameProfiles.Uw1; }
-		}
+		/// <summary>The game being played (Docs/UW2-PLAN.md section 4.1): its data's profile, or the game a session without
+		/// data was made for.</summary>
+		public IUWGameProfile Game { get; }
 
 		/// <summary>The one generator of this game (cleanup step 2.8; UWRandom forwards here).</summary>
 		public UWSessionRandom Random { get; }
+
+		/// <summary>
+		/// THE DRAWING'S OWN GENERATOR (UWPresentationRandom forwards here; cleanup plan 2, section 2 item 2, 2026-11-28): the
+		/// weapon's jitter, the swim view's Original roll, the second blood splat, the talisman flames. They drew from the
+		/// rules' generator on real-time timers, so the rolls behind a hit depended on the frame rate. Seeded from the
+		/// session's seed, so a test with a fixed seed repeats its pictures too. No rule ever draws from it.
+		/// </summary>
+		public UWSessionRandom PresentationRandom { get; }
+
+		/// <summary>The presentation generator's seed is the session's with these bits flipped, so the two sequences differ.</summary>
+		private const int PresentationSeedMask = 0x5A5A;
 
 		/// <summary>The rule set of this game (cleanup phase 10, 2026-10-25): the original's numbers
 		/// unless the host applied a rules.json at the session's start (ApplyRulesFile). UWRules.Current
@@ -126,7 +161,7 @@ namespace UWDataImport.UWData
 		public UWPlayerData Player { get; internal set; }
 
 		/// <summary>The second game's PLAYER.DAT as a loaded save holds it (UW2 plan phase 2 step 6), null
-		/// without one: its record's position is where the walk comes back to, and saving writes it back
+		/// without one: its record's position is where the session comes back to, and saving writes it back
 		/// with the new one (UWPlayerRecordUw2).</summary>
 		public UWPlayerFile PlayerFileUw2 { get; internal set; }
 
@@ -263,9 +298,68 @@ namespace UWDataImport.UWData
 
 		public int CastDelayTicks;
 
+		/// <summary>nextSpellTime: the cast clock (UWThingSpellWait.Clock) before which the player casts nothing more from
+		/// a thing; 0 at the start, as reset_times sets it on entering the game (uw1 game/UWEDIT.C:375, uw2 :359).</summary>
+		public long NextThingSpellTicks;
+
+		/// <summary>What the original's game_clock gains beyond the running time: 0x40 for every easy step (PLAYMOVE.C:304,
+		/// uw2 :297), which the scheduler's clock leaves out on purpose (UWWorldScheduler).</summary>
+		public long ClockExtraTicks;
+
 		// The switch for the original's dead resistance nibble lived here until cleanup phase 10
 		// (2026-10-26); it is the rule set's combat.resistBlowsAddsArmour now - see
 		// UWArmourProtection.ResistBlowsAddsArmour.
+	}
+
+	/// <summary>
+	/// THE WAIT BETWEEN TWO SPELLS FROM THINGS - a wand, a potion, a scroll, anything that casts when used (checkSpell with
+	/// how set: uw1 obj/USEITEMS.C:1059-1063, uw2 obj/OBJUSE.C:362-367): nextSpellTime = game_clock + 0x2FD, about three
+	/// seconds. Both games, on the session's clock (cleanup plan 2, K11, 2026-11-28; per user the same day: "Unity als
+	/// Zeitgeber sollten wir sowieso ausbauen") - until then the first game's on Unity's Time.time and the second game's
+	/// on Time.time in ticks, which also survived a load.
+	///
+	/// THE CLOCK is the original's game_clock: the scheduler's running time in PIT ticks (it stands in menus, the
+	/// conversation, the options, as the original's does), plus 0x40 for every easy step (AddEasyStep). The session owns
+	/// the state, so a new or loaded game starts without a wait, as reset_times has it. Not saved, as the original
+	/// keeps it in memory only.
+	/// </summary>
+	public static class UWThingSpellWait
+	{
+		/// <summary>nextSpellTime's step: 0x2FD game clock ticks.</summary>
+		public const int Wait = 0x2FD;
+
+		/// <summary>check_physics' step for an easy move: game_clock += 0x40.</summary>
+		public const int EasyStepTicks = 0x40;
+
+		private static UWSessionQuirks fQuirks => UWGameSession.Current.Quirks;
+
+		/// <summary>The original's game_clock as far as this wait reads it, in PIT ticks.</summary>
+		public static long Clock => UWGameSession.Current.Schedule.Now + fQuirks.ClockExtraTicks;
+
+		/// <summary>An easy step or turn was made: the clock goes on by 0x40.</summary>
+		public static void AddEasyStep()
+		{
+			fQuirks.ClockExtraTicks += EasyStepTicks;
+		}
+
+		/// <summary>The last spell from a thing was too recent (player->game_clock &lt; nextSpellTime).</summary>
+		public static bool IsWaiting => IsWaitingAt(Clock);
+
+		public static bool IsWaitingAt(long plClock) => plClock < fQuirks.NextThingSpellTicks;
+
+		/// <summary>A spell from a thing was cast: the next waits Wait ticks.</summary>
+		public static void Start() => StartAt(Clock);
+
+		public static void StartAt(long plClock)
+		{
+			fQuirks.NextThingSpellTicks = plClock + Wait;
+		}
+
+		/// <summary>nextSpellTime = 0 (the second game's UseFood around its cast).</summary>
+		public static void Clear()
+		{
+			fQuirks.NextThingSpellTicks = 0;
+		}
 	}
 
 	/// <summary>

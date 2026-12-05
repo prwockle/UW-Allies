@@ -133,7 +133,7 @@ public class UWIntroPlayer : MonoBehaviour
         int liTheme = UWCutsceneRunner.GetMusicTheme(piCutscene);
 
         if (liTheme >= 0)
-            UWAudioService.ChangeTheme(liTheme);
+            UWAudioService.MusicUw1?.Request(liTheme);
 
         if (miCutscene != piCutscene)
         {
@@ -684,7 +684,7 @@ public class UWIntroPlayer : MonoBehaviour
             if (piTheme == 0)
                 UWAudioService.StopMusic();
             else
-                UWAudioService.Uw2RequestNow(piTheme);
+                UWAudioService.MusicUw2?.RequestNow(piTheme);
         }
 
         public void DrawText(UWCutsceneScreenUw2 pOScreen, string psText, int piColour)
@@ -773,7 +773,7 @@ public class UWIntroPlayer : MonoBehaviour
 
         if (mOScript == null)
         {
-            mOScript = new UWCutsceneScript(Path.Combine(fGetCutsPath(), fGetScriptFile()));
+            mOScript = new UWCutsceneScript(Path.Combine(fGetCutsPath(), fGetScriptFile()), mOData.GameData.Profile.Game);
 
             if (!mOScript.IsLoaded)
             {
@@ -799,6 +799,12 @@ public class UWIntroPlayer : MonoBehaviour
     /// UWCutsceneView.LateUpdate. After the coroutines and before drawing.</summary>
     private void LateUpdate()
     {
+        // THE POINTER STAYS HIDDEN WHILE A SEQUENCE PLAYS (show_cutscene's mouse_hide in both games): a modal hold shows
+        // it (UWControlScheme.fApplyCursorState), and one released during the sequence - the second game's conversation
+        // that leaves the ending behind it closes after starting it - showed it again (per user 2026-11-23).
+        if (IsPlaying && UWPointer.IsShown)
+            UWPointer.IsShown = false;
+
         mOView.LateUpdate();
     }
 

@@ -45,7 +45,7 @@ setting.Language	Sprache
 setting.Language.hint	Wirkt sofort; Zeilen, die schon in der Nachrichtenrolle stehen, bleiben, wie sie waren. Eine Sprache besteht aus zwei Dateien im Ordner Languages neben dem Spiel: xx.tsv für die Texte von Underworld Revisited, xx.strings.tsv für die des Spiels; was fehlt, bleibt Englisch.
 setting.Language.name	Deutsch
 setting.Game	Spiel
-setting.Game.hint	Welches der Spiele der Installation läuft; ein Wechsel startet es in seinem Hauptmenü, und nur das Hauptmenü bietet ihn an. Ultima Underworld II ist eine Vorschau: Vieles im Spiel läuft, manche Teile fehlen noch.
+setting.Game.hint	Welches der Spiele der Installation läuft; ein Wechsel startet es in seinem Hauptmenü, und nur das Hauptmenü bietet ihn an. Ultima Underworld II ist in der Beta: Das ganze Spiel ist spielbar, Meldungen von Unterschieden zum Original sind willkommen.
 setting.SaveFolder	Spielstände
 setting.SaveFolder.hint	Wo die Spielstände der GOG-, Steam- oder EA-App-Installation liegen, für beide Spiele. Automatisch nimmt den Ordner, aus dem das Original zuletzt gespielt wurde (seine Arbeitskopie SAVE0), und ohne einen cloud_saves, wenn GOGs DOSBox-Konfiguration es einbindet. In cloud_saves zeigt ein dort leerer Platz den Spielstand der Installation darunter, wie DOSBox ihn zeigt, und jedes Speichern geht nach cloud_saves. Ein eigenes DOSBox schreibt womöglich in den Ordner der Installation.
 setting.SaveFolder.choice.automatic	Automatisch
@@ -102,6 +102,14 @@ setting.RightStickDeadzone	Totzone rechter Stick
 setting.DisplayMode	Modus
 setting.DisplayMode.choice.window	Fenster
 setting.DisplayMode.choice.borderless	Randloses Vollbild
+setting.VSync	Vertikale Synchronisation
+setting.FrameRateLimit	Bildratenbegrenzung
+setting.FrameRateLimit.hint	Nur ohne vertikale Synchronisation: höchstens so viele Bilder pro Sekunde. Mit ihr zeichnet das Spiel so viele, wie der Monitor anzeigt, ohne Tearing.
+setting.FrameRateLimit.choice.30	30
+setting.FrameRateLimit.choice.60	60
+setting.FrameRateLimit.choice.120	120
+setting.FrameRateLimit.choice.144	144
+setting.FrameRateLimit.choice.none	Keine
 setting.MusicEnabled	Musik
 setting.MusicVolume	Musiklautstärke
 setting.SoundEnabled	Soundeffekte
@@ -118,10 +126,11 @@ setting.ClassicWidescreen	Klassischer Bildschirm in Breitbild
 setting.ViewAngle	Blickwinkel
 setting.ViewGamma	Gamma
 setting.ViewGamma.hint	Hellt die dunklen Töne der 3D-Ansicht auf, in beiden Modi; die Oberfläche behält ihre Farben. Bei 1.00 bleibt das Bild, wie es gezeichnet wird.
-setting.XbrTextures	xBR-Texturskalierung (4x)
-setting.XbrTextures.hint	Wände, Böden und Decken mit dem Pixel-Art-Skalierer xBR auf die vierfache Größe hochgerechnet (zweimal 2x); in Remastered. Gegenstände und Kreaturen werden nicht skaliert.
-setting.XbrSprites	xBR für Figuren, Gegenstände und Waffen (4x, ab nächstem Laden)
-setting.XbrSprites.hint	Kreaturen, Gegenstände und die Waffe in der Hand mit dem Pixel-Art-Skalierer xBR auf die vierfache Größe hochgerechnet, mit hartem Rand; in Remastered, ab dem nächsten Laden eines Spielstands.
+setting.TextureLook	Texturen
+setting.TextureLook.hint	Wie die Bilder der Welt in Remastered gezeichnet werden - Wände, Böden, Decken, Gegenstände, Kreaturen und die Waffe gleich: die Pixel des Originals, weich (bilinear gefiltert, wie die Fassung von 2012) oder xBR (mit dem Pixel-Art-Skalierer auf die vierfache Größe hochgerechnet). Umrisse bleiben hart. xBR für Gegenstände und Kreaturen ab dem nächsten Laden eines Spielstands.
+setting.TextureLook.choice.pixels	Pixel
+setting.TextureLook.choice.smooth	Weich
+setting.TextureLook.choice.xbr	xBR
 setting.OriginalWorldResolution	Welt in der Auflösung des Originals
 setting.OriginalWorldResolutionFactor	Auflösungsfaktor
 setting.PaletteAmbientOcclusion	Umgebungsverdeckung
@@ -222,6 +231,7 @@ setting.ModernCompassOutline.choice.on	An
 setting.ModernGemApart	Kraftstein
 setting.ModernGemApart.choice.shelf	Ablage
 setting.ModernGemApart.choice.apart	Einzeln
+setting.ModernGemApart.choice.compass	Im Kompass
 setting.ModernFlasksApart	Flaschen
 setting.ModernFlasksApart.choice.shelf	Ablage
 setting.ModernFlasksApart.choice.apart	Einzeln
@@ -247,6 +257,9 @@ setting.ModernRuneHollow.choice.off	Aus
 setting.ModernRuneHollowOutline	Umriss
 setting.ModernRuneHollowOutline.choice.off	Aus
 setting.ModernRuneHollowOutline.choice.on	An
+setting.ModernSpellHollow	Aussehen
+setting.ModernSpellHollow.choice.row	Reihe
+setting.ModernSpellHollow.choice.hollow	Mulde
 setting.ModernStoneShelf	Sichtbar
 setting.ModernStoneShelf.choice.on	An
 setting.ModernStoneShelf.choice.off	Aus
@@ -819,9 +832,11 @@ editor.size	Größe
 editor.stands	Steht
 editor.stands.apart	Einzeln
 editor.stands.on_shelf	Auf Ablage
+editor.stands.in_compass	Im Kompass
 editor.direction	Richtung
 editor.direction.text	Text
 editor.direction.compass	Kompass
+editor.compass.hollow	Mulde
 editor.window	Fenster
 editor.window.dock	Andocken
 editor.window.docked	Angedockt
@@ -861,8 +876,8 @@ editor.part.rune_tablet	Runentafel
 editor.part.stats_panel	Werteleiste
 editor.part.character_page	Charakterseite
 menu.title	Spielmenü
-menu.work_in_progress	In Arbeit
-menu.uw2_alpha_info	Spielbare Alpha\n- Klassische Oberfläche: vollständig\n- Alle Regeln gebaut und mit dem Original verglichen\n- Noch nicht bis zum Ende durchgespielt\n- Moderne Oberfläche: vorläufig\n\nFehlermeldungen sind willkommen.
+menu.work_in_progress	Beta
+menu.uw2_alpha_info	Beta\n- Klassische Oberfläche: geprüft\n- Regeln mit dem Original verglichen\n- Bis zum Ende durchgespielt\n- Moderne Oberfläche: wie im ersten Spiel\n\nFehlermeldungen sind willkommen.
 menu.update_available	Neu: {0}
 menu.resume	Weiterspielen
 menu.save_game	Spiel speichern
@@ -971,8 +986,7 @@ hud.sheet.class_level	{0}, Stufe {1}
 hud.sheet.level_class	{1}, Stufe {0}
 hud.sheet.point_to_spend	1 Punkt zu vergeben
 hud.sheet.points_to_spend	{0} Punkte zu vergeben
-hud.walk.not_yet	Im Spaziergang durch Ultima Underworld II noch nicht möglich.
-hud.walk.door_locked	Die Tür ist verschlossen.
+hud.uw2.door_locked	Die Tür ist verschlossen.
 hud.uw2.level_1	{0}.
 hud.uw2.level_2	{0}.
 hud.uw2.level_3	{0}.
@@ -1010,8 +1024,10 @@ effects.grime_along_the_walls	Schmutz an den Wänden
 effects.grime_colour	Schmutzfarbe
 effects.ambient_light	Umgebungslicht
 effects.ice_relief	Eisrelief (UW2)
-effects.xbr_textures	xBR-Texturskalierung (4x)
-effects.xbr_sprites	xBR für Figuren, Gegenstände und Waffen (4x, ab nächstem Laden)
+effects.textures	Texturen (xBR bei Gegenständen: ab nächstem Laden)
+effects.textures.pixels	Pixel
+effects.textures.smooth	Weich
+effects.textures.xbr	xBR
 effects.light_colour	Lichtfarbe
 effects.light.warm	Warm
 effects.light.cool	Kühler
@@ -1063,6 +1079,7 @@ grammar.rule.font	none
 grammar.rule.ime	no
 grammar.rule.classic.font	original
 grammar.rule.classic.bold	no
+grammar.rule.allcaps	none
 grammar.rule.tags	none
 grammar.article.indefinite	{0}
 grammar.article.definite	{0}

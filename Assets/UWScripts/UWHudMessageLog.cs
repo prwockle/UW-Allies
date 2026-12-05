@@ -69,7 +69,8 @@ public sealed class UWHudMessageLog
     /// texts in Interaction (UWMessageLogModel.WrapForPaging).</summary>
     public System.Collections.Generic.List<string> WrapLogText(string psText)
     {
-        return UWMessageLogModel.WrapForPaging(fFont(), psText, fLogWidth());
+        // At the scroll shown (IUWUiScheme.ShownLogWidth): a narrowed modern scroll wraps more lines (2026-11-24).
+        return UWControlScheme.Ui.WrapShownLog(fFont(), psText, fLogWidth());
     }
 
     /// <summary>Original: message log in the lower frame box - one line per entry from
@@ -126,7 +127,7 @@ public sealed class UWHudMessageLog
         // not in the stored text but only in the model's comparison key - otherwise
         // the finished lines keep it. Drawn anew only on a real change.
         if (!mOModel.Update(lOFont, mOUi.mOInteraction.ActiveStrings, fLogWidth(), LogLineCount,
-                mOUi.mOInteraction.IsWaitingForPage, lbCursor))
+                mOUi.mOInteraction.IsWaitingForPage, lbCursor, mOUi.mOInteraction.ActiveStringsSaid, mOUi.mOInteraction.ActiveStringsCleared))
             return;
 
         if (mOModel.Scrolled > 0)
@@ -237,7 +238,8 @@ public sealed class UWHudMessageLog
         if (pyCache != null)
             return pyCache;
 
-        UWColor32[] lyTable = UWMessageLogModel.ColourTable(pOData != null ? pOData.Palettes : null, out bool lbFromPalette);
+        UWColor32[] lyTable = UWMessageLogModel.ColourTable(pOData != null ? pOData.Palettes : null, UWGameSession.Current.Game.Game,
+            out bool lbFromPalette);
         Color32[] lyColours = new Color32[lyTable.Length];
 
         for (int liAt = 0; liAt < lyColours.Length; liAt++)
