@@ -617,6 +617,10 @@ namespace UnderworldRevisited
                 if (fIsFirstGame() && !string.IsNullOrEmpty(SavegameFolder))
                     return SavegameFolder.TrimEnd('\\', '/');
 
+                // Co-op: the second game's slots of a copy given slots of its own (-coop-saves).
+                if (!fIsFirstGame() && !string.IsNullOrEmpty(UWDataImport.UWData.UWCoopHooks.SecondGameSavegameRoot))
+                    return UWDataImport.UWData.UWCoopHooks.SecondGameSavegameRoot;
+
                 // Data from the GOG image: the save games are where the original (DOSBox) writes them -
                 // the installation's UNDEROM1 folder, or cloud_saves/UNDEROM1 in GOG's current
                 // installers (UWGogInstall.GetSavegameFolder).

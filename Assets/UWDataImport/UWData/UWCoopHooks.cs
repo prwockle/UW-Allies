@@ -28,5 +28,8 @@ namespace UWDataImport.UWData
 
 		// The game was saved into a slot (slot 1-4, the name typed).
 		public static Action<int, string> GameSaved;
+
+		// The folder holding the second game's save slots in a copy given slots of its own; null or empty otherwise.
+		public static string SecondGameSavegameRoot;
 	}
 }

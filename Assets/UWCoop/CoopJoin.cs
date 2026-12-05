@@ -11,11 +11,12 @@ namespace UWCoop
     // host.
     //
     //   1. The client, in the dungeon and not yet in the host's world, asks for it (WorldRequest).
-    //   2. The host saves its game into a temporary folder (not a save slot) and sends LEV.ARK (the nine levels, map and
-    //      notes), PLAYER.DAT and BGLOBALS.DAT (what the characters in conversations remember).
+    //   2. The host saves its game into a temporary folder (not a save slot) and sends LEV.ARK (the levels, map and
+    //      notes), PLAYER.DAT, BGLOBALS.DAT (what the characters in conversations remember) and, in the second game,
+    //      SCD.ARK (the characters' schedules).
     //   3. The client saves its own game into a temporary folder and builds a third: its own save with the host's
-    //      LEV.ARK and BGLOBALS.DAT, and in PLAYER.DAT the host's place, quest flags, variables, story bits and clock.
-    //      Character and inventory stay the client's. The game's own restore loads that.
+    //      LEV.ARK, BGLOBALS.DAT and SCD.ARK, and in PLAYER.DAT the host's place, quest flags, variables, story bits and
+    //      clock. Character and inventory stay the client's. The game's own restore loads that.
     public sealed class CoopJoin
     {
         private const float RetrySeconds = 20f;
@@ -25,7 +26,10 @@ namespace UWCoop
         private const string PlayerFile = "PLAYER.DAT";
         private const string GlobalsFile = "BGLOBALS.DAT";
 
-        // What belongs to the world in the (decrypted) PLAYER.DAT: first byte, last byte, bits.
+        // The files of a save that are the world's, apart from PLAYER.DAT: taken from the host as they are.
+        private static readonly string[] HostFiles = { LevelFile, GlobalsFile, UWSaveCodec.ScheduleFileName };
+
+        // What belongs to the world in the (decrypted) PLAYER.DAT: first byte, last byte, bits. The first game's.
         private static readonly int[][] WorldBytes =
         {
             new[] { 0x5E, 0x5E, 0xFF },   // moonstone and silver tree levels
@@ -36,6 +40,17 @@ namespace UWCoop
             new[] { 0xB4, 0xB4, 0xFF },   // difficulty
             new[] { 0xBA, 0xC1, 0xFF },   // the creatures' alarm
             new[] { 0xCE, 0xD1, 0xFF }    // clock
+        };
+
+        // The same in the second game's record (offsets in UWPlayerRecordUw2).
+        private static readonly int[][] WorldBytesUw2 =
+        {
+            new[] { UWPlayerRecordUw2.MoonstonesOffset, UWPlayerRecordUw2.MoonstonesOffset + UWPlayerRecordUw2.MoonstoneCount - 1, 0xFF },
+            new[] { 0x61, 0x61, 0x08 },                                       // Armageddon was cast
+            new[] { UWPlayerRecordUw2.PitsByteOffset, UWPlayerRecordUw2.PitsByteOffset, UWPlayerRecordUw2.VoidBit },
+            // quests, quest bytes, map scrap, variables, the automap kept for the Void, the dream's way back, difficulty
+            new[] { UWPlayerRecordUw2.QuestsOffset, UWPlayerRecordUw2.EasyOffset, 0xFF },
+            new[] { UWPlayerRecordUw2.GameClockOffset, UWPlayerRecordUw2.XClocksOffset + 15, 0xFF }   // clock, the 16 X clocks
         };
 
         private UWGameSession mOSession;
@@ -83,13 +98,6 @@ namespace UWCoop
                 return;
             }
 
-            if (CoopGame.IsUw2)
-            {
-                fTickUw2(pOSession);
-
-                return;
-            }
-
             if (mfRestoringSince >= 0f)
             {
                 if (Time.unscaledTime - mfRestoringSince > RestoreTimeout)
@@ -106,31 +114,20 @@ namespace UWCoop
                 || (mfRequestedAt >= 0f && Time.unscaledTime - mfRequestedAt < RetrySeconds))
                 return;
 
-            UWCharacter lOPlayer = UWScene.Character;
-
-            if (lOPlayer == null || lOPlayer.Vitals == null || lOPlayer.Vitals.CurrentHP <= 0)
+            if (CoopGame.Vitals == null || CoopGame.Vitals.CurrentHP <= 0)
                 return;
 
             mfRequestedAt = Time.unscaledTime;
             myIncoming = null;
             pOSession.Net.Send(CoopProtocol.EncodeWorldRequest());
-            lOPlayer.AddMessage("Joining " + pOSession.PeerName + "'s world...");
+            CoopGame.Say("Joining " + pOSession.PeerName + "'s world...");
             Debug.Log("[Coop] asking " + pOSession.PeerName + " for the world");
         }
 
-        // Second game, until its save can be sent and merged: the client plays its own copy of the game and counts as in
-        // the host's world from the moment the host is there, so what the host runs (creatures, objects, doors) follows.
-        // The two worlds are only alike when both start from the same state.
-        private void fTickUw2(CoopSession pOSession)
+        // The running game saved into any folder, not a save slot. Null, or what failed.
+        private static string fSaveGame(string psFolder)
         {
-            if (InWorld || !pOSession.HelloOk || !pOSession.HasRemote || !pOSession.Remote.InWorld
-                || Time.unscaledTime - pOSession.InGameSince < pOSession.Options.JoinWait)
-                return;
-
-            InWorld = true;
-            Joins++;
-            CoopGame.Say("Playing alongside " + pOSession.PeerName + ".");
-            Debug.LogWarning("[Coop] second game: the host's saved world is not fetched yet - this player's own world follows the host's from here");
+            return CoopGame.IsUw2 ? UWWorldViewUw2.SaveTo(psFolder, "co-op") : UWSavegameWriter.SaveTo(psFolder, "co-op");
         }
 
         // The host plays another game now.
@@ -153,7 +150,7 @@ namespace UWCoop
             try
             {
                 string lsFolder = fFolder("send");
-                string lsError = UWSavegameWriter.SaveTo(lsFolder, "co-op");
+                string lsError = fSaveGame(lsFolder);
 
                 if (lsError != null)
                 {
@@ -168,7 +165,9 @@ namespace UWCoop
 
                 List<KeyValuePair<string, byte[]>> lOFiles = new List<KeyValuePair<string, byte[]>>();
 
-                foreach (string lsName in new[] { LevelFile, PlayerFile, GlobalsFile })
+                List<string> lONames = new List<string>(HostFiles) { PlayerFile };
+
+                foreach (string lsName in lONames)
                 {
                     string lsPath = Path.Combine(lsFolder, lsName);
 
@@ -249,9 +248,7 @@ namespace UWCoop
                 InWorld = true;
                 Joins++;
 
-                if (UWScene.Character != null)
-                    UWScene.Character.AddMessage("You are in " + pOSession.PeerName + "'s world.");
-
+                CoopGame.Say("You are in " + pOSession.PeerName + "'s world.");
                 Debug.Log("[Coop] now playing in " + pOSession.PeerName + "'s world");
 
                 return;
@@ -285,7 +282,7 @@ namespace UWCoop
                 miFolder++;
 
                 string lsMine = fFolder("mine" + miFolder);
-                string lsError = UWSavegameWriter.SaveTo(lsMine, "co-op");
+                string lsError = fSaveGame(lsMine);
 
                 if (lsError != null)
                 {
@@ -305,12 +302,13 @@ namespace UWCoop
                         File.Copy(lsFile, Path.Combine(lsSlot, Path.GetFileName(lsFile)), true);
                 }
 
-                File.WriteAllBytes(Path.Combine(lsSlot, LevelFile), lOFiles[LevelFile]);
+                foreach (string lsName in HostFiles)
+                {
+                    if (lOFiles.TryGetValue(lsName, out byte[] lyFile))
+                        File.WriteAllBytes(Path.Combine(lsSlot, lsName), lyFile);
+                }
 
-                if (lOFiles.TryGetValue(GlobalsFile, out byte[] lyGlobals))
-                    File.WriteAllBytes(Path.Combine(lsSlot, GlobalsFile), lyGlobals);
-
-                lsError = fMergePlayer(lOFiles[PlayerFile], lsSlot);
+                lsError = CoopGame.IsUw2 ? fMergePlayerUw2(lOFiles[PlayerFile], lsSlot) : fMergePlayer(lOFiles[PlayerFile], lsSlot);
 
                 if (lsError != null)
                 {
@@ -355,15 +353,42 @@ namespace UWCoop
             if (lyMine == null || lyMine.Length <= UWPlayerData.PlayerObjectOffset)
                 return "this character file cannot be read";
 
-            foreach (int[] liRange in WorldBytes)
-            {
-                for (int liAt = liRange[0]; liAt <= liRange[1]; liAt++)
-                    lyMine[liAt] = (byte)((lyMine[liAt] & ~liRange[2]) | (lyHost[liAt] & liRange[2]));
-            }
-
+            fTakeWorldBytes(lyMine, lyHost, WorldBytes);
             File.WriteAllBytes(lsFile, UWPlayerData.Encrypt(lyMine, UWPlayerData.KeyFor(lyMine)));
 
             return null;
+        }
+
+        // The second game's PLAYER.DAT: the record deciphered by the game's own reader; the inventory lies behind it and
+        // stays.
+        private static string fMergePlayerUw2(byte[] pyHostFile, string psSlot)
+        {
+            string lsFile = Path.Combine(psSlot, PlayerFile);
+            UWPlayerFile lOHost = UWPlayerFile.Read(pyHostFile, UWGame.Uw2);
+
+            if (lOHost == null)
+                return "the host's character file cannot be read";
+
+            UWPlayerFile lOMine = UWPlayerFile.Read(File.ReadAllBytes(lsFile), UWGame.Uw2);
+
+            if (lOMine == null)
+                return "this character file cannot be read";
+
+            fTakeWorldBytes(lOMine.Record, lOHost.Record, WorldBytesUw2);
+            UWPlayerRecordUw2.WritePosition(lOMine, UWPlayerRecordUw2.PositionX(lOHost), UWPlayerRecordUw2.PositionY(lOHost),
+                UWPlayerRecordUw2.ZPosition(lOHost), UWPlayerRecordUw2.Heading(lOHost), UWPlayerRecordUw2.Level(lOHost));
+            File.WriteAllBytes(lsFile, lOMine.ToBytes());
+
+            return null;
+        }
+
+        private static void fTakeWorldBytes(byte[] pyMine, byte[] pyHost, int[][] piRanges)
+        {
+            foreach (int[] liRange in piRanges)
+            {
+                for (int liAt = liRange[0]; liAt <= liRange[1]; liAt++)
+                    pyMine[liAt] = (byte)((pyMine[liAt] & ~liRange[2]) | (pyHost[liAt] & liRange[2]));
+            }
         }
 
         private static int fWord(byte[] pyData, int piAt)

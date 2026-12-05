@@ -947,8 +947,8 @@ namespace UWCoop
                 if (miWorldStep == 0 && lfSince > 5f)
                 {
                     miWorldStep = 1;
-                    UWQuestFlags.Set(5, 1);
-                    UWGameVariables.Set(10, 7);
+                    fSetQuest(5, 1);
+                    fSetVariable(10, 7);
 
                     bool lbA = pOLoader.SpawnObjectById(UWObjectIds.Torch, CoopGame.StartTileX - 1, CoopGame.StartTileY, UWWorldEdit.Arrival.PutDown);
                     bool lbB = pOLoader.SpawnObjectById(UWObjectIds.Torch, CoopGame.StartTileX + 1, CoopGame.StartTileY, UWWorldEdit.Arrival.PutDown);
@@ -992,9 +992,9 @@ namespace UWCoop
                     }
                 }
 
-                bool lbTaken = lOItem != null && pOLoader.WorldEdit.Remove(lOItem) && UWScene.Inventory.TryAddToBackpack(lOItem);
+                bool lbTaken = lOItem != null && pOLoader.WorldEdit.Remove(lOItem) && fTryCarry(lOItem);
 
-                UWScene.Character.Vitals.ChangeExperience(321, 1);
+                CoopGame.Vitals.ChangeExperience(321, 1);
                 Debug.Log("[Coop] scenario: carrying object 0x" + (lOItem != null ? lOItem.ID.ToString("X2") : "--") + " -> " + lbTaken);
                 Debug.Log("[Coop] scenario: before joining: " + fSummary(pOLoader));
             }
@@ -1036,14 +1036,16 @@ namespace UWCoop
                         return;
                     }
 
-                    Debug.Log("[Coop] scenario: host saves into slot 1 of " + lsRoot + " -> " + (UWSavegameWriter.Save(1, "coop test") ?? "ok"));
+                    string lsSaved = CoopGame.IsUw2 ? UWWorldViewUw2.Save(1, "coop test") : UWSavegameWriter.Save(1, "coop test");
+
+                    Debug.Log("[Coop] scenario: host saves into slot 1 of " + lsRoot + " -> " + (lsSaved ?? "ok"));
                 }
                 else if (miSaveStep == 1 && Time.unscaledTime - mfSaveStepAt > 3f)
                 {
                     miSaveStep = 2;
                     mfSaveStepAt = Time.unscaledTime;
-                    UWQuestFlags.Set(6, 1);
-                    UWGameVariables.Set(10, 9);
+                    fSetQuest(6, 1);
+                    fSetVariable(10, 9);
                     Debug.Log("[Coop] scenario: host changes the world after saving (quest flag 6, variable 10 = 9)");
                 }
                 else if (miSaveStep == 2 && Time.unscaledTime - mfSaveStepAt > 3f)
@@ -1054,16 +1056,59 @@ namespace UWCoop
             }
         }
 
+        // Quest flags, variables and the backpack of the running game: the second game keeps the first two in its player
+        // record and the third in its game screen.
+        private static UWPlayerFile fRecordUw2 => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+        private static void fSetQuest(int piQuest, int piValue)
+        {
+            if (CoopGame.IsUw2)
+                UWPlayerRecordUw2.SetQuest(fRecordUw2, piQuest, piValue);
+            else
+                UWQuestFlags.Set(piQuest, piValue);
+        }
+
+        private static int fQuest(int piQuest) => CoopGame.IsUw2 ? UWPlayerRecordUw2.GetQuest(fRecordUw2, piQuest) : UWQuestFlags.Get(piQuest);
+
+        private static void fSetVariable(int piVariable, int piValue)
+        {
+            if (CoopGame.IsUw2)
+                UWPlayerRecordUw2.SetNumbered(fRecordUw2, piVariable, piValue);
+            else
+                UWGameVariables.Set(piVariable, piValue);
+        }
+
+        private static int fVariable(int piVariable) => CoopGame.IsUw2 ? UWPlayerRecordUw2.GetNumbered(fRecordUw2, piVariable) : UWGameVariables.Get(piVariable);
+
+        private static bool fTryCarry(UWObject pOObject)
+        {
+            return CoopGame.IsUw2 ? UWGameScreenUw2.Current.Inventory.TryAddToBackpack(pOObject) : UWScene.Inventory.TryAddToBackpack(pOObject);
+        }
+
+        private static UWObject[] fBackpack()
+        {
+            if (CoopGame.IsUw2)
+                return UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null ? UWGameScreenUw2.Current.Inventory.Backpack : null;
+
+            return UWScene.Inventory != null ? UWScene.Inventory.Backpack : null;
+        }
+
+        private static string fName(UWLevelLoader pOLoader)
+        {
+            if (CoopGame.IsUw2)
+                return fRecordUw2 != null ? UWPlayerRecordUw2.Name(fRecordUw2) : "?";
+
+            return pOLoader.UWDataImporter != null && pOLoader.UWDataImporter.InitialPlayer != null ? pOLoader.UWDataImporter.InitialPlayer.Name : "?";
+        }
+
         private static string fSummary(UWLevelLoader pOLoader)
         {
-            UWCharacter lOPlayer = UWScene.Character;
-            UWInventory lOInventory = UWScene.Inventory;
-            UWPlayerData lOData = pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.InitialPlayer : null;
             System.Text.StringBuilder lOCarried = new System.Text.StringBuilder();
+            UWObject[] lOBackpack = fBackpack();
 
-            if (lOInventory != null)
+            if (lOBackpack != null)
             {
-                foreach (UWObject lOObject in lOInventory.Backpack)
+                foreach (UWObject lOObject in lOBackpack)
                 {
                     if (lOObject != null)
                         lOCarried.Append("0x").Append(lOObject.ID.ToString("X2")).Append(' ');
@@ -1081,9 +1126,9 @@ namespace UWCoop
                     liTorches++;
             }
 
-            return "name '" + (lOData != null ? lOData.Name : "?") + "', male " + (lOPlayer != null && lOPlayer.IsMale) + ", experience "
-                + (lOPlayer != null ? lOPlayer.Vitals.Experience : -1) + ", backpack [" + lOCarried.ToString().Trim() + "], quest 5=" + UWQuestFlags.Get(5)
-                + " 6=" + UWQuestFlags.Get(6) + ", variable 10=" + UWGameVariables.Get(10) + ", level " + (pOLoader.CurrentLevelIndex + 1)
+            return "name '" + fName(pOLoader) + "', male " + !CoopGame.IsFemale + ", experience "
+                + (CoopGame.Vitals != null ? CoopGame.Vitals.Experience : -1) + ", backpack [" + lOCarried.ToString().Trim() + "], quest 5=" + fQuest(5)
+                + " 6=" + fQuest(6) + ", variable 10=" + fVariable(10) + ", level " + (pOLoader.CurrentLevelIndex + 1)
                 + " tile (" + lOTile.X + "," + lOTile.Y + "), torches on level 1 tile (" + liStartX + "," + CoopGame.StartTileY + "): " + liTorches;
         }
 

@@ -160,7 +160,8 @@ namespace UWCoop
             {
                 System.IO.Directory.CreateDirectory(Options.SavesFolder);
                 UnderworldRevisited.UWSettings.Instance.SavegameFolder = Options.SavesFolder;
-                Debug.Log("[Coop] save slots of this copy: " + UnderworldRevisited.UWSettings.Instance.SavegameRoot);
+                UWCoopHooks.SecondGameSavegameRoot = System.IO.Path.Combine(Options.SavesFolder.TrimEnd('\\', '/'), "UW2");
+                Debug.Log("[Coop] save slots of this copy: " + Options.SavesFolder + " (the second game's in UW2 inside)");
             }
 
             if (Options.Host)
@@ -193,6 +194,7 @@ namespace UWCoop
             CoopCombat.Uninstall();
             UWCoopHooks.PlayerDown = null;
             UWCoopHooks.GameSaved = null;
+            UWCoopHooks.SecondGameSavegameRoot = null;
             Down.Reset();
             mOHud.Destroy();
             Net.Stop();

@@ -48,6 +48,9 @@ The world is the **host's**; each character belongs to its player.
   temporary folder, takes the host's `LEV.ARK` and `BGLOBALS.DAT`, copies the host's place, quest flags, variables,
   story bits, difficulty, alarm and clock into its own `PLAYER.DAT` (character and inventory stay), and has the game
   restore that (`CoopJoin`).
+- The second game the same way: the host also sends `SCD.ARK` (the characters' schedules), and the client takes from
+  the host's record the place, moonstones, quests, quest bytes, variables, the dream's way back, difficulty, the game
+  clock, the sixteen X clocks and the Armageddon and Void bits (`CoopJoin.WorldBytesUw2`).
 - When either player loads or starts another game, the client fetches the host's world again.
 - Saving: each player uses the game's own save. The host's save is announced in the chat. To go on later, the host loads
   its save, the client loads its own (or any character) and joins.
@@ -65,7 +68,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-chatkey KEY` | opens the chat line (default Y) |
 | `-coop-nohud` | no status text |
 | `-coop-xp killer` | experience for a kill goes only to whoever struck the blow (default: both) |
-| `-coop-saves FOLDER` | save slots of this copy's own |
+| `-coop-saves FOLDER` | save slots of this copy's own (the second game's in a folder `UW2` inside) |
 | `-coop-join-wait SECONDS` | client: time in the dungeon before it fetches the host's world (default 2) |
 | `-coop-downed SECONDS` | how long a player stays down before really dying (default 60) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
@@ -99,16 +102,16 @@ place); `DoorUse` tells the host what the client did to a door.
 | Pickups and drops | forwarded through `UWWorldEdit`, the path this game's own pickup and drop take too (the test drives that path, not the mouse) |
 | A creature killed in the host's world | removed in the client's, its remains arrive |
 | Level changes | followed both ways |
+| Saving and joining | a late joiner keeps character, experience and backpack and gets the host's world, place, quest flags and variables; after the host saves and loads, the client follows |
 
 Not there yet:
 
-- **Joining is a stand-in.** The client keeps its own world and counts as being in the host's as soon as the host is
-  there (`CoopJoin.fTickUw2`). The two worlds only match when both players start a **new game**.
 - **Death and revival** are not hooked into this game's death: a player who dies gets the game's own death.
 - **Combat between creatures and the second player, and experience for kills,** use the shared hooks but are not
   checked: no creature near the start is hostile, and the combat scenarios need one.
-- Not synced or not checked: quest flags and variables (this game keeps them in `PLAYER.DAT`'s record), map notes,
-  levers and switches, thrown things, travel between worlds, character schedules.
+- Not synced or not checked: quest flags and variables **changed while both play** (this game keeps them in
+  `PLAYER.DAT`'s record; they travel only with a join), map notes, levers and switches, thrown things, travel between
+  worlds, character schedules.
 
 ## Design
 
@@ -141,17 +144,20 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    back on: whether it shows is the co-op layer's say (2 lines).
 8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
    would have had when the downed state ends without a revival (about 10 lines).
-9. `UWSavegameWriter.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot (about 5 lines). The save into any
-   folder (the world to send) is the port's own `SaveTo`.
+9. `UWSavegameWriter.cs` `Save` and `UWWorldViewUw2.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot
+   (about 5 lines each). The save into any folder (the world to send) is the port's own `SaveTo` of either.
 10. `UWHudMap.cs`: the open map does not hold the world's clock while two are in it (2 lines).
-11. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
-   private finish step and the character creation screen's private steps (`CoopTest`).
+11. `UWSettings.cs` `SavegameRoot`: the second game's slots of a copy with `-coop-saves`
+   (`UWCoopHooks.SecondGameSavegameRoot`, 3 lines; the first game's go through the port's `SavegameFolder`).
+12. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+   private finish step, the main menu's second-game creation step and the character creation screens' private steps
+   (`CoopTest`).
 
 ## Testing
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended (`-Uw2` plays
-the second game; so far only `players`, `walk`, `creature`, `kill`, `door`, `clientdoor`, `items` and `levels` have a
-second-game form), with
+the second game; so far only `players`, `walk`, `creature`, `kill`, `door`, `clientdoor`, `items`, `levels`, `join` and
+`saveload` have a second-game form), with
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody

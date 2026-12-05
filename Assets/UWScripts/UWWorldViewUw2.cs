@@ -171,7 +171,13 @@ public class UWWorldViewUw2 : MonoBehaviour
     {
         string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
 
-        return SaveTo(UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot), psDescription);
+        string lsError = SaveTo(UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot), psDescription);
+
+        // Co-op: a save into a slot is news for the other player.
+        if (lsError == null && UWCoopHooks.GameSaved != null)
+            UWCoopHooks.GameSaved(piSlot, psDescription);
+
+        return lsError;
     }
 
     /// <summary>The same save into any folder (UWSmokeRun's scratch slots, 2026-11-28). Null, or what failed.</summary>
