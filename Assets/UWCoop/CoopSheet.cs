@@ -19,8 +19,21 @@ namespace UWCoop
         private const int Rows = 16;
         private const int Columns = 4;
 
+        // Whether the pictures of the game in force are there to draw from.
+        public static bool IsReady(DataImport pOData)
+        {
+            if (pOData == null)
+                return false;
+
+            if (CoopGame.Chosen == "uw2")
+                return pOData.GameData != null && pOData.GameData.CritterArtUw2 != null && pOData.GameData.CritterArtUw2.IsLoaded;
+
+            return pOData.CritterAnimations != null && pOData.CritterAnimations.IsLoaded;
+        }
+
         public static void Write(DataImport pOData, string psPath)
         {
+            bool lbSecond = CoopGame.Chosen == "uw2";
             int liCellWidth = CellWidth * PicturesPerCell;
             Texture2D lOSheet = new Texture2D(liCellWidth * Columns, CellHeight * Rows, TextureFormat.RGBA32, false);
             Color32 lOBack = new Color32(36, 36, 52, 255);
@@ -42,20 +55,39 @@ namespace UWCoop
                 int liColumn = liIndex / Rows;
                 int liRow = liIndex % Rows;
                 string lsName = UWText.ObjectName(pOData, liId);
-                int liAnimation = pOData.CritterAnimations.GetAnimationForObject(liId);
-                int liPalette = pOData.CritterAnimations.GetAuxPaletteForObject(liId);
+                int liAnimation;
+                int liPalette;
+
+                if (lbSecond)
+                {
+                    int liMap = pOData.GameData.CritterArtUw2.MapOf(liIndex);
+
+                    liAnimation = liMap == UWCritterArtUw2.NoMap ? -1 : liMap;
+                    liPalette = pOData.GameData.CritterArtUw2.PaletteOf(liIndex);
+                }
+                else
+                {
+                    liAnimation = pOData.CritterAnimations.GetAnimationForObject(liId);
+                    liPalette = pOData.CritterAnimations.GetAuxPaletteForObject(liId);
+                }
+
                 int liIdle = 0;
                 int liWalk = 0;
 
                 if (liAnimation >= 0)
                 {
-                    UWCritterAtlas lOAtlas = UWCritterAtlasBuilder.Build(pOData, liAnimation, liPalette, FilterMode.Point, 0);
+                    UWCritterAtlas lOAtlas = lbSecond ? UWCritterAtlasBuilder.BuildUw2(pOData, liAnimation, liPalette, FilterMode.Point, 0)
+                        : UWCritterAtlasBuilder.Build(pOData, liAnimation, liPalette, FilterMode.Point, 0);
 
                     if (lOAtlas != null && lOAtlas.Texture != null)
                     {
                         Texture2D lOReadable = fReadable(lOAtlas.Texture);
-                        int[] lOIdle = lOAtlas.GetFramesForSlot(UWCritterAnimations.SlotIdleFirstDirection + UWCritterAnimations.FrontView);
-                        int[] lOWalk = lOAtlas.GetFramesForSlot(UWCritterAnimations.SlotWalkFirstDirection + UWCritterAnimations.FrontView);
+
+                        // From the front: view 4 in both games. The second game's sequences are 0 standing and 1 walking.
+                        int[] lOIdle = lOAtlas.GetFramesForSlot(lbSecond ? UWCritterAtlasBuilder.Uw2Slot(0, UWCritterAnimations.FrontView)
+                            : UWCritterAnimations.SlotIdleFirstDirection + UWCritterAnimations.FrontView);
+                        int[] lOWalk = lOAtlas.GetFramesForSlot(lbSecond ? UWCritterAtlasBuilder.Uw2Slot(1, UWCritterAnimations.FrontView)
+                            : UWCritterAnimations.SlotWalkFirstDirection + UWCritterAnimations.FrontView);
 
                         liIdle = lOIdle != null ? lOIdle.Length : 0;
                         liWalk = lOWalk != null ? lOWalk.Length : 0;

@@ -51,8 +51,8 @@ namespace UWCoop
             Vector3 lORemote = new Vector3(pOSession.Remote.X, 0f, pOSession.Remote.Z);
             float lfRemote = Vector2.Distance(new Vector2(lOAt.x, lOAt.z), new Vector2(lORemote.x, lORemote.z));
 
-            UWCharacter lOHost = UWScene.Character;
-            bool lbHostDown = lOHost == null || lOHost.Vitals == null || lOHost.Vitals.CurrentHP <= 0;
+            UWPlayerVitals lOHost = CoopGame.Vitals;
+            bool lbHostDown = lOHost == null || lOHost.CurrentHP <= 0;
 
             if (lbHostDown || !pOSession.HasLocal)
                 return mOChoice[pOCritter.Index] = true;
@@ -222,19 +222,19 @@ namespace UWCoop
         // Client side: the experience for a kill the host's world reports.
         public static void OnKillReward(CoopProtocol.KillReward pOReward)
         {
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
             UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-            if (lOPlayer == null || lOPlayer.Vitals == null || lOLoader == null || lOLoader.UWDataImporter == null
+            if (lOVitals == null || lOLoader == null || lOLoader.UWDataImporter == null
                 || !lOLoader.UWDataImporter.ObjectClassProperties.TryGetCritter(pOReward.ObjectId, out UWObjectClassProperties.Critter lOStats))
                 return;
 
-            int liBefore = lOPlayer.Vitals.Experience;
-            int liLevelBefore = lOPlayer.Vitals.Level;
+            int liBefore = lOVitals.Experience;
+            int liLevelBefore = lOVitals.Level;
 
-            lOPlayer.Vitals.AwardKillExperience(lOStats, pOReward.Strong, pOReward.DungeonLevel);
-            Debug.Log("[Coop] experience for the kill of object 0x" + pOReward.ObjectId.ToString("X2") + ": " + liBefore + " -> " + lOPlayer.Vitals.Experience
-                + " (level " + liLevelBefore + " -> " + lOPlayer.Vitals.Level + ")");
+            lOVitals.AwardKillExperience(lOStats, pOReward.Strong, pOReward.DungeonLevel);
+            Debug.Log("[Coop] experience for the kill of object 0x" + pOReward.ObjectId.ToString("X2") + ": " + liBefore + " -> " + lOVitals.Experience
+                + " (level " + liLevelBefore + " -> " + lOVitals.Level + ")");
         }
 
         // Client side: the host's creature fires at this machine's player; the missile flies here.
@@ -253,15 +253,15 @@ namespace UWCoop
         public static void OnStrike(CoopProtocol.Strike pOStrike)
         {
             UWCritter lOCritter = UWCritter.AtIndex(pOStrike.Creature);
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (lOCritter == null || lOCritter.Actor == null || lOPlayer == null || lOPlayer.Vitals == null)
+            if (lOCritter == null || lOCritter.Actor == null || lOVitals == null)
                 return;
 
-            int liBefore = lOPlayer.Vitals.CurrentHP;
+            int liBefore = lOVitals.CurrentHP;
 
             lOCritter.Actor.StrikePlayerHere(pOStrike.Attack, pOStrike.Charge, pOStrike.Flank, pOStrike.Ninth);
-            Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOPlayer.Vitals.CurrentHP);
+            Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOVitals.CurrentHP);
         }
 
         // Host side: the client's blow on a creature.

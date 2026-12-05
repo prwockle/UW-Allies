@@ -11,13 +11,14 @@ namespace UWCoop
     // legibility over the picture.
     public sealed class CoopHud
     {
-        // Where the lines go, in the classic screen's pixels (the 3D view is about 52..226 across and 20..130 down).
-        private const int StatusLeft = 54;
-        private const int StatusTop = 22;
+        // Where the lines go, in the classic screen's pixels. The 3D view is about 52..226 across and 20..130 down in the
+        // first game, 16..224 across and 17..144 down in the second.
+        private static int ViewLeft => CoopGame.IsUw2 ? 16 : 52;
+        private static int ViewWidth => CoopGame.IsUw2 ? 208 : 174;
+        private static int StatusLeft => ViewLeft + 2;
+        private static int StatusTop => CoopGame.IsUw2 ? 19 : 22;
+        private static int ChatTop => CoopGame.IsUw2 ? 134 : 124;
         private const int NoticeTop = 52;
-        private const int ChatTop = 124;
-        private const int ViewLeft = 52;
-        private const int ViewWidth = 174;
         private const int TextWidth = 170;
 
         private static readonly Color32 Yellow = new Color32(252, 224, 96, 255);

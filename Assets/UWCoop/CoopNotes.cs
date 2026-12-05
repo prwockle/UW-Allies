@@ -244,9 +244,7 @@ namespace UWCoop
 
         private static bool fMapOpen()
         {
-            UWGameUI lOUi = UWScene.GameUi;
-
-            return lOUi != null && lOUi.Map != null && lOUi.Map.IsMapVisible;
+            return CoopGame.IsMapOpen;
         }
 
         // The open map draws its notes again (a private step of the game's map screen).

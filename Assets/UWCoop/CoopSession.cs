@@ -151,6 +151,7 @@ namespace UWCoop
 
         private void Start()
         {
+            mfStartedAt = Time.unscaledTime;
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
 
@@ -211,10 +212,12 @@ namespace UWCoop
                 mbTextHooked = true;
             }
 
-            InGame = fInGame(out UWLevelLoader lOLoader);
+            fChooseGame();
+            InGame = CoopGame.IsPlaying(out UWLevelLoader lOLoader);
             Loader = lOLoader;
 
             fPump();
+            fGreetAgain();
 
             // No poses for a while: menu, loading screen or intro. Their old spot must not stay drawn.
             if (HasRemote && Time.unscaledTime - mfRemoteLastRx > RemoteQuietSeconds)
@@ -268,16 +271,59 @@ namespace UWCoop
             fDrawHud();
         }
 
-        // The world is built behind logos and menus, so a loaded level alone is not "playing".
-        // IsStartingNewGame stays set after the restart; do not ask it.
-        private static bool fInGame(out UWLevelLoader pOLoader)
+        // ------------------------------------------------------------------ which game
+
+        private float mfStartedAt;
+        private bool mbGameSwitched;
+        private string msGameSent;
+
+        // -coop-game: the other game of the two is chosen the way the menu bar's Game window does it, once, as soon as the
+        // level loader has chosen one at all. A test run leaves the settings file alone.
+        private void fChooseGame()
         {
-            pOLoader = UWScene.LevelLoader;
+            if (Options.Game == null || mbGameSwitched || Time.unscaledTime - mfStartedAt < 0.5f || CoopGame.Chosen == null)
+                return;
 
-            UWIntroPlayer lOIntro = UWScene.IntroPlayer;
+            mbGameSwitched = true;
 
-            return pOLoader != null && pOLoader.CurrentLevel != null && UWScene.Character != null && UWScene.Player != null
-                && !UWMainMenu.IsOpen && !UWCharacterCreationScreen.IsAnyOpen && !(lOIntro != null && lOIntro.IsPlaying);
+            if (CoopGame.Chosen == Options.Game)
+                return;
+
+            if (Options.HasTestSwitches)
+                UWUserSettings.SaveSuspended = true;
+
+            IUWGameProfile lOWanted = Options.Game == "uw2" ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1;
+
+            foreach (IUWGameProfile lOOffered in UWGameSwitch.Offered())
+            {
+                if (lOOffered == lOWanted)
+                {
+                    Debug.Log("[Coop] switching to " + lOWanted.Title);
+                    UWGameSwitch.Switch(lOWanted);
+
+                    return;
+                }
+            }
+
+            Debug.LogWarning("[Coop] cannot switch to " + lOWanted.Title + ": the installation does not hold it");
+        }
+
+        // Both players have to play the same one of the two games.
+        public string PeerGame { get; private set; } = string.Empty;
+
+        public bool SameGame => PeerGame == (CoopGame.Chosen ?? string.Empty);
+
+        private void fSendHello()
+        {
+            msGameSent = CoopGame.Chosen ?? string.Empty;
+            Net.Send(CoopProtocol.EncodeHello(Options.Name, msGameSent));
+        }
+
+        // The game was chosen, or changed in the menu, after the greeting.
+        private void fGreetAgain()
+        {
+            if (Net.State == CoopNet.StateEnum.Connected && msGameSent != null && msGameSent != (CoopGame.Chosen ?? string.Empty))
+                fSendHello();
         }
 
         // ------------------------------------------------------------------ messages
@@ -290,8 +336,9 @@ namespace UWCoop
                 {
                     case CoopProtocol.Msg.LocalConnected:
                         HelloOk = false;
+                        PeerGame = string.Empty;
                         fResendAll();
-                        Net.Send(CoopProtocol.EncodeHello(Options.Name));
+                        fSendHello();
                         Debug.Log("[Coop] connection up, hello sent");
                         break;
 
@@ -315,7 +362,7 @@ namespace UWCoop
                         break;
 
                     case CoopProtocol.Msg.Pose:
-                        if (HelloOk && CoopProtocol.TryDecodePose(lyMessage, out CoopProtocol.Pose lOPose))
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodePose(lyMessage, out CoopProtocol.Pose lOPose))
                         {
                             if (!HasRemote)
                             {
@@ -498,10 +545,15 @@ namespace UWCoop
                 return;
             }
 
+            bool lbAgain = HelloOk && PeerName == lOHello.Name;
+
             HelloOk = true;
             PeerName = lOHello.Name;
-            Debug.Log("[Coop] player joined: '" + PeerName + "' (protocol " + lOHello.Version + ")");
-            mOPendingChat.Enqueue("* " + PeerName + " joined.");
+            PeerGame = lOHello.Game;
+            Debug.Log("[Coop] player joined: '" + PeerName + "' (protocol " + lOHello.Version + ", game " + (PeerGame.Length > 0 ? PeerGame : "not chosen") + ")");
+
+            if (!lbAgain)
+                mOPendingChat.Enqueue("* " + PeerName + " joined.");
         }
 
         // Client: a blow on one of the host's creatures goes to the host instead of landing on the puppet.
@@ -540,10 +592,8 @@ namespace UWCoop
         // Chat lines go into the game's message scroll once there is a character.
         private void fDrainPendingChat()
         {
-            UWCharacter lOCharacter = UWScene.Character;
-
-            while (mOPendingChat.Count > 0 && lOCharacter != null)
-                lOCharacter.AddMessage(mOPendingChat.Dequeue());
+            while (mOPendingChat.Count > 0 && CoopGame.Say(mOPendingChat.Peek()))
+                mOPendingChat.Dequeue();
         }
 
         // ------------------------------------------------------------------ poses and the other player
@@ -567,19 +617,19 @@ namespace UWCoop
             pOPose.Yaw = lOView.eulerAngles.y;
             pOPose.Millis = (uint)(Time.realtimeSinceStartup * 1000f);
 
-            UWCharacter lOCharacter = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (lOCharacter != null && lOCharacter.Vitals != null)
+            if (lOVitals != null)
             {
-                pOPose.FeetZ = (byte)Mathf.Clamp(lOCharacter.GetFeetZPos(), 0, 0x7F);
-                pOPose.BodyHeightZ = (byte)Mathf.Clamp(lOCharacter.GetBodyHeightZ(), 0, 255);
+                pOPose.FeetZ = (byte)Mathf.Clamp(CoopGame.FeetZPos, 0, 0x7F);
+                pOPose.BodyHeightZ = (byte)Mathf.Clamp(CoopGame.BodyHeightZ, 0, 255);
                 pOPose.FacingEighth = (byte)((UWPlayerThrow.GetPlayerHeading(lOView) >> 5) & 7);
-                pOPose.Loudness = (byte)Mathf.Clamp(lOCharacter.Vitals.Quietness, 0, 255);
-                pOPose.Visibility = (byte)Mathf.Clamp(lOCharacter.Vitals.Visibility, 0, 255);
-                pOPose.HitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.CurrentHP, 0, ushort.MaxValue);
-                pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOCharacter.Vitals.MaxHP, 0, ushort.MaxValue);
-                pOPose.WeaponDrawn = UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
-                pOPose.Flags = (byte)((lOCharacter.IsMale ? 0 : 1) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0));
+                pOPose.Loudness = (byte)Mathf.Clamp(lOVitals.Quietness, 0, 255);
+                pOPose.Visibility = (byte)Mathf.Clamp(lOVitals.Visibility, 0, 255);
+                pOPose.HitPoints = (ushort)Mathf.Clamp(lOVitals.CurrentHP, 0, ushort.MaxValue);
+                pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOVitals.MaxHP, 0, ushort.MaxValue);
+                pOPose.WeaponDrawn = CoopGame.WeaponDrawn;
+                pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0));
             }
 
             LocalFeet = lOFeet;
@@ -950,6 +1000,11 @@ namespace UWCoop
                     {
                         mlsStatus.Add("Connected, greeting...");
                     }
+                    else if (!SameGame)
+                    {
+                        mlsStatus.Add(PeerName + " is not in this game");
+                        mlsStatus.Add("(both must play the same one)");
+                    }
                     else
                     {
                         mlsStatus.Add(PeerName + (HasRemote ? ", level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP"
@@ -981,9 +1036,7 @@ namespace UWCoop
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
 
             // The status text would lie across the open map.
-            bool lbMap = UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.IsMapVisible;
-
-            mOHud.Show(Loader, Options.NoHud || lbMap ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
+            mOHud.Show(Loader, Options.NoHud || CoopGame.IsMapOpen ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
         }
     }
 }

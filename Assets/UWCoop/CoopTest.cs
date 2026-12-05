@@ -78,6 +78,7 @@ namespace UWCoop
         private int miBurstTaken = 1;
         private float mfNextBurst;
         private int miPaceStep;
+        private int miPaceRefused;
         private float mfNextPace;
 
         private void Update()
@@ -121,13 +122,13 @@ namespace UWCoop
         // Once the creature pictures are loaded: the contact sheet of them.
         private void fSheet()
         {
-            if (string.IsNullOrEmpty(mOOptions.SheetPath) || mbSheetDone)
+            if (string.IsNullOrEmpty(mOOptions.SheetPath) || mbSheetDone || (mOOptions.Game != null && CoopGame.Chosen != mOOptions.Game))
                 return;
 
             UWLevelLoader lOLoader = UWScene.LevelLoader;
             UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
 
-            if (lOData == null || lOData.CritterAnimations == null || !lOData.CritterAnimations.IsLoaded)
+            if (!CoopSheet.IsReady(lOData))
                 return;
 
             mbSheetDone = true;
@@ -147,22 +148,22 @@ namespace UWCoop
 
         private void fWatchHealth()
         {
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (lOPlayer != null && lOPlayer.Vitals != null && lOPlayer.Vitals.CurrentHP != miLastHp)
+            if (lOVitals != null && lOVitals.CurrentHP != miLastHp)
             {
                 if (miLastHp != int.MinValue)
-                    Debug.Log("[Coop] my hit points: " + miLastHp + " -> " + lOPlayer.Vitals.CurrentHP);
+                    Debug.Log("[Coop] my hit points: " + miLastHp + " -> " + lOVitals.CurrentHP);
 
-                miLastHp = lOPlayer.Vitals.CurrentHP;
+                miLastHp = lOVitals.CurrentHP;
             }
 
-            if (lOPlayer != null && lOPlayer.Vitals != null && lOPlayer.Vitals.Experience != miLastXp)
+            if (lOVitals != null && lOVitals.Experience != miLastXp)
             {
                 if (miLastXp != int.MinValue)
-                    Debug.Log("[Coop] my experience: " + miLastXp + " -> " + lOPlayer.Vitals.Experience + " (level " + lOPlayer.Vitals.Level + ")");
+                    Debug.Log("[Coop] my experience: " + miLastXp + " -> " + lOVitals.Experience + " (level " + lOVitals.Level + ")");
 
-                miLastXp = lOPlayer.Vitals.Experience;
+                miLastXp = lOVitals.Experience;
             }
 
             fPickWatch();
@@ -231,7 +232,7 @@ namespace UWCoop
         // Skips the intro, then starts a new game with the first answer to every question.
         private void fAutoStart()
         {
-            if (!mOOptions.AutoStart || mbAutoStarted || mOSession.InGame)
+            if (!mOOptions.AutoStart || mbAutoStarted || mOSession.InGame || (mOOptions.Game != null && CoopGame.Chosen != mOOptions.Game))
                 return;
 
             UWIntroPlayer lOIntro = UWScene.IntroPlayer;
@@ -261,14 +262,32 @@ namespace UWCoop
 
             try
             {
-                UWCharacterCreationScreen lOScreen = FindFirstObjectByType<UWCharacterCreationScreen>(FindObjectsInactive.Include);
+                BindingFlags leFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+                bool lbSecond = CoopGame.Chosen == "uw2";
+                MonoBehaviour lOScreen;
+                System.Type lOType = lbSecond ? typeof(UWCharacterCreationScreenUw2) : typeof(UWCharacterCreationScreen);
+
+                if (lbSecond)
+                {
+                    // The second game's creation screen is made by its main menu when first asked for.
+                    UWMainMenu lOMenu = FindFirstObjectByType<UWMainMenu>();
+
+                    if (lOMenu == null || !UWMainMenu.IsUw2Menu)
+                        return;
+
+                    typeof(UWMainMenu).GetMethod("fOpenCharacterCreationUw2", leFlags)?.Invoke(lOMenu, null);
+                    lOScreen = FindFirstObjectByType<UWCharacterCreationScreenUw2>();
+                }
+                else
+                {
+                    lOScreen = FindFirstObjectByType<UWCharacterCreationScreen>(FindObjectsInactive.Include);
+                }
 
                 if (lOScreen == null)
                     return;
 
-                BindingFlags leFlags = BindingFlags.Instance | BindingFlags.NonPublic;
-                UWCharacterGeneration lOGeneration = typeof(UWCharacterCreationScreen).GetField("mOGeneration", leFlags)?.GetValue(lOScreen) as UWCharacterGeneration;
-                MethodInfo lOChoose = typeof(UWCharacterCreationScreen).GetMethod("fChoose", leFlags);
+                UWCharacterGeneration lOGeneration = lOType.GetField("mOGeneration", leFlags)?.GetValue(lOScreen) as UWCharacterGeneration;
+                MethodInfo lOChoose = lOType.GetMethod("fChoose", leFlags);
 
                 if (lOGeneration == null || !lOGeneration.IsLoaded || lOChoose == null)
                     return;
@@ -276,7 +295,8 @@ namespace UWCoop
                 if (++miAutoTries == 1)
                     Debug.Log("[Coop] autostart: creating a character");
 
-                lOScreen.Show();
+                if (!lbSecond)
+                    ((UWCharacterCreationScreen)lOScreen).Show();
 
                 for (int liGuard = 0; liGuard < 80 && lOGeneration.CurrentStage != UWCharacterGeneration.Stage.Done; liGuard++)
                 {
@@ -412,7 +432,7 @@ namespace UWCoop
             {
                 mbLevelBack = true;
                 Debug.Log("[Coop] scenario: the client changes back to level 1");
-                pOLoader.TravelTo(0, 32, 2);
+                pOLoader.TravelTo(0, CoopGame.StartTileX, CoopGame.StartTileY);
             }
         }
 
@@ -930,8 +950,8 @@ namespace UWCoop
                     UWQuestFlags.Set(5, 1);
                     UWGameVariables.Set(10, 7);
 
-                    bool lbA = pOLoader.SpawnObjectById(UWObjectIds.Torch, 31, 2, UWWorldEdit.Arrival.PutDown);
-                    bool lbB = pOLoader.SpawnObjectById(UWObjectIds.Torch, 33, 2, UWWorldEdit.Arrival.PutDown);
+                    bool lbA = pOLoader.SpawnObjectById(UWObjectIds.Torch, CoopGame.StartTileX - 1, CoopGame.StartTileY, UWWorldEdit.Arrival.PutDown);
+                    bool lbB = pOLoader.SpawnObjectById(UWObjectIds.Torch, CoopGame.StartTileX + 1, CoopGame.StartTileY, UWWorldEdit.Arrival.PutDown);
 
                     Debug.Log("[Coop] scenario: host set quest flag 5 and variable 10, torches " + lbA + " " + lbB);
                 }
@@ -1051,7 +1071,8 @@ namespace UWCoop
             }
 
             UWTilePos lOTile = UWScene.Player != null ? pOLoader.WorldPositionToTile(UWScene.Player.transform.position) : default;
-            UWTile lOStart = pOLoader.UWDataImporter.Levels[0].GetTile(31, 2);
+            int liStartX = CoopGame.StartTileX - 1;
+            UWTile lOStart = pOLoader.UWDataImporter.Levels[0].GetTile(liStartX, CoopGame.StartTileY);
             int liTorches = 0;
 
             foreach (UWObject lOObject in lOStart.ObjectsInTile)
@@ -1063,7 +1084,7 @@ namespace UWCoop
             return "name '" + (lOData != null ? lOData.Name : "?") + "', male " + (lOPlayer != null && lOPlayer.IsMale) + ", experience "
                 + (lOPlayer != null ? lOPlayer.Vitals.Experience : -1) + ", backpack [" + lOCarried.ToString().Trim() + "], quest 5=" + UWQuestFlags.Get(5)
                 + " 6=" + UWQuestFlags.Get(6) + ", variable 10=" + UWGameVariables.Get(10) + ", level " + (pOLoader.CurrentLevelIndex + 1)
-                + " tile (" + lOTile.X + "," + lOTile.Y + "), torches on level 1 tile (31,2): " + liTorches;
+                + " tile (" + lOTile.X + "," + lOTile.Y + "), torches on level 1 tile (" + liStartX + "," + CoopGame.StartTileY + "): " + liTorches;
         }
 
         // ------------------------------------------------------------------ map notes and throws
@@ -1393,8 +1414,12 @@ namespace UWCoop
             if (lOMovement == null)
                 return;
 
-            if (lOMovement.TryEasyMovement(PaceCommands[miPaceStep % PaceCommands.Length]))
+            // A step a wall refuses is given up after a few tries (the second game starts in a small cabin).
+            if (lOMovement.TryEasyMovement(PaceCommands[miPaceStep % PaceCommands.Length]) || ++miPaceRefused >= 3)
+            {
                 miPaceStep++;
+                miPaceRefused = 0;
+            }
 
             mfNextPace = Time.unscaledTime + 0.4f;
         }

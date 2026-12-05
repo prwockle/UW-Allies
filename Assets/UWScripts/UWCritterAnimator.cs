@@ -192,7 +192,10 @@ public class UWCritterAnimator : MonoBehaviour
             return;
         }
 
-        mORenderer.enabled = true;
+        // Co-op: whether the other player's picture shows is the co-op's say (it hides it when they are not here).
+        if (!mbCoopDriven)
+            mORenderer.enabled = true;
+
         miCurrentSlot = liSlot;
         mOCurrentFrames = lOFrames;
         miFrameInSegment = liStep;

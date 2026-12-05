@@ -13,12 +13,24 @@ namespace UWCoop
     // "adventurer" (the game's own name for the player's object), a bearded man in chain mail. Woman: object 0x5D
     // "fighter", long hair and no beard, the same build. Both have four walking pictures from every side.
     //
+    // Second game (no picture for 0x7F there): man object 0x70, a man in a leather jerkin like the one the character
+    // starts with; woman object 0x78, in green, with boots and a sword. Its animator draws what a creature's record holds
+    // (sequence, frame, facing), so the figure has a record of its own that belongs to no level.
+    //
     // The animator wants the loader's two billboard materials, which are private; read by reflection.
     public sealed class CoopAvatar : MonoBehaviour
     {
         private const int SpriteLayer = 8;
         private const int ManObjectId = 0x7F;
         private const int WomanObjectId = 0x5D;
+        private const int Uw2ManObjectId = 0x70;
+        private const int Uw2WomanObjectId = 0x78;
+
+        // The second game's sequences (UWCritterVariantUw2).
+        private const int Uw2Standing = 0;
+        private const int Uw2Walking = 1;
+        private const int Uw2Dying = 7;
+        private const int Uw2RecordBytes = 19;
 
         private const float WalkFramesPerSecond = 4f;
         private const float StartWalkSpeed = 12f;
@@ -37,6 +49,9 @@ namespace UWCoop
         private float mfWalkClock;
         private bool mbDowned;
         private float mfDownedAt;
+        private UWNpc mORecordUw2;
+        private UWCritterArtUw2 mOArtUw2;
+        private int miMapUw2;
 
         public int ObjectId { get; private set; } = -1;
 
@@ -53,8 +68,10 @@ namespace UWCoop
             psProblem = null;
 
             DataImport lOData = pOLoader != null ? pOLoader.UWDataImporter : null;
+            bool lbSecond = CoopGame.IsUw2;
+            UWCritterArtUw2 lOArt = lbSecond && lOData != null && lOData.GameData != null ? lOData.GameData.CritterArtUw2 : null;
 
-            if (lOData == null || lOData.CritterAnimations == null || !lOData.CritterAnimations.IsLoaded)
+            if (lbSecond ? lOArt == null || !lOArt.IsLoaded : lOData == null || lOData.CritterAnimations == null || !lOData.CritterAnimations.IsLoaded)
             {
                 psProblem = "the creature pictures are not loaded yet";
 
@@ -71,10 +88,17 @@ namespace UWCoop
                 return null;
             }
 
-            int liObjectId = pbFemale ? WomanObjectId : ManObjectId;
+            int liObjectId = lbSecond ? (pbFemale ? Uw2WomanObjectId : Uw2ManObjectId) : (pbFemale ? WomanObjectId : ManObjectId);
 
-            if (lOData.CritterAnimations.GetAnimationForObject(liObjectId) < 0)
+            if (lbSecond)
+            {
+                if (lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId) == UWCritterArtUw2.NoMap)
+                    liObjectId = -1;
+            }
+            else if (lOData.CritterAnimations.GetAnimationForObject(liObjectId) < 0)
+            {
                 liObjectId = fFallbackObjectId(lOData);
+            }
 
             if (liObjectId < 0)
             {
@@ -96,7 +120,20 @@ namespace UWCoop
             lOAvatar.Female = pbFemale;
             lOAvatar.mORenderer = lOBody.GetComponent<MeshRenderer>();
             lOAvatar.mOAnimator = lOBody.AddComponent<UWCritterAnimator>();
-            lOAvatar.mOAnimator.Initialise(lOData, liObjectId, lOOpaque, lOTranslucent);
+
+            if (lbSecond)
+            {
+                lOAvatar.mOArtUw2 = lOArt;
+                lOAvatar.miMapUw2 = lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId);
+                lOAvatar.mORecordUw2 = new UWNpc((ushort)liObjectId) { RawNpcBytes = new byte[Uw2RecordBytes] };
+                lOAvatar.mOAnimator.CoopDrive(0);
+                lOAvatar.mOAnimator.InitialiseUw2(lOData, lOAvatar.mORecordUw2, lOOpaque, lOTranslucent);
+            }
+            else
+            {
+                lOAvatar.mOAnimator.Initialise(lOData, liObjectId, lOOpaque, lOTranslucent);
+            }
+
             lOAvatar.mOAnimator.CoopDrive(0);
             lOAvatar.HasPicture = lOAvatar.mORenderer.sharedMaterial != null && lOBody.GetComponent<MeshFilter>().sharedMesh != null;
             lOAvatar.mORenderer.enabled = false;
@@ -210,10 +247,9 @@ namespace UWCoop
 
             if (mbDowned)
             {
-                // The death pictures play once and the last one stays (the animator holds it).
+                // The death pictures play once and the last one stays.
                 mbWalking = false;
-                mOAnimator.CoopDrive(UWHeadings.DegreesToEighth(mfYaw));
-                mOAnimator.ShowMotion(UWCritterBrain.AnimDying, Mathf.FloorToInt((Time.unscaledTime - mfDownedAt) * WalkFramesPerSecond));
+                fShow(UWCritterBrain.AnimDying, Mathf.FloorToInt((Time.unscaledTime - mfDownedAt) * WalkFramesPerSecond));
 
                 return;
             }
@@ -231,19 +267,41 @@ namespace UWCoop
                     mbWalking = false;
             }
 
-            // The creature's own numbering: facing in eighths, 0 north and clockwise; animation 0x20 standing, 0x2C walking.
-            mOAnimator.CoopDrive(UWHeadings.DegreesToEighth(mfYaw));
-
             if (mbWalking)
             {
                 mfWalkClock += lfDelta;
-                mOAnimator.ShowMotion(UWCritterBrain.AnimWalking, Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3);
+                fShow(UWCritterBrain.AnimWalking, Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond));
             }
             else
             {
                 mfWalkClock = 0f;
-                mOAnimator.ShowMotion(UWCritterBrain.AnimStanding, 0);
+                fShow(UWCritterBrain.AnimStanding, 0);
             }
+        }
+
+        // The creature's own numbering: facing in eighths, 0 north and clockwise; the first game's animation 0x20
+        // standing, 0x2C walking, 0x0C dying. The frame counts on: walking comes round, dying stays on its last.
+        private void fShow(int piAnimation, int piFrame)
+        {
+            int liFacing = UWHeadings.DegreesToEighth(mfYaw);
+
+            mOAnimator.CoopDrive(liFacing);
+
+            if (mORecordUw2 == null)
+            {
+                mOAnimator.ShowMotion(piAnimation, piAnimation == UWCritterBrain.AnimWalking ? piFrame & 3 : piFrame);
+
+                return;
+            }
+
+            int liSequence = piAnimation == UWCritterBrain.AnimWalking ? Uw2Walking : piAnimation == UWCritterBrain.AnimDying ? Uw2Dying : Uw2Standing;
+            int liLength = Mathf.Clamp(mOArtUw2.SequenceLength(miMapUw2, liSequence), 1, 16);
+            int liFrame = liSequence == Uw2Dying ? Mathf.Min(piFrame, liLength - 1) : piFrame % liLength;
+            byte[] lyRecord = mORecordUw2.RawNpcBytes;
+
+            mORecordUw2.Heading = (ushort)liFacing;
+            lyRecord[UWNpcRecordCodec.AnimationByte] = (byte)((lyRecord[UWNpcRecordCodec.AnimationByte] & ~UWNpcRecordCodec.AnimationMask) | liSequence);
+            UWBinary.Write16(lyRecord, UWNpcRecordCodec.GoalWord, liFrame << 12);
         }
 
         private static int fFallbackObjectId(DataImport pOData)

@@ -11,6 +11,7 @@ namespace UWCoop
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
     //   -coop-nohud                no status text
+    //   -coop-game uw1|uw2         switch to this game of the two at the start (as the menu bar's Game window does)
     //   -coop-saves FOLDER         save slots of this copy's own (two copies on one PC otherwise share the game's four)
     //   -coop-join-wait SECONDS    client: time in the dungeon before it fetches the host's world (default 2)
     //   -coop-downed SECONDS      how long a player stays down before really dying (default 60)
@@ -54,6 +55,7 @@ namespace UWCoop
         public string Name = Environment.UserName;
         public Key ChatKey = Key.Y;
         public bool NoHud;
+        public string Game;
         public bool XpKillerOnly;
         public float DownSeconds = 60f;
         public string SavesFolder;
@@ -133,6 +135,12 @@ namespace UWCoop
                 lOOptions.ChatKey = leKey;
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
+
+            string lsGame = fValue(pyArgs, "-coop-game");
+
+            if (!string.IsNullOrEmpty(lsGame))
+                lOOptions.Game = string.Equals(lsGame, "uw2", StringComparison.OrdinalIgnoreCase) ? "uw2" : "uw1";
+
             lOOptions.SavesFolder = fValue(pyArgs, "-coop-saves");
             lOOptions.WorldChange = fHas(pyArgs, "-coop-world");
             lOOptions.Carry = fHas(pyArgs, "-coop-carry");

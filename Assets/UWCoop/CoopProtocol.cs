@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 10;
+        public const ushort Version = 11;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -140,6 +140,9 @@ namespace UWCoop
         {
             public ushort Version;
             public string Name;
+
+            // "uw1" or "uw2": the game this side plays; empty while none is chosen yet.
+            public string Game;
         }
 
         public static Msg TypeOf(byte[] pyPayload)
@@ -147,12 +150,13 @@ namespace UWCoop
             return pyPayload != null && pyPayload.Length > 0 ? (Msg)pyPayload[0] : 0;
         }
 
-        public static byte[] EncodeHello(string psName)
+        public static byte[] EncodeHello(string psName, string psGame)
         {
             return fBuild(Msg.Hello, w =>
             {
                 w.Write(Version);
                 w.Write(psName ?? string.Empty);
+                w.Write(psGame ?? string.Empty);
             });
         }
 
@@ -163,6 +167,9 @@ namespace UWCoop
             {
                 lOHello.Version = r.ReadUInt16();
                 lOHello.Name = r.ReadString();
+
+                // An older side's greeting ends here; its version is told apart by the caller.
+                lOHello.Game = lOHello.Version >= 11 ? r.ReadString() : string.Empty;
             });
 
             pOHello = lOHello;

@@ -53,11 +53,8 @@ namespace UWCoop
             if (UWControlScheme.Shared != null)
                 UWControlScheme.Shared.HoldInput(InputHold);
 
-            if (UWScene.Interaction != null)
-                UWScene.Interaction.IsCombatModeActive = false;
-
-            if (UWScene.Character != null)
-                UWScene.Character.AddMessage("You are down. " + pOSession.PeerName + " can revive you.");
+            CoopGame.PutWeaponAway();
+            CoopGame.Say("You are down. " + pOSession.PeerName + " can revive you.");
 
             Debug.Log("[Coop] this player is down (0 hit points); " + pOSession.PeerName + " can revive them for " + pOSession.Options.DownSeconds.ToString("F0") + " s");
 
@@ -91,18 +88,17 @@ namespace UWCoop
         // The other player revived this one.
         public void OnRevive(CoopSession pOSession)
         {
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (!IsDown || lOPlayer == null || lOPlayer.Vitals == null)
+            if (!IsDown || lOVitals == null)
                 return;
 
-            UWPlayerVitals lOVitals = lOPlayer.Vitals;
             int liHitPoints = Mathf.Max(1, lOVitals.MaxHP / 2);
 
             lOVitals.ApplyConversationValues(lOVitals.Hunger, liHitPoints, lOVitals.CurrentMana, lOVitals.Poison);
             fEnd();
             RevivesTaken++;
-            lOPlayer.AddMessage(pOSession.PeerName + " revives you.");
+            CoopGame.Say(pOSession.PeerName + " revives you.");
             Debug.Log("[Coop] revived by " + pOSession.PeerName + ": hit points 0 -> " + lOVitals.CurrentHP + " after " + (Time.unscaledTime - DownSince).ToString("F1") + " s down");
         }
 
@@ -145,13 +141,13 @@ namespace UWCoop
 
         private void fTickDown(CoopSession pOSession, UWLevelLoader pOLoader)
         {
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
             // Healed by something else: up again.
-            if (lOPlayer != null && lOPlayer.Vitals != null && lOPlayer.Vitals.CurrentHP > 0)
+            if (lOVitals != null && lOVitals.CurrentHP > 0)
             {
                 fEnd();
-                Debug.Log("[Coop] up again (hit points " + lOPlayer.Vitals.CurrentHP + ")");
+                Debug.Log("[Coop] up again (hit points " + lOVitals.CurrentHP + ")");
 
                 return;
             }
@@ -193,10 +189,10 @@ namespace UWCoop
         {
             PartnerNear = false;
 
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (!pOSession.HelloOk || !pOSession.PartnerInWorld || !pOSession.Join.InWorld || !pOSession.Remote.Downed || pOLoader == null || lOPlayer == null || lOPlayer.Vitals == null
-                || lOPlayer.Vitals.CurrentHP <= 0 || pOSession.Remote.Level != pOLoader.CurrentLevelIndex)
+            if (!pOSession.HelloOk || !pOSession.PartnerInWorld || !pOSession.Join.InWorld || !pOSession.Remote.Downed || pOLoader == null || lOVitals == null
+                || lOVitals.CurrentHP <= 0 || pOSession.Remote.Level != pOLoader.CurrentLevelIndex)
             {
                 mfReviveHeld = 0f;
 

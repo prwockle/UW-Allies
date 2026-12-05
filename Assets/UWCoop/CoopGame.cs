@@ -1,0 +1,142 @@
+using UnityEngine;
+using UWDataImport.UWData;
+
+namespace UWCoop
+{
+    // The two games asked one way. The first game's player is UWCharacter and its Interaction; the second game's is its
+    // session's vitals and game screen (the first game's components stand idle in that scene, with numbers nothing runs).
+    // Everything of the co-op that asks about this machine's player asks here.
+    public static class CoopGame
+    {
+        // A world of the second game runs.
+        public static bool IsUw2 => UWGameRun.IsSecondGameWorld;
+
+        // The game the next start builds, "uw1" or "uw2"; null while the level loader has not chosen yet.
+        public static string Chosen
+        {
+            get
+            {
+                if (UnderworldRevisited.UWSettings.Game == null)
+                    return null;
+
+                return UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2 ? "uw2" : "uw1";
+            }
+        }
+
+        // The world is built behind logos and menus, so a loaded level alone is not "playing".
+        public static bool IsPlaying(out UWLevelLoader pOLoader)
+        {
+            pOLoader = UWScene.LevelLoader;
+
+            UWIntroPlayer lOIntro = UWScene.IntroPlayer;
+
+            if (pOLoader == null || pOLoader.CurrentLevel == null || UWMainMenu.IsOpen || (lOIntro != null && lOIntro.IsPlaying))
+                return false;
+
+            if (Chosen == "uw2")
+                return IsUw2 && UWWorldViewUw2.Current != null && UWGameScreenUw2.Current != null && Vitals != null
+                    && !UWCharacterCreationScreenUw2.IsAnyOpen;
+
+            // IsStartingNewGame stays set after the restart; do not ask it.
+            return UWScene.Character != null && UWScene.Player != null && !UWCharacterCreationScreen.IsAnyOpen;
+        }
+
+        // The tile of the first level a new game starts on (known to be open; the test scenarios go there and back).
+        public static int StartTileX => IsUw2 ? UWGameProfileUw2.NewGameTileX : 32;
+
+        public static int StartTileY => IsUw2 ? UWGameProfileUw2.NewGameTileY : 2;
+
+        // This machine's player's numbers, null before they run.
+        public static UWPlayerVitals Vitals => UWPlayerAvatar.CurrentVitals;
+
+        // A line in the game's own message scroll. False while there is none to write to.
+        public static bool Say(string psText)
+        {
+            if (IsUw2)
+            {
+                if (UWGameScreenUw2.Current == null)
+                    return false;
+
+                UWGameScreenUw2.Say(psText);
+
+                return true;
+            }
+
+            if (UWScene.Character == null)
+                return false;
+
+            UWScene.Character.AddMessage(psText);
+
+            return true;
+        }
+
+        // The feet in the original's height units.
+        public static int FeetZPos
+        {
+            get
+            {
+                if (IsUw2)
+                    return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.FeetZPos : 0;
+
+                return UWScene.Character != null ? UWScene.Character.GetFeetZPos() : 0;
+            }
+        }
+
+        public static int BodyHeightZ
+        {
+            get
+            {
+                if (IsUw2)
+                    return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.BodyHeightZ : 0;
+
+                return UWScene.Character != null ? UWScene.Character.GetBodyHeightZ() : 0;
+            }
+        }
+
+        public static bool IsFemale
+        {
+            get
+            {
+                if (IsUw2)
+                {
+                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+                    return lOFile != null && UWPlayerRecordUw2.IsFemale(lOFile);
+                }
+
+                return UWScene.Character != null && !UWScene.Character.IsMale;
+            }
+        }
+
+        public static bool WeaponDrawn
+        {
+            get
+            {
+                if (IsUw2)
+                    return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
+
+                return UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
+            }
+        }
+
+        public static void PutWeaponAway()
+        {
+            if (IsUw2)
+                UWGameScreenUw2.LeaveFight();
+            else if (UWScene.Interaction != null)
+                UWScene.Interaction.IsCombatModeActive = false;
+        }
+
+        // The map is open over the view.
+        public static bool IsMapOpen
+        {
+            get
+            {
+                if (IsUw2)
+                    return UWMapScreenUw2.IsOpen;
+
+                return UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.IsMapVisible;
+            }
+        }
+    }
+}

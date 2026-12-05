@@ -83,6 +83,13 @@ namespace UWCoop
                 return;
             }
 
+            if (CoopGame.IsUw2)
+            {
+                fTickUw2(pOSession);
+
+                return;
+            }
+
             if (mfRestoringSince >= 0f)
             {
                 if (Time.unscaledTime - mfRestoringSince > RestoreTimeout)
@@ -109,6 +116,21 @@ namespace UWCoop
             pOSession.Net.Send(CoopProtocol.EncodeWorldRequest());
             lOPlayer.AddMessage("Joining " + pOSession.PeerName + "'s world...");
             Debug.Log("[Coop] asking " + pOSession.PeerName + " for the world");
+        }
+
+        // Second game, until its save can be sent and merged: the client plays its own copy of the game and counts as in
+        // the host's world from the moment the host is there, so what the host runs (creatures, objects, doors) follows.
+        // The two worlds are only alike when both start from the same state.
+        private void fTickUw2(CoopSession pOSession)
+        {
+            if (InWorld || !pOSession.HelloOk || !pOSession.HasRemote || !pOSession.Remote.InWorld
+                || Time.unscaledTime - pOSession.InGameSince < pOSession.Options.JoinWait)
+                return;
+
+            InWorld = true;
+            Joins++;
+            CoopGame.Say("Playing alongside " + pOSession.PeerName + ".");
+            Debug.LogWarning("[Coop] second game: the host's saved world is not fetched yet - this player's own world follows the host's from here");
         }
 
         // The host plays another game now.

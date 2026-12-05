@@ -2,7 +2,8 @@
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
 `coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
-to upstream release v0.30.2. Co-op works with Ultima Underworld I only.
+to upstream release v0.30.2. Co-op is built out for Ultima Underworld I; for Ultima Underworld II only the first part
+works (see "Ultima Underworld II"). Everything in "State" below is about the first game unless that section says so.
 
 ## State
 
@@ -68,6 +69,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-join-wait SECONDS` | client: time in the dungeon before it fetches the host's world (default 2) |
 | `-coop-downed SECONDS` | how long a player stays down before really dying (default 60) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
+| `-coop-game uw1\|uw2` | switch this copy to that game at the start (both players must play the same one) |
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
@@ -75,12 +77,38 @@ Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-co
 `-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
 `-coop-quit S`.
 
-Wire protocol version 10. A pose carries the player's position, facing, level, hit points (now and most), whether a
+Wire protocol version 11 (the greeting carries which of the two games is being played; poses count only when both
+play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
 place); `DoorUse` tells the host what the client did to a door.
+
+## Ultima Underworld II
+
+`-coop-game uw2` in both windows. The first part works, checked by two-window runs (`tools/run_all.ps1 -Uw2`):
+
+| | |
+|---|---|
+| Choosing the game | the greeting names the game; players on different games are told so and see nothing of each other |
+| Other player | a man (object 0x70) or a woman (0x78) from the game's creature pictures, turning and walking |
+| Chat and co-op text | the game's message scroll and font; the status lines sit in this game's view |
+| Creatures and objects | the same feeds as in the first game; the checks stayed at 0 differences on levels 1 and 2 |
+| Doors | opened by either player |
+| Pickups and drops | forwarded through `UWWorldEdit`, the path this game's own pickup and drop take too (the test drives that path, not the mouse) |
+| A creature killed in the host's world | removed in the client's, its remains arrive |
+| Level changes | followed both ways |
+
+Not there yet:
+
+- **Joining is a stand-in.** The client keeps its own world and counts as being in the host's as soon as the host is
+  there (`CoopJoin.fTickUw2`). The two worlds only match when both players start a **new game**.
+- **Death and revival** are not hooked into this game's death: a player who dies gets the game's own death.
+- **Combat between creatures and the second player, and experience for kills,** use the shared hooks but are not
+  checked: no creature near the start is hostile, and the combat scenarios need one.
+- Not synced or not checked: quest flags and variables (this game keeps them in `PLAYER.DAT`'s record), map notes,
+  levers and switches, thrown things, travel between worlds, character schedules.
 
 ## Design
 
@@ -109,7 +137,8 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 7. `UWCritterAnimator.cs`: `CoopDrive(facingEighth)` for a picture with no creature behind it (the other player): the
    facing is given, the animation comes from `ShowMotion(animation, frame)`, and it does not loop by itself
    (the fields and method, the no-brain branch of `Update`, the view direction, and it stays out of the list of
-   pictures the pointer picks by).
+   pictures the pointer picks by). In the second game's branch, `fApplyUw2` does not switch such a picture's renderer
+   back on: whether it shows is the co-op layer's say (2 lines).
 8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
    would have had when the downed state ends without a revival (about 10 lines).
 9. `UWSavegameWriter.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot (about 5 lines). The save into any
@@ -120,7 +149,9 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 
 ## Testing
 
-`tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended, with
+`tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended (`-Uw2` plays
+the second game; so far only `players`, `walk`, `creature`, `kill`, `door`, `clientdoor`, `items` and `levels` have a
+second-game form), with
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
