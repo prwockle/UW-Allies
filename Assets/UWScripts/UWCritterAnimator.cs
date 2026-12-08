@@ -216,6 +216,35 @@ public class UWCritterAnimator : MonoBehaviour
         fShowFrame(lOFrames[liStep]);
     }
 
+    // Co-op: an atlas of another game's art (bit 31 of the key, apart from every other).
+    private const int CoopForeignAtlasKey = 1 << 31;
+
+    /// <summary>Co-op: the first game's creature in the second (the mountain folk, 2026-12-08): its pictures from
+    /// pOAnimations (the first game's CRIT folder), drawn in this game's palette - CoopAppearance's map takes its colour
+    /// slots there. Played as the first game's creatures are; piRadiusObjectId lends this game's sorting radius.</summary>
+    public void CoopInitialiseForeign(DataImport pOData, UWCritterAnimations pOAnimations, int piObjectId, int piRadiusObjectId,
+        Material pOTemplate, Material pOTranslucentTemplate)
+    {
+        if (pOData == null || pOAnimations == null || !pOAnimations.IsLoaded)
+            return;
+
+        int liAnimation = pOAnimations.GetAnimationForObject(piObjectId);
+
+        if (liAnimation < 0)
+            return;
+
+        int liAuxPalette = pOAnimations.GetAuxPaletteForObject(piObjectId);
+        byte[] lyRecolour = myCoopRecolour;
+        UWPalette lOPalette = pOData.Palettes.GetPalette(0);
+
+        if (!fInitialiseWith(pOData, piRadiusObjectId, (liAnimation << 8) | liAuxPalette | miCoopRecolourKey | CoopForeignAtlasKey,
+                () => UWCritterAtlasBuilder.Build(pOData, pOAnimations, lOPalette, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour),
+                pOTemplate, pOTranslucentTemplate))
+            return;
+
+        fShowStoredOrStanding();
+    }
+
     public void Initialise(DataImport pOData, int piObjectId, Material pOTemplate, Material pOTranslucentTemplate)
     {
         if (pOData == null || pOData.CritterAnimations == null || !pOData.CritterAnimations.IsLoaded)

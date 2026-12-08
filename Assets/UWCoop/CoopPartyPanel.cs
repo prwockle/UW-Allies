@@ -20,6 +20,10 @@ namespace UWCoop
 
         // On this player's level.
         public bool SameLevel;
+
+        // Their look as it came (null before it came): a portrait chosen from all the game's faces shows in place of
+        // the body's face.
+        public CoopLook Look;
     }
 
     // THE PARTY PANEL, as DFU Allies' status boxes: for each other player, top left in the 3D view, their face from
@@ -287,7 +291,10 @@ namespace UWCoop
             CoopHud.Place(pOBox.Back, piLeft - 1, piTop - 1, FaceSize + 2, BoxHeight + 2);
             pOBox.Back.enabled = true;
 
-            Texture2D lOFace = fFace(pOData, lOPose.Portrait);
+            CoopLook lOLook = pOMember.Look;
+            Texture2D lOFace = lOLook != null && lOLook.PortraitSet != CoopPortraits.SetNone
+                ? fFace(pOData, lOLook.PortraitSet, lOLook.PortraitIndex)
+                : (CoopMountainFolk.IsMountainFolk(lOLook) ? fMountainFace(pOData) : null) ?? fFace(pOData, CoopPortraits.SetPlayer, lOPose.Portrait);
 
             pOBox.Face.texture = lOFace;
             CoopHud.Place(pOBox.Face, piLeft, piTop, FaceSize, FaceSize);
@@ -482,28 +489,30 @@ namespace UWCoop
             Debug.Log("[Coop] party panel: " + lsShown + "; health " + lOPose.HitPoints + "/" + lOPose.MaxHitPoints + ", mana " + lOPose.Mana + "/" + lOPose.MaxMana);
         }
 
-        // A face of HEADS.GR, opaque as the conversation shows it.
-        private Texture2D fFace(DataImport pOData, int piIndex)
+        // A face (HEADS.GR, or the file of a chosen portrait), opaque as the conversation shows it.
+        private Texture2D fFace(DataImport pOData, byte pySet, int piIndex)
         {
-            if (mOFaces.TryGetValue(piIndex, out Texture2D lOFace))
+            int liKey = (pySet << 8) | (piIndex & 0xFF);
+
+            if (mOFaces.TryGetValue(liKey, out Texture2D lOFace))
                 return lOFace;
 
-            UWTexture lOSource = null;
+            lOFace = CoopPortraits.Picture(pOData, CoopGame.IsUw2, pySet, (byte)piIndex, false);
+            mOFaces[liKey] = lOFace;
 
-            try
-            {
-                lOSource = pOData.Textures != null ? pOData.Textures.GetTextureByType(UWTexture.TextureTypes.HEADS, piIndex) : null;
-            }
-            catch
-            {
-                lOSource = null;
-            }
+            return lOFace;
+        }
 
-            if (lOSource != null && lOSource.PaletteIndices != null && lOSource.Width > 0 && lOSource.Height > 0)
-                lOFace = UWTextureFactory.Upload(UWUploadPixels.FromTextureWhole(lOSource, UWColourVision.Filter, false), lOSource.Width, lOSource.Height,
-                    FilterMode.Point, TextureWrapMode.Clamp, "Coop party face " + piIndex);
+        // The mountain folk's usual face (CoopMountainFolk; the first game's in the second game), kept under a key no file has.
+        private const int MountainFaceKey = -1;
 
-            mOFaces[piIndex] = lOFace;
+        private Texture2D fMountainFace(DataImport pOData)
+        {
+            if (mOFaces.TryGetValue(MountainFaceKey, out Texture2D lOFace))
+                return lOFace;
+
+            lOFace = CoopMountainFolk.Face(pOData, CoopGame.IsUw2, false);
+            mOFaces[MountainFaceKey] = lOFace;
 
             return lOFace;
         }

@@ -42,7 +42,19 @@ namespace UnderworldRevisited.Build
             if (pOData == null || pOData.CritterAnimations == null || !pOData.CritterAnimations.IsLoaded)
                 return null;
 
-            UWPalette lOPalette = pOData.Palettes.GetPalette(0);
+            return Build(pOData, pOData.CritterAnimations, pOData.Palettes.GetPalette(0), piAnimation, piAuxPalette, peFilterMode, piSpritePasses, pyRecolour);
+        }
+
+        /// <summary>Co-op: the first game's creature art from pOAnimations drawn in pOPalette - in the second game the
+        /// mountain folk (2026-12-08), pyRecolour taking the first game's colour slots onto the nearest of this palette.
+        /// pOData gives the running game's see-through tables.</summary>
+        public static UWCritterAtlas Build(DataImport pOData, UWCritterAnimations pOAnimations, UWPalette pOPalette, int piAnimation, int piAuxPalette,
+            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null)
+        {
+            if (pOData == null || pOAnimations == null || !pOAnimations.IsLoaded || pOPalette == null)
+                return null;
+
+            UWPalette lOPalette = pOPalette;
 
             List<Texture2D> lOPieces = new List<Texture2D>();
             List<Texture2D> lOIndexPieces = new List<Texture2D>();
@@ -55,7 +67,7 @@ namespace UnderworldRevisited.Build
 
             for (int liPage = 0; liPage < MaxPages; liPage++)
             {
-                UWCritterAnimations.Page lOPage = pOData.CritterAnimations.GetPage(piAnimation, liPage);
+                UWCritterAnimations.Page lOPage = pOAnimations.GetPage(piAnimation, liPage); // Co-op: was pOData.CritterAnimations
 
                 if (lOPage == null || lOPage.Frames == null || lOPage.Frames.Length == 0)
                     continue;

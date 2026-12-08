@@ -134,6 +134,10 @@ namespace UWDataImport.UWData
 
 		public int PlayerPortraitIndex { get; private set; }
 
+		/// <summary>Co-op: the file of the player's portrait - HEADS.GR, or the one of a portrait chosen from all the game's
+		/// faces (UWConversationLayout.ChosenPortraitType).</summary>
+		public UWTexture.TextureTypes PlayerPortraitType { get; private set; } = UWTexture.TextureTypes.HEADS;
+
 		/// <summary>A running conversation begins: the names, the portraits, an empty parchment.</summary>
 		public void Begin(UWConversationSession pOSession, UWNpc pONpc, int piSlot, UWPlayerData pOPlayer)
 		{
@@ -145,6 +149,14 @@ namespace UWDataImport.UWData
 			PartnerPortraitType = leType;
 			PartnerPortraitIndex = liIndex;
 			PlayerPortraitIndex = UWConversationLayout.PlayerPortrait(pOPlayer);
+			PlayerPortraitType = UWTexture.TextureTypes.HEADS;
+
+			// Co-op: a portrait chosen from all the game's faces.
+			if (UWConversationLayout.ChosenPortraitIndex >= 0)
+			{
+				PlayerPortraitType = UWConversationLayout.ChosenPortraitType;
+				PlayerPortraitIndex = UWConversationLayout.ChosenPortraitIndex;
+			}
 
 			ResetHistory();
 		}
@@ -184,7 +196,7 @@ namespace UWDataImport.UWData
 			try
 			{
 				return pbPlayer
-					? pOTextures.GetTextureByType(UWTexture.TextureTypes.HEADS, PlayerPortraitIndex)
+					? pOTextures.GetTextureByType(PlayerPortraitType, PlayerPortraitIndex) // Co-op: was HEADS
 					: pOTextures.GetTextureByType(PartnerPortraitType, PartnerPortraitIndex);
 			}
 			catch

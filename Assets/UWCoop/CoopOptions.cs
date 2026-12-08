@@ -90,6 +90,12 @@ namespace UWCoop
     //                              many of its texts are in the game's font; shot PATH_effects.png
     //   -coop-music                host: a fight's music asked for with combat music off (the piece must stay), then on (a
     //                              combat theme must come), then off again (the combat music mod, Assets/CombatMusic)
+    //   -coop-portraits            client: at the creation chooses the first named face in the portrait grid (shot
+    //                              PATH_creation.png); in the game opens the appearance screen, Portrait, the grid shot at
+    //                              the top and at the bottom (PATH_portraits1/2.png), chooses the last face, Done
+    //   -coop-dwarf                at the creation answers the race question Mountain-folk (shot PATH_race.png and, at the
+    //                              portrait question, PATH_creation.png); in the game logs the eye; the other copy logs the
+    //                              figure and shoots it from 2 squares (test of the mountain folk, CoopTest)
     //   -coop-levels              10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
@@ -135,6 +141,8 @@ namespace UWCoop
 
         // -coop-music (test of the combat music mod, CoopTest).
         public bool Music;
+        public bool Portraits;
+        public bool Dwarf;
 
         // -coop-healother (test): the client is hurt, the host casts a heal at it (CoopTest.fHealScenario).
         public bool HealOther;
@@ -203,7 +211,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -259,6 +267,8 @@ namespace UWCoop
             lOOptions.Warm = fHas(pyArgs, "-coop-warm");
             lOOptions.Effects = fHas(pyArgs, "-coop-effects");
             lOOptions.Music = fHas(pyArgs, "-coop-music");
+            lOOptions.Portraits = fHas(pyArgs, "-coop-portraits");
+            lOOptions.Dwarf = fHas(pyArgs, "-coop-dwarf");
             lOOptions.HealOther = fHas(pyArgs, "-coop-healother");
 
             if (float.TryParse(fValue(pyArgs, "-coop-bring-after"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfBringAfter) && lfBringAfter > 0f)

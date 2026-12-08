@@ -37,6 +37,10 @@ namespace UWDataImport.UWData
 		// The second game put this machine's player in jail; what that did to the world has to happen on the host too.
 		public static Action PlayerJailed;
 
+		// How far this machine's eye stands below the game's (UWWorldScale.EyeHeight), in our units: the mountain folk see
+		// from as low as their figure's eyes stand (2026-12-08). 0: the game's own.
+		public static float EyeDrop;
+
 		// This machine shows another machine's world (a client in the host's level): what runs the world by itself, the
 		// second game's timer triggers and its characters' schedules, runs there and not here.
 		public static Func<bool> WorldRunsElsewhere;

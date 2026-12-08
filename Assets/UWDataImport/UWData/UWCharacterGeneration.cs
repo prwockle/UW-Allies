@@ -41,6 +41,8 @@ namespace UWDataImport.UWData
 		public enum Stage
 		{
 			Sex,
+			/// <summary>Co-op: the race (CoopRaceNames), only where a co-op build offers races; skipped otherwise.</summary>
+			Race,
 			Handedness,
 			Class,
 			/// <summary>Only with ManualAttributes: the player deals the class's bonus points.</summary>
@@ -170,6 +172,15 @@ namespace UWDataImport.UWData
 
 		public int Intelligence { get; private set; }
 
+		// Co-op: the race question after the sex (the mountain folk, 2026-12-08). Null names: no question. The changes
+		// per race (strength, dexterity, intelligence) go onto the class's base values, before the bonus points.
+		public static string CoopRaceQuestion;
+		public static string[] CoopRaceNames;
+		public static int[][] CoopRaceAttributes;
+
+		/// <summary>Co-op: the answer to the race question, 0 (the game's own people) without one.</summary>
+		public int Race { get; private set; }
+
 		private readonly int[] miSkills = new int[SkillNumberCount];
 
 		/// <summary>
@@ -286,6 +297,7 @@ namespace UWDataImport.UWData
 		{
 			IsFemale = false;
 			IsLeftHanded = false;
+			Race = 0; // Co-op
 			CharacterClass = -1;
 			Body = 0;
 			Difficulty = 0;
@@ -313,6 +325,11 @@ namespace UWDataImport.UWData
 			{
 				case Stage.Sex:
 					IsFemale = piChoice == 1;
+					fEnter(Stage.Race); // Co-op: was Handedness; the race question skips itself where there is none
+					break;
+
+				case Stage.Race: // Co-op
+					Race = piChoice;
 					fEnter(Stage.Handedness);
 					break;
 
@@ -386,6 +403,17 @@ namespace UWDataImport.UWData
 			{
 				case Stage.Sex:
 					fPresentQuestion(0);
+					break;
+
+				case Stage.Race: // Co-op
+					if (CoopRaceNames == null || CoopRaceNames.Length < 2)
+					{
+						fEnter(Stage.Handedness);
+						break;
+					}
+
+					QuestionText = CoopRaceQuestion ?? string.Empty;
+					mOChoices.AddRange(CoopRaceNames);
 					break;
 
 				case Stage.Handedness:
@@ -472,6 +500,16 @@ namespace UWDataImport.UWData
 				liDexterity = 12;
 				liIntelligence = 12;
 				liBonus = 0;
+			}
+
+			// Co-op: the race's changes on the class's base values (the floor of the manual dealing too).
+			if (CoopRaceAttributes != null && Race > 0 && Race < CoopRaceAttributes.Length && CoopRaceAttributes[Race] != null)
+			{
+				int[] liChange = CoopRaceAttributes[Race];
+
+				liStrength = Math.Max(1, Math.Min(MaxAttributeValue, liStrength + liChange[0]));
+				liDexterity = Math.Max(1, Math.Min(MaxAttributeValue, liDexterity + liChange[1]));
+				liIntelligence = Math.Max(1, Math.Min(MaxAttributeValue, liIntelligence + liChange[2]));
 			}
 
 			Strength = liStrength;

@@ -63,7 +63,21 @@ namespace UWCoop
         public readonly Color32[] Tints = { None, None, None, None };
         public byte Size = SizeAverage;
 
-        public const int Bytes = 2 + (FieldCount * 4) + 1;
+        // The portrait (CoopPortraitGrid, 2026-12-08): which face file (CoopPortraits.Set..., SetNone: the body's own
+        // face) and which picture in it.
+        public byte PortraitSet;
+        public byte PortraitIndex;
+
+        // 0 human; 1 mountain folk (the character creation's race, 2026-12-08).
+        public byte Race;
+
+        public const byte RaceHuman = 0;
+        public const byte RaceMountainFolk = 1;
+
+        // A record kept before the portrait (the file's older lines) is this long; it reads as the body's face.
+        private const int BytesBeforePortrait = 2 + (FieldCount * 4) + 1;
+
+        public const int Bytes = BytesBeforePortrait + 3;
 
         // The stand-in figures when nothing is chosen: the original has no picture of the player. First game: object
         // 0x7F "adventurer" (the game's own name for the player's object), a bearded man in chain mail, and 0x5D
@@ -76,7 +90,7 @@ namespace UWCoop
 
         public CoopLook Copy()
         {
-            CoopLook lOCopy = new CoopLook { ObjectId = ObjectId, Size = Size };
+            CoopLook lOCopy = new CoopLook { ObjectId = ObjectId, Size = Size, PortraitSet = PortraitSet, PortraitIndex = PortraitIndex, Race = Race };
 
             for (int liAt = 0; liAt < FieldCount; liAt++)
                 lOCopy.Tints[liAt] = Tints[liAt];
@@ -86,7 +100,8 @@ namespace UWCoop
 
         public bool Same(CoopLook pOOther)
         {
-            if (pOOther == null || pOOther.ObjectId != ObjectId || pOOther.Size != Size)
+            if (pOOther == null || pOOther.ObjectId != ObjectId || pOOther.Size != Size || pOOther.PortraitSet != PortraitSet
+                || pOOther.PortraitIndex != PortraitIndex || pOOther.Race != Race)
                 return false;
 
             for (int liAt = 0; liAt < FieldCount; liAt++)
@@ -155,12 +170,15 @@ namespace UWCoop
                 pyData[liOffset + 3] = Tints[liField].a;
             }
 
-            pyData[piAt + Bytes - 1] = Size;
+            pyData[piAt + BytesBeforePortrait - 1] = Size;
+            pyData[piAt + BytesBeforePortrait] = PortraitSet;
+            pyData[piAt + BytesBeforePortrait + 1] = PortraitIndex;
+            pyData[piAt + BytesBeforePortrait + 2] = Race;
         }
 
         public static CoopLook Read(byte[] pyData, int piAt)
         {
-            if (pyData == null || piAt < 0 || pyData.Length < piAt + Bytes)
+            if (pyData == null || piAt < 0 || pyData.Length < piAt + BytesBeforePortrait)
                 return null;
 
             CoopLook lOLook = new CoopLook { ObjectId = (ushort)(pyData[piAt] | (pyData[piAt + 1] << 8)) };
@@ -172,7 +190,16 @@ namespace UWCoop
                 lOLook.Tints[liField] = new Color32(pyData[liOffset], pyData[liOffset + 1], pyData[liOffset + 2], pyData[liOffset + 3]);
             }
 
-            lOLook.Size = pyData[piAt + Bytes - 1] > SizeTall ? SizeAverage : pyData[piAt + Bytes - 1];
+            byte lySize = pyData[piAt + BytesBeforePortrait - 1];
+
+            lOLook.Size = lySize > SizeTall ? SizeAverage : lySize;
+
+            if (pyData.Length >= piAt + Bytes)
+            {
+                lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetGeneric ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
+                lOLook.PortraitIndex = pyData[piAt + BytesBeforePortrait + 1];
+                lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceMountainFolk ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
+            }
 
             return lOLook;
         }
@@ -191,7 +218,15 @@ namespace UWCoop
                         .Append('/').Append(BrightnessOf(lOTint));
             }
 
-            return lOText.Append(", ").Append(SizeNames[Size].ToLowerInvariant()).ToString();
+            lOText.Append(", ").Append(SizeNames[Size].ToLowerInvariant());
+
+            if (PortraitSet != CoopPortraits.SetNone)
+                lOText.Append(", portrait ").Append(CoopPortraits.SetName(PortraitSet)).Append(' ').Append(PortraitIndex);
+
+            if (Race == RaceMountainFolk)
+                lOText.Append(", mountain folk");
+
+            return lOText.ToString();
         }
 
         // Kept per character in the user folder, one line each: the name, a tab, the bytes in hex.
@@ -388,6 +423,12 @@ namespace UWCoop
             byte lySlot = fNearest(pOPalette, lOColour, 1);
 
             return new Color32(pOPalette.Red[lySlot], pOPalette.Green[lySlot], pOPalette.Blue[lySlot], 255);
+        }
+
+        // The palette's colour slot nearest a colour (as the tints choose them), for the mountain folk's port.
+        public static byte NearestSlot(UWPalette pOPalette, Color pOColour)
+        {
+            return fNearest(pOPalette, pOColour, 1);
         }
 
         private static bool fIsColour(UWPalette pOPalette, int piSlot)

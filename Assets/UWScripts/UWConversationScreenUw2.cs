@@ -40,6 +40,10 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// <summary>Changes with a portrait (switch_pic).</summary>
     public int PortraitVersion { get; private set; }
 
+    /// <summary>Co-op: the player's face from outside this game's files, a new picture at each ask (the mountain folk
+    /// wear the first game's, 2026-12-08); null, or null answered: none.</summary>
+    public static System.Func<Texture2D> CoopForeignPortrait;
+
     /// <summary>The names on the screen: switch_pic changes the partner's.</summary>
     public string ShownPartnerName { get; private set; } = string.Empty;
 
@@ -600,6 +604,25 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         int liWidth = lOFont.MeasureText(lsPlayer, 0, UWFontRenderer.CharacterSpacing);
 
         fShowName(mOPlayerName, lsPlayer, UWClassicLayoutUw2.Conversation.PlayerNameRight - liWidth, lOInk, lOFont);
+
+        // Co-op: a face from outside the game's files first (the mountain folk's, from the first game; made anew at each
+        // ask, as the old picture is destroyed), then a portrait chosen from all the game's faces, in place of the body's.
+        Texture2D lOForeign = CoopForeignPortrait != null ? CoopForeignPortrait() : null;
+
+        if (lOForeign != null)
+        {
+            if (mOPlayerPortrait.texture is Texture2D lOOld)
+                Destroy(lOOld);
+
+            UWScreenUi.SetTexture(mOPlayerPortrait, lOForeign);
+            PortraitVersion++;
+
+            return;
+        }
+
+        if (UWConversationLayout.ChosenPortraitIndex >= 0
+            && fSetPicture(mOPlayerPortrait, UWConversationLayout.ChosenPortraitType, UWConversationLayout.ChosenPortraitIndex))
+            return;
 
         if (lOFile != null)
             fSetPicture(mOPlayerPortrait, UWTexture.TextureTypes.HEADS, UWPlayerRecordUw2.BodyPortrait(lOFile));

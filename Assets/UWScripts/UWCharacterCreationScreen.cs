@@ -273,6 +273,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         mOGeneration.ManualAttributes = UWUserSettings.ManualAttributes;
         mOGeneration.Begin();
+        UWCoop.CoopCreationPortrait.Reset(); // Co-op: no portrait chosen yet
         fTakeStart();
         mOCanvas.gameObject.SetActive(true);
         IsOpen = true;
@@ -315,6 +316,10 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         if (IsTypingName)
             fEndTyping();
+
+        // Co-op: the portrait grid takes the input while it is open; the Portrait button beside the faces opens it.
+        if (UWCoop.CoopCreationPortrait.TakesInput())
+            return;
 
         // B as Escape (UWScreenUi.WasPadBackPressed until cleanup step 7.5; the chain, UWBack), Alt+X too.
         if (UWBack.Takes(UWBackOwner.CharacterCreation) || (lOKeyboard != null && lOKeyboard.altKey.isPressed && lOKeyboard.xKey.wasPressedThisFrame))
@@ -449,6 +454,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         }
 
         mOGeneration.Begin();
+        UWCoop.CoopCreationPortrait.Reset(); // Co-op: the creation starts again, its portrait too
         fRefresh();
     }
 
@@ -508,6 +514,8 @@ public class UWCharacterCreationScreen : MonoBehaviour
     private void fStartGame()
     {
         byte[] lyPlayerData = mOGeneration.BuildPlayerData();
+
+        UWCoop.CoopCreationPortrait.Keep(mOGeneration.Name, mOGeneration.Race); // Co-op: the chosen portrait and the race go with the character
 
         // No intro after creating a character: in the original the game starts directly
         // (per user, 2026-09-14). The intro is only played from the main menu.
@@ -648,6 +656,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         meLitStage = mOGeneration.CurrentStage;
         fClearButtons();
+        UWCoop.CoopCreationPortrait.HideButton(); // Co-op: shown again below with the portrait question
         miHover = -1;
         mbPress = false;
 
@@ -720,6 +729,11 @@ public class UWCharacterCreationScreen : MonoBehaviour
             case UWCharacterGeneration.Stage.Portrait:
                 UWTextLabel.Hide(mOQuestion);
                 fBuildPortraitButtons();
+
+                // Co-op: the Portrait button (all the game's faces) in the second column, level with the middle face.
+                UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, false, SecondColumnLeft,
+                    PortraitCentre + ((PortraitSize - ButtonHeight) / 2), fGetImage(ButtonImage, false), fGetImage(ButtonFocusImage, true), true,
+                    fGetImage(PortraitFrameImage, false), mOFont, mOTextColour, mOGeneration.Race);
                 break;
 
             case UWCharacterGeneration.Stage.Name:

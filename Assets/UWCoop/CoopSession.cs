@@ -146,6 +146,11 @@ namespace UWCoop
             if (!lOOptions.Requested)
                 return;
 
+            // The character creation's race question, and the mountain folk's face where the second game draws the
+            // player's own (its conversation).
+            CoopMountainFolk.Install();
+            UWConversationScreenUw2.CoopForeignPortrait = fForeignPortrait;
+
             GameObject lOHost = new GameObject("CoopSession");
 
             DontDestroyOnLoad(lOHost);
@@ -979,6 +984,24 @@ namespace UWCoop
                 Debug.Log("[Coop] this character's look (" + (lsCharacter.Length > 0 ? lsCharacter : "no name") + "): " + LocalLook.Describe());
             }
 
+            // The chosen portrait where the game draws the player's own face (the conversations of both games); the
+            // mountain folk's usual face is the mountainman's (the second game's comes from fForeignPortrait).
+            bool lbMountain = CoopMountainFolk.IsMountainFolk(LocalLook);
+
+            if (LocalLook.PortraitSet == CoopPortraits.SetNone && lbMountain && !CoopGame.IsUw2)
+            {
+                UWConversationLayout.ChosenPortraitIndex = CoopMountainFolk.FaceIndex;
+                UWConversationLayout.ChosenPortraitType = CoopPortraits.TypeOf(CoopPortraits.SetGeneric, false);
+            }
+            else
+            {
+                UWConversationLayout.ChosenPortraitIndex = LocalLook.PortraitSet != CoopPortraits.SetNone ? LocalLook.PortraitIndex : -1;
+                UWConversationLayout.ChosenPortraitType = CoopPortraits.TypeOf(LocalLook.PortraitSet, CoopGame.IsUw2);
+            }
+
+            // The mountain folk see from as low as their figure's eyes.
+            UWCoopHooks.EyeDrop = lbMountain ? CoopMountainFolk.EyeDrop : 0f;
+
             if (!mbLookSent && HelloOk && SameGame && Net.State == CoopNet.StateEnum.Connected)
                 mbLookSent = Net.Send(CoopProtocol.EncodeLook(LocalLook));
 
@@ -1028,6 +1051,19 @@ namespace UWCoop
                 CoopLook.Save(msLookCharacter, pOLook);
 
             Debug.Log("[Coop] this player's look " + (lbChanged ? "is now " : "stays ") + pOLook.Describe());
+        }
+
+        // The second game's conversation asks for the player's face from outside its files: the mountain folk's usual one.
+        private static Texture2D fForeignPortrait()
+        {
+            CoopLook lOLook = Instance != null ? Instance.LocalLook : null;
+
+            if (!CoopGame.IsUw2 || lOLook == null || lOLook.PortraitSet != CoopPortraits.SetNone || !CoopMountainFolk.IsMountainFolk(lOLook))
+                return null;
+
+            UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+            return CoopMountainFolk.Face(lOLoader != null ? lOLoader.UWDataImporter : null, true, false);
         }
 
         private static bool fSameLook(CoopLook pOA, CoopLook pOB)
@@ -1379,6 +1415,7 @@ namespace UWCoop
                             mOPartner.Pose = Remote;
                             mOPartner.Here = HasRemote;
                             mOPartner.SameLevel = Loader != null && Remote.Level == Loader.CurrentLevelIndex;
+                            mOPartner.Look = RemoteLook;
                             mOParty.Add(mOPartner);
                         }
                         else

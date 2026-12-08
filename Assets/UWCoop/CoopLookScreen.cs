@@ -33,7 +33,26 @@ namespace UWCoop
         private const int RowCentre = 100;
         private const int FigureRows = 7;
 
+        // The main page's answers in order: Figure, Portrait, Size, the four fields, Done, Cancel.
+        private const int MainSize = 2;
+        private const int MainFirstField = 3;
+
         private enum PageEnum { Main, Figure, Field, Size }
+
+        // Portrait: every face of the game (the character creation's grid).
+        private readonly CoopPortraitGrid mOPortraits = new CoopPortraitGrid();
+
+        public CoopPortraitGrid Portraits => mOPortraits;
+
+        private void fOpenPortraits()
+        {
+            mOPortraits.Open(mOData, mbSecond, mOLook.PortraitSet, mOLook.PortraitIndex, (pySet, pyIndex) =>
+            {
+                mOLook.PortraitSet = pySet;
+                mOLook.PortraitIndex = pyIndex;
+                fShowPage(PageEnum.Main, 1);
+            });
+        }
 
         // Where things go on the book, per game (the first game's boxes measured on CHARGEN.BYT; the second game's
         // from its CHARGEN.C, uw2 UWClassicLayoutUw2.Chargen).
@@ -122,6 +141,9 @@ namespace UWCoop
         // The preview: its own atlas (made here, destroyed here), the frame shown.
         private UWCritterAtlas mOAtlas;
         private bool mbPreviewStale = true;
+
+        // The atlas is the first game's mountainman in the second game (its slots and pixels are the first game's).
+        private bool mbForeignAtlas;
         private float mfPreviewSince;
 
         public void Open(DataImport pOData, bool pbSecondGame, CoopLook pOLook, string psPeer)
@@ -178,6 +200,7 @@ namespace UWCoop
                 return;
 
             IsOpen = false;
+            mOPortraits.Close();
 
             if (mOCanvas != null)
                 mOCanvas.gameObject.SetActive(false);
@@ -199,6 +222,7 @@ namespace UWCoop
         public void Destroy()
         {
             Close(false);
+            mOPortraits.Destroy();
             fClearButtons();
             fDropAtlas();
 
@@ -227,6 +251,14 @@ namespace UWCoop
                 return;
 
             fPreview();
+
+            // The portrait grid over this screen takes the input while it is open.
+            if (mOPortraits.IsOpen)
+            {
+                mOPortraits.Tick();
+
+                return;
+            }
 
             if (pbLookKey)
             {
@@ -334,24 +366,26 @@ namespace UWCoop
             switch (pePage)
             {
                 case PageEnum.Main:
+                    // Figure and Portrait, Size and the four colour fields, Done and Cancel in the last row.
                     miColumns = 2;
-                    fQuestion("Your appearance", 4);
+                    fQuestion("Your appearance", 5);
                     fAnswer(0, "Figure", () => fShowPage(PageEnum.Figure, fFigureLit()));
-                    fAnswer(1, "Size", () => fShowPage(PageEnum.Size, mOLook.Size));
+                    fAnswer(1, "Portrait", fOpenPortraits);
+                    fAnswer(2, "Size", () => fShowPage(PageEnum.Size, mOLook.Size));
 
                     for (int liField = 0; liField < CoopLook.FieldCount; liField++)
                     {
                         int liThis = liField;
 
-                        fAnswer(2 + liField, CoopLook.FieldNames[liField], () =>
+                        fAnswer(MainFirstField + liField, CoopLook.FieldNames[liField], () =>
                         {
                             miField = liThis;
                             fShowPage(PageEnum.Field, fSwatchOf(mOLook.Tints[liThis]));
                         }, fTintSwatch(mOLook.Tints[liField]));
                     }
 
-                    fAnswer(6, "Done", () => Close(true));
-                    fAnswer(7, "Cancel", () => Close(false));
+                    fAnswer(8, "Done", () => Close(true));
+                    fAnswer(9, "Cancel", () => Close(false));
                     break;
 
                 case PageEnum.Figure:
@@ -374,11 +408,11 @@ namespace UWCoop
                         {
                             mOLook.Size = lySize;
                             mbPreviewStale = true;
-                            fShowPage(PageEnum.Main, 1);
+                            fShowPage(PageEnum.Main, MainSize);
                         });
                     }
 
-                    fAnswer(CoopLook.SizeNames.Length, "Back", () => fShowPage(PageEnum.Main, 1));
+                    fAnswer(CoopLook.SizeNames.Length, "Back", () => fShowPage(PageEnum.Main, MainSize));
                     break;
             }
 
@@ -464,7 +498,7 @@ namespace UWCoop
 
             fAnswer(liRow, "Brighter", () => fBrightness(CoopLook.BrightnessStep, liRow));
             fAnswer(liRow + 1, "Darker", () => fBrightness(-CoopLook.BrightnessStep, liRow + 1));
-            fAnswer(liRow + 2, "Back", () => fShowPage(PageEnum.Main, 2 + miField));
+            fAnswer(liRow + 2, "Back", () => fShowPage(PageEnum.Main, MainFirstField + miField));
         }
 
         private void fBrightness(int piStep, int piLit)
@@ -550,12 +584,13 @@ namespace UWCoop
 
             float lfFor = Time.unscaledTime - mfPreviewSince;
             int liView = (4 + Mathf.FloorToInt(lfFor / 1.5f)) % 8;
-            int liSlot = mbSecond ? UWCritterAtlasBuilder.Uw2Slot(1, liView) : UWCritterAnimations.SlotWalkFirstDirection + liView;
+            bool lbSecondSlots = mbSecond && !mbForeignAtlas;
+            int liSlot = lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(1, liView) : UWCritterAnimations.SlotWalkFirstDirection + liView;
             int[] liFrames = mOAtlas.GetFramesForSlot(liSlot);
 
             if (liFrames == null || liFrames.Length == 0)
             {
-                liSlot = mbSecond ? UWCritterAtlasBuilder.Uw2Slot(0, liView) : UWCritterAnimations.SlotIdleFirstDirection + liView;
+                liSlot = lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(0, liView) : UWCritterAnimations.SlotIdleFirstDirection + liView;
                 liFrames = mOAtlas.GetFramesForSlot(liSlot);
             }
 
@@ -580,18 +615,24 @@ namespace UWCoop
             Vector2Int lOSize = mOAtlas.Sizes[liFrame];
             Vector2Int lOHotspot = mOAtlas.Hotspots[liFrame];
             Layout lOAt = mOLayout;
+            // The first game's mountainman in the second game: its pixels as the world draws them against this game's
+            // (CoopMountainFolk.SecondGameScale), 4:5 like all the first game's.
+            float lfAcross = mbForeignAtlas ? CoopMountainFolk.SecondGameScale / UWCritterArtUw2.CreaturePixelScale : 1f;
+            float lfUp = mbForeignAtlas ? lfAcross * UWSpriteScale.PixelHeight : 1f;
             float lfScale = CoopLook.SizeFactor(mOLook.Size);
 
-            lfScale = Mathf.Min(lfScale, (lOAt.BoxHeight - 6) / (float)Mathf.Max(1, mOAtlas.MaxSize.y), (lOAt.BoxWidth - 4) / (float)Mathf.Max(1, mOAtlas.MaxSize.x));
+            lfScale = Mathf.Min(lfScale, (lOAt.BoxHeight - 6) / (float)Mathf.Max(1, mOAtlas.MaxSize.y * lfUp), (lOAt.BoxWidth - 4) / (float)Mathf.Max(1, mOAtlas.MaxSize.x * lfAcross));
 
+            float lfScaleX = lfScale * lfAcross;
+            float lfScaleY = lfScale * lfUp;
             RectTransform lORect = (RectTransform)mOFigure.transform;
             float lfFloor = lOAt.BoxTop + lOAt.BoxHeight - 4;
             float lfMiddle = lOAt.BoxLeft + (lOAt.BoxWidth / 2f);
 
             mOFigure.texture = mOAtlas.Texture;
             mOFigure.uvRect = mOAtlas.UvRects[liFrame];
-            lORect.sizeDelta = new Vector2(lOSize.x * lfScale, lOSize.y * lfScale);
-            lORect.anchoredPosition = new Vector2(Mathf.Round(lfMiddle - (lOHotspot.x * lfScale)), -Mathf.Round(lfFloor - (lOHotspot.y * lfScale)));
+            lORect.sizeDelta = new Vector2(lOSize.x * lfScaleX, lOSize.y * lfScaleY);
+            lORect.anchoredPosition = new Vector2(Mathf.Round(lfMiddle - (lOHotspot.x * lfScaleX)), -Mathf.Round(lfFloor - (lOHotspot.y * lfScaleY)));
             mOFigure.enabled = true;
         }
 
@@ -599,10 +640,24 @@ namespace UWCoop
         {
             fDropAtlas();
 
-            int liObjectId = mOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(mOData, mbSecond, mOLook.ObjectId)
-                ? mOLook.ObjectId
-                : CoopLook.DefaultObjectId(mbSecond, CoopGame.IsFemale);
+            bool lbChosen = mOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(mOData, mbSecond, mOLook.ObjectId);
+            int liObjectId = lbChosen ? mOLook.ObjectId : CoopLook.DefaultObjectId(mbSecond, CoopGame.IsFemale);
             byte[] lyRecolour = CoopLook.Recolour(mOData.Palettes.GetPalette(0), mOLook.Tints);
+
+            mbForeignAtlas = false;
+
+            // The mountain folk's usual figure: the mountainman (the first game's files in the second game).
+            if (!lbChosen && CoopMountainFolk.IsMountainFolk(mOLook))
+            {
+                mOAtlas = CoopMountainFolk.BuildAtlas(mOData, mbSecond, mOLook.Tints);
+
+                if (mOAtlas != null)
+                {
+                    mbForeignAtlas = mbSecond;
+
+                    return;
+                }
+            }
 
             if (mbSecond)
             {

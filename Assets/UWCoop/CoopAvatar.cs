@@ -127,13 +127,39 @@ namespace UWCoop
             }
 
             int liObjectId = CoopLook.DefaultObjectId(lbSecond, pbFemale);
+            bool lbChosen = pOLook != null && pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(lOData, lbSecond, pOLook.ObjectId);
 
-            if (pOLook != null && pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(lOData, lbSecond, pOLook.ObjectId))
+            // The mountain folk's usual figure is the first game's mountainman - in the second game from the first game's
+            // files (CoopMountainFolk), this game's usual one lending its sorting radius; without those files the usual one.
+            UWCritterAnimations lOForeign = null;
+            byte[] lyPort = null;
+
+            if (!lbChosen && CoopMountainFolk.IsMountainFolk(pOLook))
+            {
+                if (!lbSecond)
+                {
+                    liObjectId = CoopMountainFolk.ObjectId;
+                }
+                else
+                {
+                    lOForeign = CoopMountainFolk.FirstGameArt();
+                    lyPort = lOForeign != null ? CoopMountainFolk.PortMap(lOData.Palettes.GetPalette(0)) : null;
+
+                    if (lyPort == null)
+                    {
+                        lOForeign = null;
+                        Debug.LogWarning("[Coop] mountain folk: the first game's mountainman could not be read; the usual figure stands in");
+                    }
+                }
+            }
+
+            if (lbChosen)
                 liObjectId = pOLook.ObjectId;
 
             if (lbSecond)
             {
-                if (lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId) == UWCritterArtUw2.NoMap)
+                // (The ported mountainman needs no picture of this game's: liObjectId only lends the sorting radius.)
+                if (lOForeign == null && lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId) == UWCritterArtUw2.NoMap)
                     liObjectId = -1;
             }
             else if (lOData.CritterAnimations.GetAnimationForObject(liObjectId) < 0)
@@ -167,11 +193,26 @@ namespace UWCoop
             // Invisible: the game's own see-through colours instead (CoopLook.Ghost), as its ghosts are drawn.
             byte[] lyRecolour = pbInvisible ? CoopLook.Ghost(lOData, lOData.Palettes.GetPalette(0))
                 : pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+            float lfSize = CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage);
+
+            // The first game's colours onto this palette first, then the tints or the ghost's.
+            if (lOForeign != null)
+            {
+                lyRecolour = CoopMountainFolk.Then(lyPort, lyRecolour) ?? lyPort;
+                lfSize *= CoopMountainFolk.SecondGameScale;
+            }
+
             int liNumber = fRecolourNumber(lyRecolour);
 
-            lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage));
+            lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, lfSize);
 
-            if (lbSecond)
+            if (lOForeign != null)
+            {
+                lOAvatar.ObjectId = CoopMountainFolk.ObjectId;
+                lOAvatar.ObjectName = "mountainman (the first game's)";
+                lOAvatar.mOAnimator.CoopInitialiseForeign(lOData, lOForeign, CoopMountainFolk.ObjectId, liObjectId, lOOpaque, lOTranslucent);
+            }
+            else if (lbSecond)
             {
                 lOAvatar.mOArtUw2 = lOArt;
                 lOAvatar.miMapUw2 = lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId);

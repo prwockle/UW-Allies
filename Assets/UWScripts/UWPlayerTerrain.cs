@@ -509,7 +509,7 @@ public class UWPlayerTerrain : MonoBehaviour
         Vector3 lOLocal = mOCamera.localPosition;
         mfAppliedExtraUw1 = mfAppliedCameraOffset + lfHeadBob + fGetLevitationBob() + (mOSwimView.HeightEighths * SwimCounterWorldUnit);
         lOLocal.x = UWWorldScale.ViewOffsetAcross;
-        lOLocal.y = mfBaseCameraLocalY + mfAppliedExtraUw1 + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch));
+        lOLocal.y = mfBaseCameraLocalY - UWCoopHooks.EyeDrop + mfAppliedExtraUw1 + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch)); // Co-op: the eye's drop
         lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
 
         mOCamera.localPosition = lOLocal;
@@ -601,7 +601,7 @@ public class UWPlayerTerrain : MonoBehaviour
         // turned with the pitch; fUpdateOriginalSwimView) had never reached this path, which only added the bob to the
         // camera where the scene put it. Now it is set as there, the bob on top.
         float lfPitch = mOCamera.localEulerAngles.x * Mathf.Deg2Rad;
-        float lfBase = mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mfBaseCameraLocalY;
+        float lfBase = (mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mfBaseCameraLocalY) - UWCoopHooks.EyeDrop; // Co-op: the eye's drop
         Vector3 lOLocal = mOCamera.localPosition;
 
         lOLocal.x = UWWorldScale.ViewOffsetAcross;

@@ -400,7 +400,7 @@ public sealed class UWClassicConversationRenderer : IUWConversationChoiceRows
     private void fShowPortraits(UWConversationView pOView)
     {
         fSetSprite(mONpcPortrait, pOView.PartnerPortraitType, pOView.PartnerPortraitIndex);
-        fSetSprite(mOPlayerPortrait, UWTexture.TextureTypes.HEADS, pOView.PlayerPortraitIndex);
+        fSetSprite(mOPlayerPortrait, pOView.PlayerPortraitType, pOView.PlayerPortraitIndex); // Co-op: was HEADS
     }
 
     /// <summary>The vine edges at the view's frame, all three heights alike (seg043_37F0_163).</summary>

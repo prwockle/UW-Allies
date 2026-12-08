@@ -92,6 +92,7 @@ namespace UWCoop
 
             mOOptions = mOSession.Options;
 
+            CoopShot.Flush();
             fAutoStart();
             fSheet();
 
@@ -123,6 +124,8 @@ namespace UWCoop
                 fWarmScenario(mOSession.Loader);
                 fEffectsScenario();
                 fMusicScenario();
+                fPortraitScenario(mOSession.Loader);
+                fDwarfScenario();
                 fHealScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
@@ -218,7 +221,7 @@ namespace UWCoop
             string lsPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(mOOptions.ShotPath) ?? string.Empty,
                 System.IO.Path.GetFileNameWithoutExtension(mOOptions.ShotPath) + "_look" + piNumber + System.IO.Path.GetExtension(mOOptions.ShotPath));
 
-            ScreenCapture.CaptureScreenshot(lsPath);
+            CoopShot.Take(lsPath);
             Debug.Log("[Coop] screenshot requested: " + lsPath);
         }
 
@@ -520,8 +523,26 @@ namespace UWCoop
                         continue;
                     }
 
-                    // The first answer to every question, except -coop-female: the second one to "Choose character sex".
-                    lOChoose.Invoke(lOScreen, new object[] { leStage == UWCharacterGeneration.Stage.Sex && mOOptions.Female ? 1 : 0 });
+                    if (mOOptions.Portraits && leStage == UWCharacterGeneration.Stage.Portrait)
+                        fCreationPortrait();
+
+                    if (leStage == UWCharacterGeneration.Stage.Sex || leStage == UWCharacterGeneration.Stage.Race)
+                        Debug.Log("[Coop] autostart: " + leStage + " question \"" + lOGeneration.QuestionText + "\": " + string.Join(", ", lOGeneration.Choices));
+
+                    if (mOOptions.Dwarf && leStage == UWCharacterGeneration.Stage.Race)
+                        fNamedShot("race", true);
+
+                    if (mOOptions.Dwarf && leStage == UWCharacterGeneration.Stage.Portrait)
+                    {
+                        fRaceCheck(lOGeneration);
+                        fNamedShot("creation", true);
+                    }
+
+                    // The first answer to every question, except -coop-female: the second one to "Choose character sex", and
+                    // -coop-dwarf: the second one to the race question.
+                    bool lbSecondAnswer = (leStage == UWCharacterGeneration.Stage.Sex && mOOptions.Female) || (leStage == UWCharacterGeneration.Stage.Race && mOOptions.Dwarf);
+
+                    lOChoose.Invoke(lOScreen, new object[] { lbSecondAnswer ? 1 : 0 });
 
                     if (leStage == UWCharacterGeneration.Stage.Confirm)
                     {
@@ -2622,8 +2643,8 @@ namespace UWCoop
             }
         }
 
-        // A shot next to -coop-shot's, PATH_<suffix>.png.
-        private void fNamedShot(string psSuffix)
+        // A shot next to -coop-shot's, PATH_<suffix>.png; pbNow: without a window drawn at once (CoopShot).
+        private void fNamedShot(string psSuffix, bool pbNow = false)
         {
             if (string.IsNullOrEmpty(mOOptions.ShotPath))
                 return;
@@ -2631,7 +2652,7 @@ namespace UWCoop
             string lsPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(mOOptions.ShotPath) ?? string.Empty,
                 System.IO.Path.GetFileNameWithoutExtension(mOOptions.ShotPath) + "_" + psSuffix + System.IO.Path.GetExtension(mOOptions.ShotPath));
 
-            ScreenCapture.CaptureScreenshot(lsPath);
+            CoopShot.Take(lsPath, pbNow);
             Debug.Log("[Coop] screenshot requested: " + lsPath);
         }
 
@@ -2778,6 +2799,140 @@ namespace UWCoop
         private float mfMusicAt;
         private bool mbMusicBefore;
         private readonly int[] miMusicThemes = new int[4];
+
+        // -coop-portraits (client). At the creation's portrait question: the grid by the Portrait button, the first named
+        // face chosen. In the game, 8 s after the join: the appearance screen, Portrait, the grid at the top and at the
+        // bottom, the last face, Done - a step every 1.5 s. The host must draw the guest's look with that portrait.
+        private int miPortraitStep = -1;
+        private float mfNextPortraitStep;
+        private string msCreationPortrait = "none";
+
+        private bool mbDwarfEyeLogged;
+
+        // -coop-dwarf in the game (the mountain folk's own copy): the look it plays in and its eye, once it stands still in
+        // the world (the camera's height above the body's origin against the game's).
+        private void fDwarfScenario()
+        {
+            if (!mOOptions.Dwarf || mbDwarfEyeLogged || Time.unscaledTime - mOSession.InGameSince < 10f || !mOSession.HelloOk)
+                return;
+
+            mbDwarfEyeLogged = true;
+
+            Camera lOCamera = Camera.main;
+            string lsCamera = lOCamera != null && lOCamera.transform.parent != null
+                ? "camera " + (lOCamera.transform.position.y - lOCamera.transform.parent.position.y).ToString("F2") + " above the body's origin"
+                : "no camera";
+
+            Debug.Log("[Coop] scenario: dwarf: plays as " + mOSession.LocalLook.Describe() + "; eye drop " + UWCoopHooks.EyeDrop.ToString("F2")
+                + " of the game's " + UWWorldScale.EyeHeight.ToString("F2") + " (" + (CoopMountainFolk.EyeFactor * 100f).ToString("F1") + " %), " + lsCamera);
+        }
+
+        // -coop-dwarf at the portrait question: the class's base values with the race's change under the dealt values,
+        // and the bonus points all dealt on top (the change sums to 0, so a human of the class has the same sum).
+        private static void fRaceCheck(UWCharacterGeneration pOGeneration)
+        {
+            UWMiscDataFiles.CharacterSkills lOSkills = typeof(UWCharacterGeneration).GetField("mOSkillData", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(pOGeneration) as UWMiscDataFiles.CharacterSkills;
+
+            if (lOSkills == null || !lOSkills.TryGetBaseAttributes(pOGeneration.CharacterClass, out int liStrength, out int liDexterity, out int liIntelligence, out int liBonus))
+            {
+                Debug.Log("[Coop] scenario: dwarf: race check FAILED: no base values for class " + pOGeneration.CharacterClass);
+
+                return;
+            }
+
+            int[] liChange = CoopMountainFolk.Change;
+            int liS = Mathf.Clamp(liStrength + liChange[0], 1, 30);
+            int liD = Mathf.Clamp(liDexterity + liChange[1], 1, 30);
+            int liI = Mathf.Clamp(liIntelligence + liChange[2], 1, 30);
+            bool lbCapped = pOGeneration.Strength == 30 || pOGeneration.Dexterity == 30 || pOGeneration.Intelligence == 30;
+            bool lbOk = pOGeneration.Race == CoopLook.RaceMountainFolk && pOGeneration.Strength >= liS && pOGeneration.Dexterity >= liD && pOGeneration.Intelligence >= liI
+                && (lbCapped || pOGeneration.Strength + pOGeneration.Dexterity + pOGeneration.Intelligence == liS + liD + liI + liBonus);
+
+            Debug.Log("[Coop] scenario: dwarf: race check " + (lbOk ? "ok" : "FAILED") + ": race " + pOGeneration.Race + ", " + pOGeneration.ClassName
+                + " base " + liStrength + "/" + liDexterity + "/" + liIntelligence + " + " + liBonus + " points; mountain folk base " + liS + "/" + liD + "/" + liI
+                + "; dealt " + pOGeneration.Strength + "/" + pOGeneration.Dexterity + "/" + pOGeneration.Intelligence + ", vitality " + pOGeneration.MaxVitality);
+        }
+
+        private void fCreationPortrait()
+        {
+            CoopCreationPortrait.Open();
+
+            CoopPortraitGrid lOGrid = CoopCreationPortrait.Grid;
+
+            if (!lOGrid.IsOpen)
+            {
+                Debug.Log("[Coop] scenario: portraits: the creation's grid DID NOT OPEN");
+
+                return;
+            }
+
+            List<string> lsFaces = lOGrid.Describe();
+
+            lOGrid.LightFace(Mathf.Max(0, lsFaces.FindIndex(psFace => psFace.StartsWith("named"))));
+            lOGrid.ChooseLit();
+            msCreationPortrait = CoopPortraits.SetName(CoopCreationPortrait.ChosenSet) + " " + CoopCreationPortrait.ChosenIndex;
+            fNamedShot("creation", true);
+            Debug.Log("[Coop] scenario: portraits: at the creation chose " + msCreationPortrait + " of " + lsFaces.Count + " faces");
+        }
+
+        private void fPortraitScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Portraits || mOSession.IsHost || miPortraitStep >= 99 || Time.unscaledTime < mfNextPortraitStep)
+                return;
+
+            if (miPortraitStep < 0)
+            {
+                if (Time.unscaledTime - mOSession.InGameSince < 8f || !mOSession.HelloOk || !mOSession.Join.InWorld || !mOSession.CanOpenLookScreen)
+                    return;
+
+                mOSession.OpenLookScreen(pOLoader);
+                miPortraitStep = 0;
+                mfNextPortraitStep = Time.unscaledTime + 1.5f;
+                Debug.Log("[Coop] scenario: portraits: the conversation's face now " + UWConversationLayout.ChosenPortraitType + " "
+                    + UWConversationLayout.ChosenPortraitIndex + ", appearance screen " + (mOSession.LookScreen.IsOpen ? "open" : "DID NOT OPEN"));
+
+                return;
+            }
+
+            mfNextPortraitStep = Time.unscaledTime + 1.5f;
+
+            CoopLookScreen lOScreen = mOSession.LookScreen;
+            CoopPortraitGrid lOGrid = lOScreen.Portraits;
+
+            if (!lOScreen.IsOpen && miPortraitStep < 4)
+            {
+                Debug.Log("[Coop] scenario: portraits: appearance screen closed before step " + miPortraitStep);
+                miPortraitStep = 99;
+
+                return;
+            }
+
+            switch (miPortraitStep++)
+            {
+                case 0:
+                    lOScreen.Press("Portrait");
+                    fNamedShot("portraits1");
+                    break;
+                case 1:
+                    lOGrid.ScrollTo(99);
+                    fNamedShot("portraits2");
+                    break;
+                case 2:
+                    lOGrid.LightFace(lOGrid.FaceCount - 1);
+                    lOGrid.ChooseLit();
+                    break;
+                case 3:
+                    lOScreen.Press("Done");
+                    break;
+                default:
+                    miPortraitStep = 99;
+                    Debug.Log("[Coop] scenario: portraits: creation " + msCreationPortrait + "; in the game " + lOGrid.FaceCount + " faces in "
+                        + lOGrid.Rows + " rows, scrolled to row " + lOGrid.TopRow + ", kept " + mOSession.LocalLook.Describe()
+                        + "; the conversation's face " + UWConversationLayout.ChosenPortraitType + " " + UWConversationLayout.ChosenPortraitIndex);
+                    break;
+            }
+        }
 
         private void fMusicScenario()
         {
@@ -3204,7 +3359,7 @@ namespace UWCoop
             if (mOSession.Avatar != null)
                 Debug.Log("[Coop] avatar before burst shot " + miBurstTaken + ": " + mOSession.Avatar.Motion());
 
-            ScreenCapture.CaptureScreenshot(lsPath);
+            CoopShot.Take(lsPath);
         }
 
         // ------------------------------------------------------------------ screenshot
@@ -3312,7 +3467,7 @@ namespace UWCoop
                 if (!string.IsNullOrEmpty(lsDirectory))
                     System.IO.Directory.CreateDirectory(lsDirectory);
 
-                ScreenCapture.CaptureScreenshot(mOOptions.ShotPath);
+                CoopShot.Take(mOOptions.ShotPath);
                 Debug.Log("[Coop] screenshot requested: " + mOOptions.ShotPath);
             }
             catch (Exception lOError)

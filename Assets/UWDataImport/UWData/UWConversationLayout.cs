@@ -266,6 +266,12 @@ namespace UWDataImport.UWData
 			}
 		}
 
+		/// <summary>Co-op: a portrait the player chose from all the game's faces (UWCoop CoopPortraitGrid), drawn in place of
+		/// the body's face; ChosenPortraitIndex -1 for none. Set by the co-op layer.</summary>
+		public static UWTexture.TextureTypes ChosenPortraitType = UWTexture.TextureTypes.HEADS;
+
+		public static int ChosenPortraitIndex = -1;
+
 		/// <summary>The player character's portrait in HEADS.GR, by body type and gender.</summary>
 		public static int PlayerPortrait(UWPlayerData pOPlayer)
 		{

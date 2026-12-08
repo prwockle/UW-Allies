@@ -139,6 +139,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         // The first game's deviation (per user, 2026-10-01): the bonus points dealt by hand when chosen.
         mOGeneration.ManualAttributes = UWUserSettings.ManualAttributes;
         mOGeneration.Begin();
+        UWCoop.CoopCreationPortrait.Reset(); // Co-op: no portrait chosen yet
         mOCanvas.gameObject.SetActive(true);
         IsOpen = true;
         IsAnyOpen = true;
@@ -185,6 +186,10 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         if (IsTypingName)
             fEndTyping();
+
+        // Co-op: the portrait grid takes the input while it is open; the Portrait button beside the faces opens it.
+        if (UWCoop.CoopCreationPortrait.TakesInput())
+            return;
 
         Keyboard lOKeys = Keyboard.current;
 
@@ -240,6 +245,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         }
 
         mOGeneration.Begin();
+        UWCoop.CoopCreationPortrait.Reset(); // Co-op: the creation starts again, its portrait too
         fRefresh();
     }
 
@@ -379,6 +385,8 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         UWPlayerData.NewCharacter lOCharacter = mOGeneration.Result();
         mfAwakensTime = -1f;
 
+        UWCoop.CoopCreationPortrait.Keep(mOGeneration.Name, mOGeneration.Race); // Co-op: the chosen portrait and the race go with the character
+
         Hide();
         UWGameStart.StartNewCharacter(lOCharacter);
     }
@@ -502,6 +510,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     private void fRefresh()
     {
         fClearAnswers();
+        UWCoop.CoopCreationPortrait.HideButton(); // Co-op: shown again with the portrait question
         fShowLeftPage();
 
         UWCharacterGeneration.Stage leStage = mOGeneration.CurrentStage;
@@ -534,6 +543,12 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         mOArrangement = UWChargenLayoutUw2.Arrange(mOGeneration.Choices.Count, lOPlain.width, lOPlain.height, lbQuestion);
 
+        // Co-op: the faces' column a little to the left (about 15 pixels), so the Portrait button fits beside it - the
+        // pictures and the pointer's answers both take the spacing.
+        if (lbPortraits && mOArrangement.Columns == 1)
+            mOArrangement.Spacing = Mathf.Max(2, Mathf.Min(mOArrangement.Spacing,
+                UWScreenUi.ScreenWidth - 6 - 67 - 4 - lOPlain.width - UWClassicLayoutUw2.Chargen.RightPage));
+
         if (lbQuestion)
             fText(mOQuestion, mOGeneration.QuestionText,
                 UWClassicLayoutUw2.Chargen.QuestionLeft + ((UWClassicLayoutUw2.Chargen.QuestionWidth - fWidth(mOGeneration.QuestionText)) / 2),
@@ -564,6 +579,19 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             }
 
             mOAnswers.Add(lOAnswer);
+        }
+
+        // Co-op: the Portrait button (all the game's faces) right of the middle face, level with it.
+        if (lbPortraits && mOArrangement.Count > 0)
+        {
+            UWChargenLayoutUw2.Place(mOArrangement, mOArrangement.Count / 2, out int liFaceX, out int liFaceY);
+
+            Texture2D lOButton = fImage(UWClassicLayoutUw2.Chargen.AnswerPicture, false);
+            int liButtonLeft = Mathf.Min(liFaceX + lOPlain.width + 4, UWScreenUi.ScreenWidth - 4 - (lOButton != null ? lOButton.width : 67));
+
+            UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, true, liButtonLeft,
+                fRow(liFaceY) + ((lOPlain.height - UWClassicLayoutUw2.Chargen.AnswerHeight) / 2), lOButton,
+                fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false), false, lOPlain, mOFont, mOTextColour, mOGeneration.Race);
         }
 
         // A new question lights its first answer (gen_char's selopt(&opts[stage], 0, 0xFF)); the manual
