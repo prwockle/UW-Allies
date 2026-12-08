@@ -737,6 +737,22 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		// Co-op: a creature the host made while playing takes the host's number here too (the client's copy of it): the slot
+		// leaves the free list wherever it stands in it and holds the object. False when it is not free here.
+		public bool ClaimMobileSlot(UWObject pOObject, int piIndex)
+		{
+			if (pOObject == null || mOFreeMobileSlots == null || mOMasterlist == null || piIndex < UWLevArkLayout.FirstFreeMobileSlot
+				|| !UWLevArkLayout.IsMobileSlot(piIndex) || piIndex >= mOMasterlist.Count || !mOFreeMobileSlots.Remove(piIndex))
+				return false;
+
+			mOMasterlist[piIndex] = pOObject;
+
+			if (mOActiveMobiles != null)
+				UWLevArkCodec.AddActiveMobile(mOActiveMobiles, piIndex);
+
+			return true;
+		}
+
 		public bool TryPlaceInFreeMobileSlot(UWObject pOObject, out int piIndex)
 		{
 			piIndex = 0;

@@ -142,6 +142,10 @@ namespace UWCoop
             {
                 UWCritter lOCritter = UWCritter.AtIndex(lyEntry[0]);
 
+                // One the host made while playing (the night's respawn, a summons, a trap's): made here too.
+                if (lOCritter == null && lyEntry[1] != CoopProtocol.RemovedTile && fMakePuppet(pOLoader, lyEntry))
+                    lOCritter = UWCritter.AtIndex(lyEntry[0]);
+
                 if (lOCritter == null || lOCritter.Record == null)
                     continue;
 
@@ -182,6 +186,49 @@ namespace UWCoop
             AppliedTotal += liApplied;
 
             return liApplied;
+        }
+
+        public int PuppetsMade { get; private set; }
+
+        public int LastMissing { get; private set; }
+
+        // A creature the host made while playing: the same object at the same number here, put down as the game puts a new
+        // one (so its picture is built), with the host's record. Only into a slot that is free here - a creature of the
+        // level's own that has no picture yet keeps its slot. False when it could not be made.
+        private bool fMakePuppet(UWLevelLoader pOLoader, byte[] pyEntry)
+        {
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+            int liIndex = pyEntry[0];
+
+            if (lOLevel == null || liIndex <= 1 || pOLoader.UWDataImporter == null)
+                return false;
+
+            UWNpc lONpc = UWObjectFactory.Create(UWObjectRecordCodec.ReadId(pyEntry, RecordAt), pOLoader.UWDataImporter) as UWNpc;
+
+            if (lONpc == null)
+                return false;
+
+            UWObjectRecordCodec.Read(pyEntry, RecordAt, lONpc);
+            lONpc.Link = 0;
+            UWNpcRecordCodec.Read(pyEntry, RecordAt + UWObjectRecordCodec.RecordSize, lONpc);
+            lONpc.WasSpawned = true;
+
+            if (!lOLevel.ClaimMobileSlot(lONpc, liIndex))
+                return false;
+
+            if (!pOLoader.PlaceRestingObject(lONpc, pyEntry[1], pyEntry[2], UWWorldEdit.Arrival.PutDown))
+            {
+                lOLevel.ReleaseMobileSlotAt(liIndex);
+                Debug.LogWarning("[Coop] creature " + liIndex + " the host made could not be put down here");
+
+                return false;
+            }
+
+            PuppetsMade++;
+            Debug.Log("[Coop] creature " + liIndex + " (object 0x" + lONpc.ID.ToString("X") + ") the host made is made here too, on " + pyEntry[1] + "/" + pyEntry[2]
+                + (UWCritter.AtIndex(liIndex) != null ? string.Empty : " - NO picture"));
+
+            return true;
         }
 
         // Compares the client's live records with the host's hashes; returns a one-line report.
@@ -253,6 +300,7 @@ namespace UWCoop
 
             Checked++;
             pbDiffers = liDiffer > 0 || liMissing > 0;
+            LastMissing = liMissing;
 
             if (pbDiffers)
                 ChecksWithDifferences++;

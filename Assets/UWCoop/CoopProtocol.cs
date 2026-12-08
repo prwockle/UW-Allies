@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 15;
+        public const ushort Version = 17;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -47,6 +47,8 @@ namespace UWCoop
             Jailed = 24,
             Look = 25,
             Talked = 26,
+            Rest = 27,
+            Call = 28,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -605,6 +607,74 @@ namespace UWCoop
         public static byte[] EncodeRevive()
         {
             return fBuild(Msg.Revive, w => { });
+        }
+
+        // Both ways: this player calls out to the other one (CoopCall); where from, the pose tells.
+        public static byte[] EncodeCall()
+        {
+            return fBuild(Msg.Call, w => { });
+        }
+
+        // Both ways: party rest (CoopRest). Ask: the sender wants to sleep. Answer: yes, or why not. Night (host to client):
+        // what the host's night was, for the client's to take over (UWCoopNight). Cancel: the asker stopped waiting.
+        public enum RestKind : byte
+        {
+            Ask = 1,
+            Answer = 2,
+            Night = 3,
+            Cancel = 4
+        }
+
+        public struct Rest
+        {
+            public RestKind Kind;
+            public byte Answer;
+            public bool Slept;
+            public bool Interrupted;
+            public sbyte FirstHours;
+            public sbyte RestHours;
+            public short Dream;
+            public int DreamFlags;
+            public int Clock;
+        }
+
+        public static byte[] EncodeRest(Rest pORest)
+        {
+            return fBuild(Msg.Rest, w =>
+            {
+                w.Write((byte)pORest.Kind);
+                w.Write(pORest.Answer);
+                w.Write((byte)((pORest.Slept ? 1 : 0) | (pORest.Interrupted ? 2 : 0)));
+                w.Write(pORest.FirstHours);
+                w.Write(pORest.RestHours);
+                w.Write(pORest.Dream);
+                w.Write(pORest.DreamFlags);
+                w.Write(pORest.Clock);
+            });
+        }
+
+        public static bool TryDecodeRest(byte[] pyPayload, out Rest pORest)
+        {
+            Rest lORest = default;
+            bool lbOk = fRead(pyPayload, Msg.Rest, r =>
+            {
+                lORest.Kind = (RestKind)r.ReadByte();
+                lORest.Answer = r.ReadByte();
+
+                byte lyFlags = r.ReadByte();
+
+                lORest.Slept = (lyFlags & 1) != 0;
+                lORest.Interrupted = (lyFlags & 2) != 0;
+                lORest.FirstHours = r.ReadSByte();
+                lORest.RestHours = r.ReadSByte();
+                lORest.Dream = r.ReadInt16();
+                lORest.DreamFlags = r.ReadInt32();
+                lORest.Clock = r.ReadInt32();
+            });
+
+            pORest = lORest;
+
+            return lbOk;
         }
 
         // Second game, client to host: this player was put in jail.

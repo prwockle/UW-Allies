@@ -40,11 +40,24 @@ namespace UWCoop
         private Line mONotice;
         private Line mOChat;
         private CoopPartyPanel mOParty;
+        private CoopAskBox mOAsk;
+        private CoopMapMark mOMapMark;
+
+        // A question to this player (CoopRest's), null while there is none: the question and its two answers.
+        public sealed class Question
+        {
+            public string Text;
+            public string Yes;
+            public string No;
+        }
+
+        // The answer of the shown question under the pointer: 0 yes, 1 no, -1 none.
+        public int AskPointed => mOAsk != null ? mOAsk.Pointed : -1;
 
         // Shows what is given; an empty list hides that line, an empty party the panel. Call every frame while in the
         // dungeon, or Hide.
         public void Show(UWLevelLoader pOLoader, IReadOnlyList<string> pOStatus, IReadOnlyList<CoopPartyMember> pOParty, IReadOnlyList<string> pONotice,
-            bool pbNoticeAlarm, string psChat)
+            bool pbNoticeAlarm, string psChat, Question pOAsk = null)
         {
             UWFont lOFont = pOLoader != null && pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Fonts.Get(UWFonts.FontType.Normal) : null;
 
@@ -70,12 +83,47 @@ namespace UWCoop
                 lsChat = new List<string> { fTail(lOFont, psChat, TextWidth) };
 
             SetLine(mOChat, lOFont, lsChat, White, StatusLeft, ChatTop, false);
+
+            // The question over the notice's place, the middle of the view.
+            if (pOAsk != null)
+                mOAsk.Show(lOFont, pOAsk.Text, pOAsk.Yes, pOAsk.No, NoticeTop);
+            else
+                mOAsk.Hide();
         }
+
+        // The other player's mark on the open map (CoopMapMark), or none with a null name. Call after Show, each frame.
+        public void ShowMapMark(UWLevelLoader pOLoader, string psName, float pfX, float pfZ, int piLevelIndex)
+        {
+            UWFont lOFont = pOLoader != null && pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Fonts.Get(UWFonts.FontType.Small) : null;
+
+            if (mOMapMark == null)
+                return;
+
+            if (psName == null || lOFont == null || !lOFont.IsLoaded || mOCanvas == null || !mOCanvas.enabled)
+            {
+                mOMapMark.Hide();
+
+                return;
+            }
+
+            mOMapMark.Show(pOLoader, lOFont, psName, pfX, pfZ, piLevelIndex);
+        }
+
+        // The square the other player's map mark stands on, -1 while none is drawn (for the tests).
+        public int MapMarkTileX => mOMapMark != null ? mOMapMark.ShownTileX : -1;
+
+        public int MapMarkTileY => mOMapMark != null ? mOMapMark.ShownTileY : -1;
 
         public void Hide()
         {
             if (mOCanvas != null)
                 mOCanvas.enabled = false;
+
+            if (mOAsk != null)
+                mOAsk.Hide();
+
+            if (mOMapMark != null)
+                mOMapMark.Hide();
         }
 
         public void Destroy()
@@ -87,11 +135,19 @@ namespace UWCoop
             if (mOParty != null)
                 mOParty.Destroy();
 
+            if (mOAsk != null)
+                mOAsk.Destroy();
+
+            if (mOMapMark != null)
+                mOMapMark.Destroy();
+
             if (mOCanvas != null)
                 Object.Destroy(mOCanvas.gameObject);
 
             mOCanvas = null;
             mOParty = null;
+            mOAsk = null;
+            mOMapMark = null;
         }
 
         private void fEnsure()
@@ -106,6 +162,8 @@ namespace UWCoop
             mONotice = MakeLine(mOFrame, "Notice");
             mOChat = MakeLine(mOFrame, "Chat");
             mOParty = new CoopPartyPanel(mOFrame);
+            mOAsk = new CoopAskBox(mOFrame);
+            mOMapMark = new CoopMapMark(mOFrame);
         }
 
         public static Line MakeLine(RectTransform pOFrame, string psName)
@@ -140,9 +198,11 @@ namespace UWCoop
             ((RectTransform)pOImage.transform).anchoredPosition = new Vector2(piLeft, -piTop);
         }
 
-        public static void SetLine(Line pOLine, UWFont pOFont, IReadOnlyList<string> pOLines, Color32 pOColour, int piLeft, int piTop, bool pbCentred)
+        // pbShadow false leaves the black copy out (ink on the map's parchment, as the game writes its own notes).
+        public static void SetLine(Line pOLine, UWFont pOFont, IReadOnlyList<string> pOLines, Color32 pOColour, int piLeft, int piTop, bool pbCentred,
+            bool pbShadow = true)
         {
-            if (pOLines == null || pOLines.Count == 0)
+            if (pOLines == null || pOLines.Count == 0 || pOFont == null)
             {
                 pOLine.Image.enabled = false;
                 pOLine.Back.enabled = false;
@@ -164,6 +224,14 @@ namespace UWCoop
 
             fPicture(pOLine.Image, pOLine.Slot.Set(pOFont, pOLines, liWidth, lyColour, UWTextRaster.ColoursEnum.Codes, pbCentred, FilterMode.Point, false, out bool _),
                 piLeft, piTop);
+            if (!pbShadow)
+            {
+                pOLine.Back.enabled = false;
+                pOLine.BackSlot.Release();
+
+                return;
+            }
+
             fPicture(pOLine.Back, pOLine.BackSlot.Set(pOFont, pOLines, liWidth, lyBack, UWTextRaster.ColoursEnum.Codes, pbCentred, FilterMode.Point, false, out bool _),
                 piLeft + 1, piTop + 1);
         }

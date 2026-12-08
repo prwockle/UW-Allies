@@ -927,10 +927,11 @@ public static class UWTriggerSystem
             if (lOSleep == null)
                 return;
 
+            // Co-op: true - the trap's night, nobody's choice (the other player is not asked).
             if (piHow == 1)
-                lOSleep.InBedroll();
+                lOSleep.InBedroll(true);
             else if (piHow == 2)
-                lOSleep.InBed();
+                lOSleep.InBed(true);
             else
                 lOSleep.OnTheGround();
         }

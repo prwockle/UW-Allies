@@ -56,5 +56,42 @@ namespace UWDataImport.UWData
 
 		// The folder holding the second game's save slots in a copy given slots of its own; null or empty otherwise.
 		public static string SecondGameSavegameRoot;
+
+		// The player chose to sleep (in a bedroll, in a bed) - not passing out, not a trap's night: true when the co-op layer
+		// takes it over. It asks the other player first and begins the night itself once they agree.
+		public static Func<bool, bool, bool> SleepWanted;
+
+		// The night two players sleep at once, while it runs on this machine; null otherwise (UWSleepRules.Sleep).
+		public static UWCoopNight Night;
+	}
+
+	// Co-op: a night two players sleep at once. The host's night runs first and writes down here what it was; the other
+	// machine's night then takes the same: the hours, whether it was interrupted, the dream and the dream bits, the clock.
+	public sealed class UWCoopNight
+	{
+		public const int NoDream = -1;
+
+		// The second game's dream plant: the night went into the Ethereal Void.
+		public const int VoidDream = -2;
+
+		// False: this night writes down what it was (the host's). True: it takes what is written (the other's).
+		public bool Given;
+
+		// The night got past the refusals.
+		public bool Slept;
+
+		// The hours before the ambush test and after it (-1: the night ended before).
+		public int FirstHours = -1;
+		public int RestHours = -1;
+
+		public bool Interrupted;
+
+		// The dream that played (the first game's stage, the second game's dream), NoDream or VoidDream, and the dream bits
+		// after the night (the first game's quest flag 37, the second game's record byte 0xF7).
+		public int Dream = NoDream;
+		public int DreamFlags = -1;
+
+		// The game clock after the night (-1: not given).
+		public int Clock = -1;
 	}
 }

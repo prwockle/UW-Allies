@@ -88,7 +88,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
     /// <summary>player_key_sleep: in the bedroll when one is carried, else on the ground.</summary>
     public void Camp(UWInventoryModel pOInventory)
     {
-        fSleep(false, pOInventory != null && pOInventory.FindCarried(pOItem => pOItem.ID == UWSleepRules.BedrollObjectId) != null, false);
+        fChosen(pOInventory != null && pOInventory.FindCarried(pOItem => pOItem.ID == UWSleepRules.BedrollObjectId) != null, false);
     }
 
     /// <summary>player_sleep(0): camping on the ground, whatever is carried (the sleep trap, hack 44).</summary>
@@ -97,14 +97,30 @@ public sealed class UWSleepUw2 : MonoBehaviour
         fSleep(false, false, false);
     }
 
-    public void InBedroll()
+    // Co-op: pbByTrap - the sleep trap's night, nobody's choice (the other player is not asked).
+    public void InBedroll(bool pbByTrap = false)
     {
-        fSleep(false, true, false);
+        if (pbByTrap)
+            fSleep(false, true, false);
+        else
+            fChosen(true, false);
     }
 
-    public void InBed()
+    public void InBed(bool pbByTrap = false)
     {
-        fSleep(false, true, true);
+        if (pbByTrap)
+            fSleep(false, true, true);
+        else
+            fChosen(true, true);
+    }
+
+    // Co-op: a night of one's own choosing may be the other player's too - they are asked first.
+    private void fChosen(bool pbBedroll, bool pbBed)
+    {
+        if (UWCoopHooks.SleepWanted != null && UWCoopHooks.SleepWanted(pbBedroll, pbBed))
+            return;
+
+        fSleep(false, pbBedroll, pbBed);
     }
 
     /// <summary>player_sleep(-2): the alcohol asks nobody.</summary>
@@ -138,9 +154,15 @@ public sealed class UWSleepUw2 : MonoBehaviour
         // A night while Killorn Keep falls crashes it at once (UWVoidRulesUw2.KeepCrashesInSleep): the player dies before
         // the night's last line.
         bool lbKeepCrashes = UWVoidRulesUw2.KeepCrashesInSleep(lOFile);
+
+        // Co-op: a night two sleep at once - the second sleeper goes where the host's night went (UWCoopNight).
+        UWCoopNight lOShared = UWCoopHooks.Night;
+        bool lbVoidDream = lOShared != null && lOShared.Given
+            ? lOShared.Dream == UWCoopNight.VoidDream
+            : lOFile != null && UWVoidRulesUw2.DreamIsVoid(lOFile);
         NightPresentation lONightShown = new NightPresentation(this, lOWorld.Presentation, lOWorld.Data)
         {
-            SkipsRestedLine = lbKeepCrashes || (!pbPassedOut && lOFile != null && UWVoidRulesUw2.DreamIsVoid(lOFile))
+            SkipsRestedLine = lbKeepCrashes || (!pbPassedOut && lbVoidDream)
         };
         IUWWorld lONight = UWScopedWorld.With(lOWorld, lONightShown);
 
@@ -187,24 +209,52 @@ public sealed class UWSleepUw2 : MonoBehaviour
         // now and then one of the others (UWStoryRulesUw2, phase 5 part D), cutscene 0x18 + n.
         if (lbSlept && !pbPassedOut && lOFile != null && lOPlayer.Vitals.CurrentHP > 0)
         {
-            if (UWVoidRulesUw2.DreamIsVoid(lOFile))
+            if (lbVoidDream)
+            {
+                if (lOShared != null)
+                    lOShared.Dream = UWCoopNight.VoidDream;
+
                 fGoVoid(lOWorld, lOFile, liLevel);
+            }
             else
-                fDream(lOFile);
+            {
+                fDream(lOFile, lOShared);
+            }
         }
     }
 
     /// <summary>The night's dream, when one comes: its cutscene in the night's stead, its bit flipped.</summary>
-    private static void fDream(UWPlayerFile pOFile)
+    private static void fDream(UWPlayerFile pOFile, UWCoopNight pOShared)
     {
-        int liDream = UWStoryRulesUw2.PickDream(pOFile, UWSleepRules.LastComfort, UWRandom.Next);
+        // Co-op: the second sleeper dreams the host's dream, and the dream bits are as the host's night left them.
+        bool lbGiven = pOShared != null && pOShared.Given;
+        int liDream = lbGiven ? pOShared.Dream : UWStoryRulesUw2.PickDream(pOFile, UWSleepRules.LastComfort, UWRandom.Next);
         UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
 
+        if (lbGiven && pOShared.DreamFlags >= 0)
+            pOFile.Record[UWStoryRulesUw2.DreamFlagsOffset] = (byte)pOShared.DreamFlags;
+
         if (liDream < 0 || lOPlayer == null)
+        {
+            if (pOShared != null && !lbGiven)
+            {
+                pOShared.Dream = UWCoopNight.NoDream;
+                pOShared.DreamFlags = pOFile.Record[UWStoryRulesUw2.DreamFlagsOffset];
+            }
+
             return;
+        }
 
         Debug.Log("[Session] The night's dream " + liDream + " (cutscene " + (UWStoryRulesUw2.FirstDreamCutscene + liDream) + ").");
-        UWStoryRulesUw2.MarkDreamShown(pOFile, liDream);
+
+        if (!lbGiven)
+            UWStoryRulesUw2.MarkDreamShown(pOFile, liDream);
+
+        if (pOShared != null && !lbGiven)
+        {
+            pOShared.Dream = liDream;
+            pOShared.DreamFlags = pOFile.Record[UWStoryRulesUw2.DreamFlagsOffset];
+        }
 
         // The night's black lies over the cutscenes (UWUiSorting.NightUw2 above Intro): the dream takes its place, as
         // the original's full-screen cutscene covers the faded view (per user 2026-11-17: the view's window stayed

@@ -107,6 +107,11 @@ namespace UWCoop
                 fTalkScenario(mOSession.Loader);
                 fTravelScenario(mOSession.Loader);
                 fPartyScenario(mOSession.Loader);
+                fRestScenario(mOSession.Loader);
+                fSpawnScenario(mOSession.Loader);
+                fMapScenario(mOSession.Loader);
+                fCallScenario();
+                fGotoScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
@@ -2002,6 +2007,359 @@ namespace UWCoop
                 + (lOVitals != null ? lOVitals.CurrentHP + "/" + lOVitals.MaxHP + ", poison " + lOVitals.Poison : "?") + ", in hand 0x" + CoopGame.WeaponInHand.ToString("X2"));
         }
 
+        private int miRestStep;
+        private float mfRestSince = -1f;
+        private float mfRestAt;
+        private float mfQuestionSeen = -1f;
+        private int miQuestions;
+
+        // -coop-rest: 8 s after both are in one world each player drops to half its health (and has seen every dream, so no
+        // cutscene comes); 10 s in the client asks to sleep the way the sleep key does. The host answers its first question
+        // "not yet" and its second "sleep", 1.5 s after each comes; the client asks again 6 s after the first. 4 s after the
+        // night (or 30 s after the first ask) both log what they had; the shots follow 2 s later (fShot).
+        private void fRestScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Rest || miRestStep >= 4 || pOLoader.CurrentLevel == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || !mOSession.HasRemote)
+            {
+                if (miRestStep == 0)
+                    mfRestSince = -1f;
+
+                return;
+            }
+
+            if (mfRestSince < 0f)
+                mfRestSince = Time.unscaledTime;
+
+            CoopRest lORest = mOSession.Rest;
+
+            // The host: each question answered 1.5 s after it came, not yet and then sleep.
+            if (mOSession.IsHost && lORest.QuestionOpen)
+            {
+                if (mfQuestionSeen < 0f)
+                    mfQuestionSeen = Time.unscaledTime;
+                else if (Time.unscaledTime - mfQuestionSeen > 1.5f)
+                {
+                    miQuestions++;
+                    mfQuestionSeen = -1f;
+                    Debug.Log("[Coop] scenario: rest: the host answers question " + miQuestions + " with " + (miQuestions >= 2 ? "sleep" : "not yet"));
+                    lORest.Choose(mOSession, miQuestions >= 2);
+                }
+            }
+
+            if (miRestStep == 0 && Time.unscaledTime - mfRestSince > 8f)
+            {
+                miRestStep = 1;
+                mfRestAt = Time.unscaledTime;
+                fTiredAndHurt();
+            }
+            else if (miRestStep == 1 && Time.unscaledTime - mfRestAt > 2f)
+            {
+                miRestStep = 2;
+                mfRestAt = Time.unscaledTime;
+
+                if (!mOSession.IsHost)
+                {
+                    Debug.Log("[Coop] scenario: rest: the client asks to sleep (would refuse: " + CoopRest.Refusal(pOLoader) + ")");
+                    CoopGame.Camp(false);
+                }
+            }
+            else if (miRestStep == 2 && Time.unscaledTime - mfRestAt > 6f)
+            {
+                miRestStep = 3;
+                mfRestAt = Time.unscaledTime;
+
+                if (!mOSession.IsHost)
+                {
+                    Debug.Log("[Coop] scenario: rest: the client asks again (last answer " + lORest.LastAnswer + ")");
+                    CoopGame.Camp(false);
+                }
+            }
+            else if (miRestStep == 3 && (lORest.NightsTogether > 0 ? Time.unscaledTime - mfRestAt > 4f && mOSession.InGame : Time.unscaledTime - mfRestAt > 24f))
+            {
+                miRestStep = 4;
+                mfRestAt = Time.unscaledTime;
+
+                UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+                Debug.Log("[Coop] scenario: rest: not yet heard " + (mOSession.IsHost ? miQuestions >= 1 : mbHeardNotYet)
+                    + ", nights together " + lORest.NightsTogether + ", health " + lORest.LastHealthBefore + "->" + lORest.LastHealthAfter
+                    + " (now " + (lOVitals != null ? lOVitals.CurrentHP + "/" + lOVitals.MaxHP : "?") + "), interrupted " + lORest.LastInterrupted
+                    + ", the other's health " + mOSession.Remote.HitPoints + "/" + mOSession.Remote.MaxHitPoints
+                    + (mOSession.IsHost ? string.Empty : ", the host's clock taken " + lORest.LastClockTaken));
+            }
+
+            if (!mOSession.IsHost && lORest.LastAnswer == CoopRest.Answer.NotYet)
+                mbHeardNotYet = true;
+        }
+
+        private bool mbHeardNotYet;
+
+        private int miSpawnStep;
+        private float mfSpawnSince = -1f;
+        private float mfSpawnAt;
+
+        // -coop-spawn: 8 s after both are in one world the host makes a creature as a create-object trap does - a copy of a
+        // living creature of the level, put at its template's spot (UWLevelLoader.PutAtTemplatePosition), with a slot of its
+        // own; 8 s later the client logs how many it made and what the last creature check found missing.
+        private void fSpawnScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Spawn || miSpawnStep >= 2 || pOLoader.CurrentLevel == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || !mOSession.HasRemote)
+            {
+                if (miSpawnStep == 0)
+                    mfSpawnSince = -1f;
+
+                return;
+            }
+
+            if (mfSpawnSince < 0f)
+                mfSpawnSince = Time.unscaledTime;
+
+            if (miSpawnStep == 0 && Time.unscaledTime - mfSpawnSince > 8f)
+            {
+                miSpawnStep = 1;
+                mfSpawnAt = Time.unscaledTime;
+
+                if (mOSession.IsHost)
+                    fMakeACreature(pOLoader);
+            }
+            else if (miSpawnStep == 1 && Time.unscaledTime - mfSpawnAt > 8f)
+            {
+                miSpawnStep = 2;
+
+                if (!mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: spawn: made here " + mOSession.Creatures.PuppetsMade + ", missing at the last check " + mOSession.Creatures.LastMissing
+                        + ", checks " + mOSession.Creatures.Checked);
+            }
+        }
+
+        // -coop-map: 8 s after both stand on one level the client opens its map of the level (the second game's as its
+        // minimap's click opens it, or the map screen itself when no map is carried); 2 s later it logs the square the
+        // host's mark is drawn on and the square the host stands on. The shot follows.
+        private int miMapStep;
+        private float mfMapSince = -1f;
+        private float mfMapAt;
+
+        private void fMapScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Map || mOSession.IsHost || miMapStep >= 2)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || mOSession.Remote.Level != pOLoader.CurrentLevelIndex)
+            {
+                if (miMapStep == 0)
+                    mfMapSince = -1f;
+
+                return;
+            }
+
+            if (mfMapSince < 0f)
+                mfMapSince = Time.unscaledTime;
+
+            if (miMapStep == 0 && Time.unscaledTime - mfMapSince > 8f)
+            {
+                miMapStep = 1;
+                mfMapAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: map: opened -> " + fOpenMap(pOLoader) + ", showing level " + CoopGame.MapLevelShown);
+            }
+            else if (miMapStep == 1 && Time.unscaledTime - mfMapAt > 2f)
+            {
+                miMapStep = 2;
+                mfMapAt = Time.unscaledTime;
+
+                UWTilePos lOAt = UWTileQueries.WorldToTile(mOSession.Remote.X, mOSession.Remote.Z);
+
+                Debug.Log("[Coop] scenario: map: " + mOSession.PeerName + " is marked on square " + mOSession.Hud.MapMarkTileX + "/" + mOSession.Hud.MapMarkTileY
+                    + ", stands on " + lOAt.X + "/" + lOAt.Y + " (level " + mOSession.Remote.Level + ", the map shows " + CoopGame.MapLevelShown + ")");
+            }
+        }
+
+        // -coop-call: 8 s after both stand in one world the host calls out, at 9 s again (too soon: not sent) and at 12 s;
+        // at 16 s the client logs how many calls it heard and the last one's words.
+        private int miCallStep;
+        private float mfCallSince = -1f;
+
+        private void fCallScenario()
+        {
+            if (!mOOptions.Call || miCallStep >= 4)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miCallStep == 0)
+                    mfCallSince = -1f;
+
+                return;
+            }
+
+            if (mfCallSince < 0f)
+                mfCallSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfCallSince;
+
+            if (miCallStep == 0 && lfSince > 8f)
+            {
+                miCallStep = 1;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: call: first call sent " + mOSession.Call.Send(mOSession));
+            }
+            else if (miCallStep == 1 && lfSince > 9f)
+            {
+                miCallStep = 2;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: call: second call (too soon) sent " + mOSession.Call.Send(mOSession));
+            }
+            else if (miCallStep == 2 && lfSince > 12f)
+            {
+                miCallStep = 3;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: call: third call sent " + mOSession.Call.Send(mOSession));
+            }
+            else if (miCallStep == 3 && lfSince > 16f)
+            {
+                miCallStep = 4;
+
+                if (!mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: call: heard " + mOSession.Call.Heard + ", the last: " + mOSession.Call.LastHeard
+                        + " (the host stands " + ((mOSession.Remote.X - mOSession.LocalFeet.x) / UWWorldScale.TileSize).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " squares east, "
+                        + ((mOSession.Remote.Z - mOSession.LocalFeet.z) / UWWorldScale.TileSize).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " north)");
+                else
+                    Debug.Log("[Coop] scenario: call: sent " + mOSession.Call.Sent);
+            }
+        }
+
+        // -coop-goto: the client logs how far it stands from the host, types /goto 10 s after both stand on one level and
+        // logs the distance again 4 s later.
+        private int miGotoStep;
+        private float mfGotoSince = -1f;
+        private float mfGotoAt;
+
+        private void fGotoScenario()
+        {
+            if (!mOOptions.Goto || mOSession.IsHost || miGotoStep >= 2 || mOSession.Loader == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || mOSession.Remote.Level != mOSession.Loader.CurrentLevelIndex)
+            {
+                if (miGotoStep == 0)
+                    mfGotoSince = -1f;
+
+                return;
+            }
+
+            if (mfGotoSince < 0f)
+                mfGotoSince = Time.unscaledTime;
+
+            if (miGotoStep == 0 && Time.unscaledTime - mfGotoSince > 10f)
+            {
+                miGotoStep = 1;
+                mfGotoAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: goto: " + fSquaresToRemote().ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " squares from " + mOSession.PeerName + " before");
+                mOSession.Say("/goto");
+            }
+            else if (miGotoStep == 1 && Time.unscaledTime - mfGotoAt > 4f)
+            {
+                miGotoStep = 2;
+                mfGotoAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: goto: " + mOSession.Gotos + " goto, now " + fSquaresToRemote().ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                    + " squares from " + mOSession.PeerName);
+            }
+        }
+
+        private float fSquaresToRemote()
+        {
+            Vector3 lOHere = mOSession.LocalFeet;
+
+            return Vector2.Distance(new Vector2(lOHere.x, lOHere.z), new Vector2(mOSession.Remote.X, mOSession.Remote.Z)) / UWWorldScale.TileSize;
+        }
+
+        private static bool fOpenMap(UWLevelLoader pOLoader)
+        {
+            if (!CoopGame.IsUw2)
+                return UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.ShowMap(pOLoader.CurrentLevelIndex);
+
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            if (lOScreen == null)
+                return false;
+
+            if (lOScreen.ModernCarriesMap && lOScreen.ModernOpenMap())
+                return true;
+
+            // No map carried: the game screen's own private step that the carried map's use takes (the screen must know
+            // its map is open: its pointer and keys go to it).
+            MethodInfo lOOpen = typeof(UWGameScreenUw2).GetMethod("fOpenMap", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            if (lOOpen != null)
+                lOOpen.Invoke(lOScreen, null);
+
+            return UWMapScreenUw2.IsOpen;
+        }
+
+        private static void fMakeACreature(UWLevelLoader pOLoader)
+        {
+            foreach (UWCritter lOCritter in UWCritter.Active)
+            {
+                if (lOCritter == null || lOCritter.Index <= 1 || lOCritter.Record == null || lOCritter.Record.HitPoints <= 0)
+                    continue;
+
+                UWNpc lOTemplate = lOCritter.Record.Npc;
+                UWNpc lOCopy = UWObjectFactory.Create(lOTemplate.ID, pOLoader.UWDataImporter) as UWNpc;
+
+                if (lOCopy == null)
+                    continue;
+
+                byte[] lyRecord = CoopCreatures.Snapshot(lOCritter);
+
+                UWObjectRecordCodec.Read(lyRecord, 3, lOCopy);
+                lOCopy.Link = 0;
+                UWNpcRecordCodec.Read(lyRecord, 3 + UWObjectRecordCodec.RecordSize, lOCopy);
+                lOCopy.WasSpawned = true;
+
+                bool lbPlaced = pOLoader.PutAtTemplatePosition(lOCopy, lOTemplate.TileX, lOTemplate.TileY, 8);
+                int liIndex = pOLoader.CurrentLevel.Masterlist.IndexOf(lOCopy);
+
+                Debug.Log("[Coop] scenario: spawn: the host made creature " + liIndex + " (object 0x" + lOCopy.ID.ToString("X") + ", a copy of " + lOCritter.Index
+                    + ") placed " + lbPlaced + ", picture " + (liIndex > 1 && UWCritter.AtIndex(liIndex) != null));
+
+                return;
+            }
+
+            Debug.Log("[Coop] scenario: spawn: no living creature to copy");
+        }
+
+        // Half the health, and every dream seen (the first game's quest flag 37 with the story dreams due cleared, the second
+        // game's dream bits), so the night is a black moment and not a cutscene.
+        private static void fTiredAndHurt()
+        {
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+            if (lOVitals != null)
+                lOVitals.ApplyConversationValues(lOVitals.Hunger, Mathf.Max(1, lOVitals.MaxHP / 2), lOVitals.CurrentMana, 0);
+
+            if (CoopGame.IsUw2)
+            {
+                UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+                if (lOFile != null)
+                    lOFile.Record[UWStoryRulesUw2.DreamFlagsOffset] = 0x7F;
+            }
+            else
+            {
+                UWQuestFlags.Set(UWPlayerData.DreamQuestFlag, 0x3F3);
+            }
+
+            Debug.Log("[Coop] scenario: rest: health " + (lOVitals != null ? lOVitals.CurrentHP + "/" + lOVitals.MaxHP + ", hunger " + lOVitals.Hunger + ", clock " + lOVitals.ClockValue : "?"));
+        }
+
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
         // event, the same path as a killing blow).
         private bool mbDownDone;
@@ -2144,6 +2502,14 @@ namespace UWCoop
 
             bool lbReady = mOOptions.Party
                 ? miPartyStep >= 2 && Time.unscaledTime - mfPartyAt > 3f
+                : mOOptions.Rest
+                ? (mOSession.IsHost ? mfQuestionSeen >= 0f && Time.unscaledTime - mfQuestionSeen > 1f : miRestStep >= 4 && Time.unscaledTime - mfRestAt > 2f)
+                : mOOptions.Goto
+                ? miGotoStep >= 2 && Time.unscaledTime - mfGotoAt > 0.5f
+                : mOOptions.Call
+                ? miCallStep >= 4
+                : mOOptions.Map
+                ? miMapStep >= 2 && Time.unscaledTime - mfMapAt > 0.5f
                 : mOOptions.Throw
                 ? mOSession.Flights.InTheAir > 0
                 : mOOptions.Notes

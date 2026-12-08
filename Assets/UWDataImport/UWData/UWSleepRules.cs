@@ -167,6 +167,16 @@ namespace UWDataImport.UWData
 				lOShown.AddGeneralMessage(lIGame.CampLine(pbBed ? 2 : pbBedroll ? 1 : 0));
 			}
 
+			// Co-op: a night two players sleep at once (UWCoopNight): the host's writes down what it was, the other's takes
+			// it. Where another machine runs the world, the world's part of the night - the doors, the junk, the creatures'
+			// hours, the respawn and the ambush - is that machine's.
+			UWCoopNight lOShared = UWCoopHooks.Night;
+			bool lbGiven = lOShared != null && lOShared.Given;
+			bool lbWorldHere = UWCoopHooks.WorldRunsElsewhere == null || !UWCoopHooks.WorldRunsElsewhere();
+
+			if (lOShared != null)
+				lOShared.Slept = true;
+
 			// The music after the refusals (player_sleep sets it only once the night is sure;
 			// ours played it before the enemies were asked until 2026-10-11). "Maps & Legends" for
 			// sleeping (reference: sleep.cs, uw1 branch).
@@ -175,16 +185,21 @@ namespace UWDataImport.UWData
 			if (!pbPassedOut)
 				lOShown.AddGeneralMessage(GoToSleepMessage);
 
-			CloseDoorsAtNight(pOWorld, lORules.DoorClosesInTen);
+			if (lbWorldHere)
+				CloseDoorsAtNight(pOWorld, lORules.DoorClosesInTen);
 
 			// FAR JUNK GOES IN THE NIGHT: player_sleep (UnderworldExhumed SKILLS.C) runs
 			// Obj_GarbageCollect(1, 0x14) right after the doors - up to twenty objects on tiles
 			// more than nine from the player that are not tenacious against 1 + 0..2 go, each with
 			// that chance in ten. Ours culled only when the level ran out of slots until 2026-10-15
 			// (audit round 2, A2 / GI D13).
-			pOWorld.CollectGarbage(NightCullRange, NightCullLimit);
+			if (lbWorldHere)
+				pOWorld.CollectGarbage(NightCullRange, NightCullLimit);
 
-			int liHours = lORules.Hours.FirstBase + UWRandom.Next(lORules.Hours.FirstRoll);
+			int liHours = lbGiven ? System.Math.Max(0, lOShared.FirstHours) : lORules.Hours.FirstBase + UWRandom.Next(lORules.Hours.FirstRoll);
+
+			if (lOShared != null)
+				lOShared.FirstHours = liHours;
 
 			// THE PROOF BEFORE THE NIGHT, for the poison below: player_sleep clears the active
 			// spells, but the player's resist byte keeps them until its FixPlayerEquips at the end
@@ -227,9 +242,17 @@ namespace UWDataImport.UWData
 			if (pOVitals.CurrentHP <= 0)
 				return true;
 
-			if (TryAmbush(pOWorld))
+			// Co-op: the second sleeper is woken with the host (the ambusher came upon the host's camp); a night of one
+			// where another machine runs the world has no ambush (its creatures are that machine's).
+			bool lbInterrupted = lbGiven ? lOShared.Interrupted : lbWorldHere && TryAmbush(pOWorld);
+
+			if (lOShared != null)
+				lOShared.Interrupted = lbInterrupted;
+
+			if (lbInterrupted)
 			{
 				fInterrupt(pOVitals, lOShown, lORules);
+				fTakeSharedClock(pOVitals, lOShared);
 
 				return true;
 			}
@@ -239,16 +262,26 @@ namespace UWDataImport.UWData
 			// undisturbed night - the same pass as leaving the level (UWLevelExit). Until 2026-10-15
 			// ours ran it on the level change only, so wounded monsters stayed wounded, chasers away
 			// from their posts and allies allies after any number of nights (audit round 2, KR D2).
-			pOWorld.LetTimePassForCreatures();
-			// Asleep, the distance test is off: every respawn trap fires (Sleep_ovr143_D1F
-			// calls TriggerCreateObjectTrap_ovr153_1517 with 0).
-			pOWorld.RunRespawn(true);
+			if (lbWorldHere)
+			{
+				pOWorld.LetTimePassForCreatures();
+				// Asleep, the distance test is off: every respawn trap fires (Sleep_ovr143_D1F
+				// calls TriggerCreateObjectTrap_ovr153_1517 with 0).
+				pOWorld.RunRespawn(true);
+			}
 
 			// Seven to ten hours in total. Whoever is wounded sleeps longer.
 			int liRest = lORules.Hours.TotalBase + UWRandom.Next(lORules.Hours.TotalRoll) - liHours;
 
 			if (pOVitals.CurrentHP < lORules.Hours.WoundedBelow)
 				liRest += lORules.Hours.WoundedExtraBase + UWRandom.Next(lORules.Hours.WoundedExtraRoll);
+
+			// Co-op: as long as the host's night.
+			if (lbGiven)
+				liRest = System.Math.Max(0, lOShared.RestHours);
+
+			if (lOShared != null)
+				lOShared.RestHours = liRest;
 
 			if (liRest > 0)
 				pOVitals.AdvanceClockHours(liRest);
@@ -270,14 +303,27 @@ namespace UWDataImport.UWData
 			// (fadeout3d, fadein3d), with no hold. Ours held two seconds of black until 2026-10-15
 			// (audit round 2, A34 / SW D14).
 			if (pbPassedOut)
+			{
+				fTakeSharedClock(pOVitals, lOShared);
+
 				return true;
+			}
 
 			if (lIGame.HasGaramonDreams)
-				fDream(piDungeonLevel, liComfort, lOShown);
+				fDream(piDungeonLevel, liComfort, lOShown, lOShared);
 			else
 				lOShown.ShowNightBlack(SleepFlashSeconds);
 
+			fTakeSharedClock(pOVitals, lOShared);
+
 			return true;
+		}
+
+		// Co-op: the second sleeper wakes at the host's hour (the host's night writes it down afterwards).
+		private static void fTakeSharedClock(UWPlayerVitals pOVitals, UWCoopNight pOShared)
+		{
+			if (pOShared != null && pOShared.Given && pOShared.Clock >= 0)
+				pOVitals.TakeClock(pOShared.Clock);
 		}
 
 		/// <summary>
@@ -307,7 +353,27 @@ namespace UWDataImport.UWData
 		/// Missing here until 2026-09-23; noticed with Henrietta, who has buried him and still
 		/// dreamt the pending Tyball dream every time, while the original stayed dark (per user).
 		/// </summary>
-		private static void fDream(int piDungeonLevel, int piFood, IUWPresentation pOShown)
+		private static void fDream(int piDungeonLevel, int piFood, IUWPresentation pOShown, UWCoopNight pOShared = null)
+		{
+			// Co-op: the second sleeper dreams the host's dream, and the dream bits are as the host's night left them.
+			if (pOShared != null && pOShared.Given)
+			{
+				if (pOShared.DreamFlags >= 0)
+					UWQuestFlags.Set(DreamQuestFlag, pOShared.DreamFlags);
+
+				if (pOShared.Dream < 0 || !pOShown.PlayCutscene(FirstDreamCutscene + pOShared.Dream))
+					pOShown.ShowNightBlack(SleepFlashSeconds);
+
+				return;
+			}
+
+			fDreamHere(piDungeonLevel, piFood, pOShown, pOShared);
+
+			if (pOShared != null)
+				pOShared.DreamFlags = UWQuestFlags.Get(DreamQuestFlag);
+		}
+
+		private static void fDreamHere(int piDungeonLevel, int piFood, IUWPresentation pOShown, UWCoopNight pOShared)
 		{
 			int liFlags = UWQuestFlags.Get(DreamQuestFlag);
 			int liStage = fGetDreamStage(liFlags, piDungeonLevel);
@@ -331,6 +397,9 @@ namespace UWDataImport.UWData
 			}
 
 			UWQuestFlags.Set(DreamQuestFlag, liFlags ^ (1 << liStage));
+
+			if (pOShared != null)
+				pOShared.Dream = liStage;
 		}
 
 		/// <summary>Which dream is due, or -1 for none - see fDream.</summary>

@@ -23,6 +23,10 @@ public static class UWSleep
         if (pOData == null || pOCharacter == null || pOInteraction == null || pOLevelLoader == null)
             return false;
 
+        // Co-op: a night of one's own choosing may be the other player's too - they are asked first.
+        if (!pbPassedOut && UWCoopHooks.SleepWanted != null && UWCoopHooks.SleepWanted(pbBedroll, false))
+            return false;
+
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         // The night's presentation writes to the Interaction Sleep was handed. That one is never

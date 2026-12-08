@@ -225,6 +225,35 @@ namespace UWCoop
                 UWScene.Interaction.IsCombatModeActive = false;
         }
 
+        // The player makes camp as the sleep key does (in the bedroll when one is carried), or lies down in a bed (the second
+        // game's). Goes by the game's own way in, so the co-op hook sees it (UWCoopHooks.SleepWanted).
+        public static void Camp(bool pbBed)
+        {
+            if (IsUw2)
+            {
+                UWSleepUw2 lOSleep = UWSleepUw2.Current;
+
+                if (lOSleep == null)
+                    return;
+
+                if (pbBed)
+                    lOSleep.InBed();
+                else
+                    lOSleep.Camp(UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null);
+
+                return;
+            }
+
+            if (UWScene.ItemDrag != null)
+                UWScene.ItemDrag.CampByKey();
+        }
+
+        // A line of the game's own (string block 1, in the port's numbering).
+        public static string GeneralLine(UWLevelLoader pOLoader, int piIndex)
+        {
+            return pOLoader != null && pOLoader.UWDataImporter != null ? UWText.General(pOLoader.UWDataImporter, piIndex) : string.Empty;
+        }
+
         // The death the game would have had comes now (the downed state ended without a revival).
         public static void DieNow(UWLevelLoader pOLoader)
         {
@@ -254,6 +283,37 @@ namespace UWCoop
 
                 return UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.IsMapVisible;
             }
+        }
+
+        // The level the open map shows (0-based, as UWLevelLoader.CurrentLevelIndex), -1 while no map is open. The page can
+        // be turned to other levels, so it is not always the player's own: a private field of each game's map screen (the
+        // first game's notes model, UWHudMap.mONotes, keeps it 0-based; the second's UWMapScreenUw2.miLevel 1-based).
+        public static int MapLevelShown
+        {
+            get
+            {
+                if (!IsMapOpen)
+                    return -1;
+
+                if (IsUw2)
+                {
+                    UWMapScreenUw2 lOScreen = Object.FindAnyObjectByType<UWMapScreenUw2>();
+                    object lOLevel = lOScreen != null ? fPrivate(lOScreen, "miLevel") : null;
+
+                    return lOLevel is int liLevel ? liLevel - 1 : -1;
+                }
+
+                object lONotes = UWScene.GameUi != null && UWScene.GameUi.Map != null ? fPrivate(UWScene.GameUi.Map, "mONotes") : null;
+
+                return lONotes is UWMapNotesModel lOModel ? lOModel.ShownLevel : -1;
+            }
+        }
+
+        private static object fPrivate(object pOOwner, string psField)
+        {
+            System.Reflection.FieldInfo lOField = pOOwner.GetType().GetField(psField, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+            return lOField != null ? lOField.GetValue(pOOwner) : null;
         }
 
         // A conversation is open on this machine.

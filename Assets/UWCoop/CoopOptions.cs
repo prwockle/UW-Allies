@@ -18,6 +18,7 @@ namespace UWCoop
     //   -coop-revivekey KEY        hold it next to a downed player to revive them (default R)
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
+    //   -coop-callkey KEY          calls out to the other player, who hears where from (default Period, the full stop)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -47,10 +48,19 @@ namespace UWCoop
     //   -coop-talk                 the client talks to the nearest creature with a conversation, gives it a torch as a
     //                              trade would and ends the talk; the host logs that creature
     //   -coop-travel               second game: the host goes through the blackrock gem's first facet (the Prison Tower)
+    //                              the way its trip does; the client must follow and know the world as visited
     //   -coop-party                the host takes a longsword in hand, fights, loses health and is poisoned; the client
     //                              shows the party panel's card (as with the pointer on the face) for the shot
-    //                              the way its trip does; the client must follow and know the world as visited
-    //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
+    //   -coop-rest                 both lose half their health; the client asks to sleep, the host says not yet, then
+    //                              the client asks again and the host says sleep: both log the shared night
+    //   -coop-spawn                the host makes a creature as a trap makes one (a copy of one of the level's); the client
+    //                              must make it too
+    //   -coop-map                  the client opens its map of the level and logs where the host's mark is drawn
+    //   -coop-call                 the host calls out at 8 s, again at 9 s (too soon, not sent) and at 12 s; the client
+    //                              logs the calls it heard and what they said
+    //   -coop-goto                 the client types /goto 10 s after both stand on one level and logs how far it stood from
+    //                              the host before and after
+    //   -coop-levels              10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
     //                              later puts a candle there, the way its pickup and drop would
@@ -86,6 +96,7 @@ namespace UWCoop
         public bool Throw;
         public Key ReviveKey = Key.R;
         public Key LookKey = Key.L;
+        public Key CallKey = Key.Period;
         public CoopLook Look;
         public bool LookMenu;
         public bool DownSelf;
@@ -109,6 +120,11 @@ namespace UWCoop
         public bool Talk;
         public bool Travel;
         public bool Party;
+        public bool Rest;
+        public bool Spawn;
+        public bool Map;
+        public bool Call;
+        public bool Goto;
         public bool Slots;
         public bool Items;
         public bool Pace;
@@ -124,7 +140,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -196,6 +212,11 @@ namespace UWCoop
             if (!string.IsNullOrEmpty(lsLookKey) && Enum.TryParse(lsLookKey, true, out Key leLookKey))
                 lOOptions.LookKey = leLookKey;
 
+            string lsCallKey = fValue(pyArgs, "-coop-callkey");
+
+            if (!string.IsNullOrEmpty(lsCallKey) && Enum.TryParse(lsCallKey, true, out Key leCallKey))
+                lOOptions.CallKey = leCallKey;
+
             lOOptions.Look = fParseLook(fValue(pyArgs, "-coop-look"));
             lOOptions.LookMenu = fHas(pyArgs, "-coop-lookmenu");
             lOOptions.XpKillerOnly = string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
@@ -212,6 +233,11 @@ namespace UWCoop
             lOOptions.Talk = fHas(pyArgs, "-coop-talk");
             lOOptions.Travel = fHas(pyArgs, "-coop-travel");
             lOOptions.Party = fHas(pyArgs, "-coop-party");
+            lOOptions.Rest = fHas(pyArgs, "-coop-rest");
+            lOOptions.Spawn = fHas(pyArgs, "-coop-spawn");
+            lOOptions.Map = fHas(pyArgs, "-coop-map");
+            lOOptions.Call = fHas(pyArgs, "-coop-call");
+            lOOptions.Goto = fHas(pyArgs, "-coop-goto");
             lOOptions.Slots = fHas(pyArgs, "-coop-slots");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");
