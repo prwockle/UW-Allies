@@ -132,7 +132,8 @@ goes with the look (`CoopLook.Race`). A mountain man or woman differs in three t
 - **The eye**: the standing pictures (32x40 and 35x48, anchored 3 rows above their bottom) have their eyes 32.5 and
   39.5 rows above the feet, so the mountainman's at 0.823 of the man's. The game's eye (0xA4, 41 units) stands about 8
   units below its man's picture's eyes in both games; the mountain folk's view keeps that relation to their own
-  figure: 0.823 of the game's eye, 33.7 units, 7.3 lower (`UWCoopHooks.EyeDrop`).
+  figure: 0.823 of the game's eye, 33.7 units, 7.3 lower (`UWCoopHooks.EyeDrop`). Planned: every view at about its
+  picture's eyes (see "Roadmap").
 
 The colours are worked out on the game's palette (`CoopLook.Recolour`): every colour of the picture goes to the palette
 colour nearest its new one (by the eye's weighting, "redmean"), so the figure stays pixel art in the game's colours and is lit like every other creature in
@@ -221,6 +222,19 @@ Not there yet:
 
 - The game clock runs on each machine between shared nights; the other conversation limits of the first game (see
   "State") hold here too.
+
+## Roadmap
+
+Decided, not built yet:
+
+- **Eyes at the figure's eyes** (per user 2026-12-08: "make all human eye heights match the sprite (approx, no need to
+  pixel-match) - same for the dwarf"). The game's eye (41 units) sits about 8 units below its own man's picture's
+  eyes in both games; raise every human's view to about the picture's eyes (about 49 units), and put the mountain
+  folk's at about their own picture's eyes (0.823 of that, about 40) instead of 0.823 of the game's eye as now (see
+  "Mountain folk"). Approximate; the hook is there already (`UWCoopHooks.EyeDrop`, which would become a signed
+  offset), and a woman's picture is to be measured as well.
+- **Proximity voice chat** (deferred by user 2026-12-08). The port is a Unity game, so DFU Allies' way of doing it
+  should mostly carry over.
 
 ## Design
 
