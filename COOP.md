@@ -26,7 +26,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Creature melee on the client's player | when a creature after the client's player swings and he is within reach (10 eighths, within 75 degrees of its facing), the blow is handed to the client, which resolves it with its own character (checked with real blows of a giant spider) |
 | Creature missiles on the client's player | handed to the client, which launches them from its copy (seen in a run) |
 | Experience | a creature killed by either player's hand gives both characters its kill experience (the host tells the client, which awards it with its own vitals); `-coop-xp killer` gives it only to whoever struck the blow |
-| Other player's hit points | in the status text at the top of the view (`Guest, level 2, 24/34 HP`), from the pose |
+| Party panel | as DFU Allies' status boxes, top left in the view, one box per other player (`CoopPartyPanel`): their character's face from HEADS.GR at its own size (the one the conversation shows), under it health and mana bars in the flasks' colours (health green while poisoned, as the flask turns), beside it the name, a word of state (down, away, on level N, talking, poisoned) and the picture of what their weapon hand holds, lit while they fight and dim otherwise (nothing for bare hands). The face pulses red while they are down and turns grey while they are away (menu, loading). With the pointer on the face, a card: class and level, health and mana in numbers, what is in hand. All from the pose; hidden while the map or a conversation covers the view. The chat and look keys are named under it for the first minute |
 | Text on screen | all co-op text (status, chat line, notices) is drawn in the game's own font, font5x6p, through the game's text pictures (`CoopHud` over `UWTextTextures`, on a classic 320x200 canvas); no engine font. Chat lines go into the game's message scroll |
 | Death and revival | with the other player alive, a player whose hit points reach zero goes **down** instead of dying: no input, 0 hit points, drawn lying (the creature's death pictures) in the other window, 60 s on the clock. The other player stands within 2.5 tiles and holds R for 3 s: the downed player is up with half their hit points. When the time runs out, the other is down or dead too, or the other is gone for 3 s, the game's own death follows (the silver tree, or the end). Creatures ignore a downed player |
 | Level changes | one level is shared. When a player changes level (stairs, pit, teleport, spell) the other follows after 1 s and arrives at their tile; the client follows the host when both moved or they never met. The creature and world feeds restart on the new level; the client drops creatures the host's check list lacks after two checks |
@@ -104,15 +104,16 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
-`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-quests`, `-coop-talk`, `-coop-travel`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
+`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-quests`, `-coop-talk`, `-coop-travel`, `-coop-party`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
 `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`, `-coop-look SPEC` (a look for
 the run instead of the saved one, e.g. `0x70,reds=FF2828/60,tall`; nothing is saved), `-coop-lookmenu` (the appearance
 screen is driven through its pages and shot).
 
-Wire protocol version 14 (the greeting carries which of the two games is being played; poses count only when both
+Wire protocol version 15 (the greeting carries which of the two games is being played; poses count only when both
 play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
-weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
-host's world, bit 3: in a conversation). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
+weapon is drawn, a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
+host's world, bit 3: in a conversation, bit 4: poisoned) and for the party panel the face (HEADS.GR), class, character
+level, mana (now and most) and the object in the weapon hand. `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
 place; in the second game the record's shared bytes, each as its value and a mask of the bits that changed); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
@@ -141,6 +142,7 @@ home, talked-to, ally, hunger, where the script sent it, and its things as 8-byt
 | Death | if nobody revives in time the game's own death follows: killed by the castle's people on level 1 the player wakes in the jail (the host's world calms the guards and moves Lord British to the cell), below level 8 the blackrock gem wakes the player on level 5 and the other follows, otherwise the end |
 | Timer triggers | only the host runs them, near either player (floors that rise and fall, moving things) |
 | Appearance | the same screen on this game's creation book (its lit buttons swapped in, as its creation does); any of its creatures with walking pictures |
+| Party panel | as in the first game, with this game's faces and object pictures |
 | Quests and variables | live, from the record in `PLAYER.DAT`: quests (bit by bit, four to a byte), quest bytes, variables, moonstones, the Armageddon bit and X clocks 1 to 15 go to the other the moment either player changes them; changes to different bits of one byte at the same moment both stay. The time of day (X clock 0) is the host's (`CoopState`) |
 | Map notes | one set, as in the first game; the page keeps the game's own notes |
 | Levers and switches | as in the first game (this game's wall switches); both use one, the levels must match |
@@ -231,7 +233,8 @@ and the host must draw it in the chosen look; both games), `quests` (both set qu
 moment, in the second game bits of one byte; both must end with all of them), `talk` (the client talks to the nearest
 creature with a conversation, gives it a torch and ends the talk; the host's creature and the conversation's memory
 must match), `travel` (second game: the host takes the blackrock gem to the Prison Tower, the client follows and knows
-that world as visited). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+that world as visited), `party` (the host takes a longsword, fights, loses health and is poisoned; the client's party
+panel must show all of it, its card shown as with the pointer on the face; both games). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one
@@ -272,6 +275,8 @@ Lessons that cost a run each:
   player: run on both machines they fight each other through the tile feed. Only the host runs them, near either player.
 - The second game keeps four quests to a byte: copying a changed byte whole undoes the other player's change to a
   neighbouring quest made at the same moment. Send the bits that changed, with their mask.
+- The fist (object 15) has no real picture: the first game's is the word "Fist", the second game's is empty. Show
+  nothing for bare hands.
 - A conversation can end in the frame it opens (the script says its piece and stops) while its screen still shows the
   text: the session's end, not the screen, is the conversation's end.
 - A player who arrives on a level before the host does can already change it (the gem's blood stain is placed in the

@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 14;
+        public const ushort Version = 15;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -95,6 +95,18 @@ namespace UWCoop
 
             // Bit 3: this player is in a conversation; creatures leave them be meanwhile.
             public bool Talking => (Flags & 8) != 0;
+
+            // Bit 4: this player's character is poisoned (the game's flask turns green).
+            public bool Poisoned => (Flags & 16) != 0;
+
+            // The party panel's: the face (HEADS.GR), class, character level, mana, and the object in the weapon hand (the
+            // fist when it is empty).
+            public byte Portrait;
+            public byte CharacterClass;
+            public byte CharacterLevel;
+            public ushort Mana;
+            public ushort MaxMana;
+            public ushort Weapon;
         }
 
         // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
@@ -202,6 +214,12 @@ namespace UWCoop
                 w.Write(pOPose.WeaponDrawn);
                 w.Write(pOPose.Flags);
                 w.Write(pOPose.MaxHitPoints);
+                w.Write(pOPose.Portrait);
+                w.Write(pOPose.CharacterClass);
+                w.Write(pOPose.CharacterLevel);
+                w.Write(pOPose.Mana);
+                w.Write(pOPose.MaxMana);
+                w.Write(pOPose.Weapon);
             });
         }
 
@@ -225,6 +243,12 @@ namespace UWCoop
                 lOPose.WeaponDrawn = r.ReadBoolean();
                 lOPose.Flags = r.ReadByte();
                 lOPose.MaxHitPoints = r.ReadUInt16();
+                lOPose.Portrait = r.ReadByte();
+                lOPose.CharacterClass = r.ReadByte();
+                lOPose.CharacterLevel = r.ReadByte();
+                lOPose.Mana = r.ReadUInt16();
+                lOPose.MaxMana = r.ReadUInt16();
+                lOPose.Weapon = r.ReadUInt16();
             });
 
             pOPose = lOPose;

@@ -127,6 +127,85 @@ namespace UWCoop
             }
         }
 
+        // The character's face in HEADS.GR, as the conversation shows it: body + 5 for a woman.
+        public static int Portrait
+        {
+            get
+            {
+                if (IsUw2)
+                {
+                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+                    return lOFile != null ? UWPlayerRecordUw2.BodyPortrait(lOFile) : 0;
+                }
+
+                return UWConversationLayout.PlayerPortrait(fFirstPlayer());
+            }
+        }
+
+        // The class, 0 to 7 (string block 2 from UWStringIds.ClassNameBase); -1 before there is one.
+        public static int CharacterClass
+        {
+            get
+            {
+                if (IsUw2)
+                {
+                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+                    return lOFile != null ? UWPlayerRecordUw2.CharacterClass(lOFile) : -1;
+                }
+
+                UWPlayerData lOPlayer = fFirstPlayer();
+
+                return lOPlayer != null ? lOPlayer.CharacterClass : -1;
+            }
+        }
+
+        private static UWPlayerData fFirstPlayer()
+        {
+            UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+            return lOLoader != null && lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.InitialPlayer : null;
+        }
+
+        // The player's inventory and its weapon hand's slot, as the game's attack takes it (8 minus the handedness bit); null
+        // before there is one.
+        public static UWInventoryModel WeaponHand(out UWArmorItemMap.BodySlot peSlot)
+        {
+            peSlot = UWArmorItemMap.BodySlot.RightHandSlot;
+
+            if (IsUw2)
+            {
+                UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+                if (lOScreen == null)
+                    return null;
+
+                peSlot = UWInventoryModel.FromSavegameSlot(lOScreen.WeaponHandSlot);
+
+                return lOScreen.Inventory;
+            }
+
+            UWInventoryModel lOModel = UWScene.Inventory != null ? UWScene.Inventory.Model : null;
+
+            if (lOModel != null)
+                peSlot = UWArmourProtection.GetWeaponSlot(lOModel.IsLeftHanded);
+
+            return lOModel;
+        }
+
+        // What the weapon hand holds (the fist, object 15, when it is empty).
+        public static int WeaponInHand
+        {
+            get
+            {
+                UWInventoryModel lOInventory = WeaponHand(out UWArmorItemMap.BodySlot leSlot);
+                UWObject lOItem = lOInventory != null ? lOInventory.GetEquipped(leSlot) : null;
+
+                return lOItem != null ? lOItem.ID : UWCombat.FistObjectId;
+            }
+        }
+
         public static bool WeaponDrawn
         {
             get

@@ -8,25 +8,25 @@ namespace UWCoop
     // The co-op text on screen, in the game's own font (font5x6p, the one of the message scroll) drawn the way the game
     // draws it: UWTextTextures makes the pictures, which sit on a classic 320x200 canvas fitted to the window like the
     // game's own screens. No engine font is used anywhere. Each line has a black copy one pixel down and right for
-    // legibility over the picture.
+    // legibility over the picture. The party panel (CoopPartyPanel) sits on the same canvas, top left in the view.
     public sealed class CoopHud
     {
-        // Where the lines go, in the classic screen's pixels. The 3D view is about 52..226 across and 20..130 down in the
+        // Where things go, in the classic screen's pixels. The 3D view is about 52..226 across and 20..130 down in the
         // first game, 16..224 across and 17..144 down in the second.
-        private static int ViewLeft => CoopGame.IsUw2 ? 16 : 52;
-        private static int ViewWidth => CoopGame.IsUw2 ? 208 : 174;
-        private static int StatusLeft => ViewLeft + 2;
-        private static int StatusTop => CoopGame.IsUw2 ? 19 : 22;
+        public static int ViewLeft => CoopGame.IsUw2 ? 16 : 52;
+        public static int ViewWidth => CoopGame.IsUw2 ? 208 : 174;
+        public static int StatusLeft => ViewLeft + 2;
+        public static int StatusTop => CoopGame.IsUw2 ? 19 : 22;
         private static int ChatTop => CoopGame.IsUw2 ? 134 : 124;
-        private const int NoticeTop = 52;
+        private static int NoticeTop => CoopGame.IsUw2 ? 88 : 80;
         private const int TextWidth = 170;
 
-        private static readonly Color32 Yellow = new Color32(252, 224, 96, 255);
-        private static readonly Color32 Coral = new Color32(252, 120, 96, 255);
-        private static readonly Color32 White = new Color32(255, 255, 255, 255);
+        public static readonly Color32 Yellow = new Color32(252, 224, 96, 255);
+        public static readonly Color32 Coral = new Color32(252, 120, 96, 255);
+        public static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static readonly Color32 Shadow = new Color32(0, 0, 0, 255);
 
-        private sealed class Line
+        public sealed class Line
         {
             public RawImage Image;
             public RawImage Back;
@@ -39,9 +39,12 @@ namespace UWCoop
         private Line mOStatus;
         private Line mONotice;
         private Line mOChat;
+        private CoopPartyPanel mOParty;
 
-        // Shows what is given; an empty list hides that line. Call every frame while in the dungeon, or Hide.
-        public void Show(UWLevelLoader pOLoader, IReadOnlyList<string> pOStatus, IReadOnlyList<string> pONotice, bool pbNoticeAlarm, string psChat)
+        // Shows what is given; an empty list hides that line, an empty party the panel. Call every frame while in the
+        // dungeon, or Hide.
+        public void Show(UWLevelLoader pOLoader, IReadOnlyList<string> pOStatus, IReadOnlyList<CoopPartyMember> pOParty, IReadOnlyList<string> pONotice,
+            bool pbNoticeAlarm, string psChat)
         {
             UWFont lOFont = pOLoader != null && pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Fonts.Get(UWFonts.FontType.Normal) : null;
 
@@ -55,15 +58,18 @@ namespace UWCoop
             fEnsure();
             mOCanvas.enabled = true;
 
-            fSet(mOStatus, lOFont, pOStatus, Yellow, StatusLeft, StatusTop, false);
-            fSet(mONotice, lOFont, pONotice, pbNoticeAlarm ? Coral : Yellow, ViewLeft + ((ViewWidth - TextWidth) / 2), NoticeTop, true);
+            // Under the panel, the status lines (a hint, the join) - unless the pointer's card lies there.
+            int liPanel = mOParty.Show(pOLoader, lOFont, pOParty);
+
+            SetLine(mOStatus, lOFont, mOParty.CardShown ? null : pOStatus, Yellow, StatusLeft, StatusTop + liPanel, false);
+            SetLine(mONotice, lOFont, pONotice, pbNoticeAlarm ? Coral : Yellow, ViewLeft + ((ViewWidth - TextWidth) / 2), NoticeTop, true);
 
             List<string> lsChat = null;
 
             if (!string.IsNullOrEmpty(psChat))
                 lsChat = new List<string> { fTail(lOFont, psChat, TextWidth) };
 
-            fSet(mOChat, lOFont, lsChat, White, StatusLeft, ChatTop, false);
+            SetLine(mOChat, lOFont, lsChat, White, StatusLeft, ChatTop, false);
         }
 
         public void Hide()
@@ -74,14 +80,18 @@ namespace UWCoop
 
         public void Destroy()
         {
-            fRelease(mOStatus);
-            fRelease(mONotice);
-            fRelease(mOChat);
+            ReleaseLine(mOStatus);
+            ReleaseLine(mONotice);
+            ReleaseLine(mOChat);
+
+            if (mOParty != null)
+                mOParty.Destroy();
 
             if (mOCanvas != null)
                 Object.Destroy(mOCanvas.gameObject);
 
             mOCanvas = null;
+            mOParty = null;
         }
 
         private void fEnsure()
@@ -92,21 +102,23 @@ namespace UWCoop
             mOCanvas = UWUiKit.CreateClassicCanvas(null, "CoopHud", 900);
             Object.DontDestroyOnLoad(mOCanvas.gameObject);
             mOFrame = UWUiKit.CreateClassicFrame(mOCanvas.transform, "Frame");
-            mOStatus = fMakeLine("Status");
-            mONotice = fMakeLine("Notice");
-            mOChat = fMakeLine("Chat");
+            mOStatus = MakeLine(mOFrame, "Status");
+            mONotice = MakeLine(mOFrame, "Notice");
+            mOChat = MakeLine(mOFrame, "Chat");
+            mOParty = new CoopPartyPanel(mOFrame);
         }
 
-        private Line fMakeLine(string psName)
+        public static Line MakeLine(RectTransform pOFrame, string psName)
         {
-            return new Line { Back = fMakeImage(psName + "Shadow"), Image = fMakeImage(psName) };
+            return new Line { Back = MakeImage(pOFrame, psName + "Shadow"), Image = MakeImage(pOFrame, psName) };
         }
 
-        private RawImage fMakeImage(string psName)
+        // A picture placed by its top left corner in the classic screen's pixels (Place).
+        public static RawImage MakeImage(RectTransform pOFrame, string psName)
         {
             GameObject lOObject = new GameObject(psName, typeof(RectTransform), typeof(RawImage));
 
-            lOObject.transform.SetParent(mOFrame, false);
+            lOObject.transform.SetParent(pOFrame, false);
 
             RectTransform lORect = (RectTransform)lOObject.transform;
 
@@ -122,14 +134,19 @@ namespace UWCoop
             return lOImage;
         }
 
-        private static void fSet(Line pOLine, UWFont pOFont, IReadOnlyList<string> pOLines, Color32 pOColour, int piLeft, int piTop, bool pbCentred)
+        public static void Place(RawImage pOImage, int piLeft, int piTop, int piWidth, int piHeight)
+        {
+            ((RectTransform)pOImage.transform).sizeDelta = new Vector2(piWidth, piHeight);
+            ((RectTransform)pOImage.transform).anchoredPosition = new Vector2(piLeft, -piTop);
+        }
+
+        public static void SetLine(Line pOLine, UWFont pOFont, IReadOnlyList<string> pOLines, Color32 pOColour, int piLeft, int piTop, bool pbCentred)
         {
             if (pOLines == null || pOLines.Count == 0)
             {
                 pOLine.Image.enabled = false;
                 pOLine.Back.enabled = false;
-                pOLine.Slot.Release();
-                pOLine.BackSlot.Release();
+                ReleaseLine(pOLine);
 
                 return;
             }
@@ -137,7 +154,7 @@ namespace UWCoop
             int liWidth = 1;
 
             foreach (string lsLine in pOLines)
-                liWidth = Mathf.Max(liWidth, pOFont.MeasureText(lsLine, 0, UWFontRenderer.CharacterSpacing));
+                liWidth = Mathf.Max(liWidth, MeasureText(pOFont, lsLine));
 
             if (pbCentred)
                 liWidth = Mathf.Max(liWidth, TextWidth);
@@ -151,6 +168,11 @@ namespace UWCoop
                 piLeft + 1, piTop + 1);
         }
 
+        public static int MeasureText(UWFont pOFont, string psText)
+        {
+            return pOFont.MeasureText(psText, 0, UWFontRenderer.CharacterSpacing);
+        }
+
         private static void fPicture(RawImage pOImage, UWTextTextures.Handle pOHandle, int piLeft, int piTop)
         {
             if (pOHandle == null || pOHandle.Texture == null)
@@ -161,12 +183,11 @@ namespace UWCoop
             }
 
             pOImage.texture = pOHandle.Texture;
-            ((RectTransform)pOImage.transform).sizeDelta = new Vector2(pOHandle.Texture.width, pOHandle.Texture.height);
-            ((RectTransform)pOImage.transform).anchoredPosition = new Vector2(piLeft, -piTop);
+            Place(pOImage, piLeft, piTop, pOHandle.Texture.width, pOHandle.Texture.height);
             pOImage.enabled = true;
         }
 
-        private static void fRelease(Line pOLine)
+        public static void ReleaseLine(Line pOLine)
         {
             if (pOLine == null)
                 return;
@@ -180,7 +201,7 @@ namespace UWCoop
         {
             string lsShown = psText;
 
-            while (lsShown.Length > 1 && pOFont.MeasureText(lsShown, 0, UWFontRenderer.CharacterSpacing) > piWidth)
+            while (lsShown.Length > 1 && MeasureText(pOFont, lsShown) > piWidth)
                 lsShown = lsShown.Substring(1);
 
             return lsShown;

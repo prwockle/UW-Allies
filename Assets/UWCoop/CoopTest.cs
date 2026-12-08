@@ -106,6 +106,7 @@ namespace UWCoop
                 fQuestScenario();
                 fTalkScenario(mOSession.Loader);
                 fTravelScenario(mOSession.Loader);
+                fPartyScenario(mOSession.Loader);
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
@@ -1917,6 +1918,90 @@ namespace UWCoop
 
         private float mfTravelBoth = -1f;
 
+        private int miPartyStep;
+        private float mfPartySince = -1f;
+        private float mfPartyAt;
+
+        // -coop-party: 8 s after both are in one world the host takes a longsword into its weapon hand, goes to fight, drops
+        // to 60 % of its health and is poisoned; 4 s later both log the other player as their panel has them, the client
+        // with the card shown as with the pointer on the face; the shots follow 3 s later (fShot).
+        private void fPartyScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Party || miPartyStep >= 2 || pOLoader.CurrentLevel == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfPartySince = -1f;
+
+                return;
+            }
+
+            if (mfPartySince < 0f)
+                mfPartySince = Time.unscaledTime;
+
+            if (miPartyStep == 0 && Time.unscaledTime - mfPartySince > 8f)
+            {
+                miPartyStep = 1;
+                mfPartyAt = Time.unscaledTime;
+
+                if (mOSession.IsHost)
+                    fArmAndHurt(pOLoader);
+            }
+            else if (miPartyStep == 1 && Time.unscaledTime - mfPartyAt > 4f)
+            {
+                miPartyStep = 2;
+                mfPartyAt = Time.unscaledTime;
+
+                if (!mOSession.IsHost)
+                    CoopPartyPanel.CardForTest = true;
+
+                CoopProtocol.Pose lOPose = mOSession.Remote;
+
+                Debug.Log("[Coop] scenario: party: " + mOSession.PeerName + (mOSession.HasRemote ? " has face " + lOPose.Portrait + ", class " + lOPose.CharacterClass
+                    + " level " + lOPose.CharacterLevel + ", in hand 0x" + lOPose.Weapon.ToString("X2") + ", fighting " + lOPose.WeaponDrawn + ", health "
+                    + lOPose.HitPoints + "/" + lOPose.MaxHitPoints + ", poisoned " + lOPose.Poisoned + ", mana " + lOPose.Mana + "/" + lOPose.MaxMana : " sends no pose"));
+            }
+        }
+
+        // A longsword in the weapon hand (made as a trade makes things: a number of its own among the static slots), the
+        // fight command, 60 % of the health and a poisoning of 3.
+        private static void fArmAndHurt(UWLevelLoader pOLoader)
+        {
+            const int Longsword = 0x05;
+            UWInventoryModel lOInventory = CoopGame.WeaponHand(out UWArmorItemMap.BodySlot leSlot);
+            UWObject lOSword = UWObjectFactory.Create(Longsword, pOLoader.UWDataImporter);
+            bool lbHeld = false;
+
+            if (lOInventory != null && lOSword != null)
+            {
+                lOSword.WasSpawned = true;
+                lOSword.SlotIndex = pOLoader.CurrentLevel.TakeStaticSlot();
+                lOSword.Link = 0;
+                lbHeld = lOInventory.TryEquip(lOSword, leSlot, out UWObject _);
+            }
+
+            if (CoopGame.IsUw2)
+            {
+                System.Reflection.PropertyInfo lOCommand = typeof(UWGameScreenUw2).GetProperty("Command", BindingFlags.Static | BindingFlags.Public);
+
+                if (lOCommand != null && lOCommand.GetSetMethod(true) != null)
+                    lOCommand.GetSetMethod(true).Invoke(null, new object[] { UWGameScreenUw2.CommandEnum.Fight });
+            }
+            else if (UWScene.Interaction != null)
+            {
+                UWScene.Interaction.IsCombatModeActive = true;
+            }
+
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+            if (lOVitals != null)
+                lOVitals.ApplyConversationValues(lOVitals.Hunger, Mathf.Max(1, lOVitals.MaxHP * 6 / 10), lOVitals.CurrentMana, 3);
+
+            Debug.Log("[Coop] scenario: the host holds a longsword (" + lbHeld + "), fights (" + CoopGame.WeaponDrawn + "), health "
+                + (lOVitals != null ? lOVitals.CurrentHP + "/" + lOVitals.MaxHP + ", poison " + lOVitals.Poison : "?") + ", in hand 0x" + CoopGame.WeaponInHand.ToString("X2"));
+        }
+
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
         // event, the same path as a killing blow).
         private bool mbDownDone;
@@ -2057,7 +2142,9 @@ namespace UWCoop
             bool lbDownShot = mOSession.Down.IsDown ? Time.unscaledTime - mOSession.Down.DownSince > 1.5f
                 : mfRemoteDownSeen >= 0f && Time.unscaledTime - mfRemoteDownSeen > 1.5f;
 
-            bool lbReady = mOOptions.Throw
+            bool lbReady = mOOptions.Party
+                ? miPartyStep >= 2 && Time.unscaledTime - mfPartyAt > 3f
+                : mOOptions.Throw
                 ? mOSession.Flights.InTheAir > 0
                 : mOOptions.Notes
                 ? miNoteStep == 3

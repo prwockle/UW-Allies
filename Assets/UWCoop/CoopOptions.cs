@@ -47,6 +47,8 @@ namespace UWCoop
     //   -coop-talk                 the client talks to the nearest creature with a conversation, gives it a torch as a
     //                              trade would and ends the talk; the host logs that creature
     //   -coop-travel               second game: the host goes through the blackrock gem's first facet (the Prison Tower)
+    //   -coop-party                the host takes a longsword in hand, fights, loses health and is poisoned; the client
+    //                              shows the party panel's card (as with the pointer on the face) for the shot
     //                              the way its trip does; the client must follow and know the world as visited
     //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
@@ -106,6 +108,7 @@ namespace UWCoop
         public bool Quests;
         public bool Talk;
         public bool Travel;
+        public bool Party;
         public bool Slots;
         public bool Items;
         public bool Pace;
@@ -121,7 +124,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -208,6 +211,7 @@ namespace UWCoop
             lOOptions.Quests = fHas(pyArgs, "-coop-quests");
             lOOptions.Talk = fHas(pyArgs, "-coop-talk");
             lOOptions.Travel = fHas(pyArgs, "-coop-travel");
+            lOOptions.Party = fHas(pyArgs, "-coop-party");
             lOOptions.Slots = fHas(pyArgs, "-coop-slots");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");

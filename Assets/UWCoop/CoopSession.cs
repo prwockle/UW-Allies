@@ -386,6 +386,7 @@ namespace UWCoop
                         PeerGame = string.Empty;
                         RemoteLook = null;
                         mbLookSent = false;
+                        mbRemoteKnown = false;
                         fResendAll();
                         fSendHello();
                         Debug.Log("[Coop] connection up, hello sent");
@@ -395,6 +396,7 @@ namespace UWCoop
                         Debug.Log("[Coop] connection down" + (PeerName.Length > 0 ? " (" + PeerName + " left)" : string.Empty));
                         HelloOk = false;
                         HasRemote = false;
+                        mbRemoteKnown = false;
                         PeerName = string.Empty;
                         RemoteLook = null;
                         mbLookSent = false;
@@ -439,6 +441,7 @@ namespace UWCoop
 
                             Remote = lOPose;
                             HasRemote = true;
+                            mbRemoteKnown = true;
                             mfRemoteLastRx = Time.unscaledTime;
                         }
 
@@ -713,7 +716,14 @@ namespace UWCoop
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOVitals.CurrentHP, 0, ushort.MaxValue);
                 pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOVitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = CoopGame.WeaponDrawn;
-                pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0) | (CoopGame.IsTalking ? 8 : 0));
+                pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0) | (CoopGame.IsTalking ? 8 : 0)
+                    | (lOVitals.Poison > 0 ? 16 : 0));
+                pOPose.Portrait = (byte)Mathf.Clamp(CoopGame.Portrait, 0, 255);
+                pOPose.CharacterClass = (byte)Mathf.Clamp(CoopGame.CharacterClass, 0, 255);
+                pOPose.CharacterLevel = (byte)Mathf.Clamp(lOVitals.Level, 0, 255);
+                pOPose.Mana = (ushort)Mathf.Clamp(lOVitals.CurrentMana, 0, ushort.MaxValue);
+                pOPose.MaxMana = (ushort)Mathf.Clamp(lOVitals.MaxMana, 0, ushort.MaxValue);
+                pOPose.Weapon = (ushort)Mathf.Clamp(CoopGame.WeaponInHand, 0, ushort.MaxValue);
             }
 
             LocalFeet = lOFeet;
@@ -1154,9 +1164,18 @@ namespace UWCoop
         private readonly List<string> mlsNotice = new List<string>();
         private readonly CoopHud mOHud = new CoopHud();
 
+        private readonly List<CoopPartyMember> mOParty = new List<CoopPartyMember>();
+        private readonly CoopPartyMember mOPartner = new CoopPartyMember();
+
+        // A pose came since the link was made: the party panel has someone to show, grey while poses stop.
+        private bool mbRemoteKnown;
+
+        private const float KeyHintSeconds = 60f;
+
         private void fHudText()
         {
             mlsStatus.Clear();
+            mOParty.Clear();
 
             switch (Net.State)
             {
@@ -1182,9 +1201,24 @@ namespace UWCoop
                     }
                     else
                     {
-                        mlsStatus.Add(PeerName + (HasRemote ? ", level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP"
-                            + (Remote.Downed ? " DOWN" : string.Empty) : string.Empty));
-                        mlsStatus.Add(!IsHost && InGame && !Join.InWorld ? "Joining " + PeerName + "'s world..." : Options.ChatKey + ": chat, " + Options.LookKey + ": looks");
+                        // Once a pose came the party panel shows the other player; the keys are told for a minute.
+                        if (mbRemoteKnown)
+                        {
+                            mOPartner.Name = PeerName;
+                            mOPartner.Pose = Remote;
+                            mOPartner.Here = HasRemote;
+                            mOPartner.SameLevel = Loader != null && Remote.Level == Loader.CurrentLevelIndex;
+                            mOParty.Add(mOPartner);
+                        }
+                        else
+                        {
+                            mlsStatus.Add(PeerName);
+                        }
+
+                        if (!IsHost && InGame && !Join.InWorld)
+                            mlsStatus.Add("Joining " + PeerName + "'s world...");
+                        else if (!mbRemoteKnown || Time.unscaledTime - RemoteSince < KeyHintSeconds)
+                            mlsStatus.Add(Options.ChatKey + ": chat, " + Options.LookKey + ": looks");
                     }
 
                     break;
@@ -1211,8 +1245,10 @@ namespace UWCoop
 
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
 
-            // The status text would lie across the open map.
-            mOHud.Show(Loader, Options.NoHud || CoopGame.IsMapOpen ? null : mlsStatus, mlsNotice, Down.IsDown, lsChat);
+            // The status text and the panel would lie across the open map, or the conversation's own pictures.
+            bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking;
+
+            mOHud.Show(Loader, lbCovered ? null : mlsStatus, lbCovered ? null : mOParty, mlsNotice, Down.IsDown, lsChat);
         }
     }
 }
