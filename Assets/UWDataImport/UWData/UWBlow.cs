@@ -344,7 +344,11 @@ namespace UWDataImport.UWData
 					if (pOBlow.StrikesPlayerOnly || !pIBodies.CreatureTakesBlows(pOTarget))
 						return;
 
-					pIBodies.DamageBody(pOTarget, pOBlow.Amount, pOBlow.DamageType, pOBlow.Attacker);
+					// Co-op: the host's damage-dealt dial on a player's blow.
+					int liAmount = pOBlow.Attacker == UWCritterBrain.PlayerIndex && UWCoopHooks.ScaleDamageDealt != null
+						? UWCoopHooks.ScaleDamageDealt(pOBlow.Amount) : pOBlow.Amount;
+
+					pIBodies.DamageBody(pOTarget, liAmount, pOBlow.DamageType, pOBlow.Attacker);
 
 					return;
 

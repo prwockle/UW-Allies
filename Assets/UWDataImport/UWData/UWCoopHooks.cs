@@ -48,6 +48,21 @@ namespace UWDataImport.UWData
 		// triggers count as near.
 		public static Func<UWTilePos?> OtherPlayerTile;
 
+		// The other player's body (UWMobileWorld.OtherPlayerIndex) added to a square's bodies (x, y) when it stands there:
+		// the scans of the cores that move this machine's player and its creatures (those with a pass test) meet it, so
+		// nobody walks through the other player. Adding nothing: nobody else is solid.
+		public static Action<int, int, System.Collections.Generic.List<UWMotionBody>> AddOtherPlayer;
+
+		// The host's damage dials (x1.00 is the original): a player's blow on a creature (the amount before the creature's
+		// own resistances), and damage to this machine's player (after the armour and the halving, before the proof).
+		public static Func<int, int> ScaleDamageDealt;
+		public static Func<int, int> ScaleDamageTaken;
+
+		// Heal Other: whether a heal the player casts with the runes goes to the other player standing right in front, and
+		// that heal (the hit points rolled, or a full heal) sent to them.
+		public static Func<bool> HealGoesToOther;
+		public static Action<int, bool> HealOther;
+
 		// The level loader made the object lists' edit object of a new level build, before anything is placed through it.
 		public static Action<UWWorldEdit> WorldEditMade;
 

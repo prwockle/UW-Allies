@@ -42,6 +42,7 @@ namespace UWCoop
         private CoopPartyPanel mOParty;
         private CoopAskBox mOAsk;
         private CoopMapMark mOMapMark;
+        private CoopFlare mOFlare;
 
         // A question to this player (CoopRest's), null while there is none: the question and its two answers.
         public sealed class Question
@@ -109,6 +110,26 @@ namespace UWCoop
             mOMapMark.Show(pOLoader, lOFont, psName, pfX, pfZ, piLevelIndex);
         }
 
+        // The caller's name and distance in the 3D view (CoopFlare), or none with a null name. Call after Show, each frame.
+        public void ShowFlare(UWLevelLoader pOLoader, string psName, Vector3 pOHead, int piSquares)
+        {
+            UWFont lOFont = pOLoader != null && pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Fonts.Get(UWFonts.FontType.Normal) : null;
+
+            if (mOFlare == null)
+                return;
+
+            if (psName == null || lOFont == null || !lOFont.IsLoaded || mOCanvas == null || !mOCanvas.enabled)
+            {
+                mOFlare.Hide();
+
+                return;
+            }
+
+            mOFlare.Show(lOFont, psName, pOHead, piSquares);
+        }
+
+        public CoopFlare Flare => mOFlare;
+
         // The square the other player's map mark stands on, -1 while none is drawn (for the tests).
         public int MapMarkTileX => mOMapMark != null ? mOMapMark.ShownTileX : -1;
 
@@ -124,6 +145,9 @@ namespace UWCoop
 
             if (mOMapMark != null)
                 mOMapMark.Hide();
+
+            if (mOFlare != null)
+                mOFlare.Hide();
         }
 
         public void Destroy()
@@ -141,6 +165,9 @@ namespace UWCoop
             if (mOMapMark != null)
                 mOMapMark.Destroy();
 
+            if (mOFlare != null)
+                mOFlare.Destroy();
+
             if (mOCanvas != null)
                 Object.Destroy(mOCanvas.gameObject);
 
@@ -148,6 +175,7 @@ namespace UWCoop
             mOParty = null;
             mOAsk = null;
             mOMapMark = null;
+            mOFlare = null;
         }
 
         private void fEnsure()
@@ -164,6 +192,7 @@ namespace UWCoop
             mOParty = new CoopPartyPanel(mOFrame);
             mOAsk = new CoopAskBox(mOFrame);
             mOMapMark = new CoopMapMark(mOFrame);
+            mOFlare = new CoopFlare(mOFrame);
         }
 
         public static Line MakeLine(RectTransform pOFrame, string psName)

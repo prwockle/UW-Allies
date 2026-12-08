@@ -11,10 +11,21 @@ namespace UWCoop
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
     //   -coop-nohud                no status text
+    //   -coop-nosolid              the players walk through each other (they are solid by default)
+    //   -coop-follow yes|glued     client, as DFU Allies' Follow the leader: yes answers the host's questions (party rest, a call
+    //                              to their side, the co-op save) with yes by itself; glued also pulls this player to the
+    //                              host's side whenever they are farther than the tether on one level (default: no)
+    //   -coop-tether SQUARES       how far a glued player may stray from the host (default 8)
+    //   -coop-damage-dealt X       host, as DFU Allies' co-op rules: the players' blows on creatures do X times the damage
+    //                              (0.1 to 10, default 1: the original); the client takes the host's dials
+    //   -coop-damage-taken X       host: the players take X times the damage (0.1 to 10, default 1)
     //   -coop-game uw1|uw2         switch to this game of the two at the start (as the menu bar's Game window does)
     //   -coop-saves FOLDER         save slots of this copy's own (two copies on one PC otherwise share the game's four)
     //   -coop-join-wait SECONDS    client: time in the dungeon before it fetches the host's world (default 2)
-    //   -coop-downed SECONDS      how long a player stays down before really dying (default 60)
+    //   -coop-downed SECONDS      how long a player stays down before really dying (default 60); "forever" or 0: until
+    //                              revived, as long as the other player is there and up
+    //   -coop-respawn              host's rule (DFU Allies' Permadeath RESPAWN): a downed player nobody revives wakes again
+    //                              instead of dying, at the cost of the game's own resurrection (CoopDowned)
     //   -coop-revivekey KEY        hold it next to a downed player to revive them (default R)
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
@@ -60,6 +71,19 @@ namespace UWCoop
     //                              logs the calls it heard and what they said
     //   -coop-goto                 the client types /goto 10 s after both stand on one level and logs how far it stood from
     //                              the host before and after
+    //   -coop-bring                the host types /bring 10 s after both stand on one level; the client's question is shot
+    //                              and answered Go; both log the outcome
+    //   -coop-coopsave             the host saves into slot 2 of its save folder; the client's question is shot and answered
+    //                              Save (needs -coop-saves on both); both log the outcome
+    //   -coop-invisible            this player's pose says invisible, as with the Invisibility spell (the other draws a ghost)
+    //   -coop-solid                client, with -coop-tele 1,0 -coop-face: 10 s after both stand on one level, four of the
+    //                              game's easy steps forward into the host; logs how many were refused and where it stands
+    //   -coop-wipe                 with -coop-coopsave on both: after the co-op save first the client goes down, then the host;
+    //                              the host answers the party's question Go back, and both log how they come back
+    //   -coop-rules                client, with -coop-creature -coop-fight against a host with damage dials: 8 s in, a plain
+    //                              hit of 10 through the game's damage pipeline; logs what it took
+    //   -coop-menu                 host: 10 s after both are in one world, the options panel's hold on the game clock for 2 s;
+    //                              logs whether the world still runs
     //   -coop-levels              10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
@@ -78,15 +102,36 @@ namespace UWCoop
     //   -coop-quit SECONDS         quit after this long
     public sealed class CoopOptions
     {
+        public enum FollowMode
+        {
+            No,
+            Yes,
+            Glued
+        }
+
         public bool Host;
         public int Port = 7777;
         public string JoinHost;
         public string Name = Environment.UserName;
         public Key ChatKey = Key.Y;
         public bool NoHud;
+        public bool NoSolid;
+        public FollowMode Follow;
+        public float TetherSquares = 8f;
+        public int DamageDealtPercent = 100;
+        public int DamageTakenPercent = 100;
+        public bool Rules;
+        public bool Menu;
+
+        // -coop-healother (test): the client is hurt, the host casts a heal at it (CoopTest.fHealScenario).
+        public bool HealOther;
+
+        // -coop-bring-after SECONDS (test): with -coop-bring, how long after both stand in one world the host types /bring.
+        public float BringAfter = 10f;
         public string Game;
         public bool XpKillerOnly;
         public float DownSeconds = 60f;
+        public bool Respawn;
         public string SavesFolder;
         public float JoinWait = 2f;
         public bool WorldChange;
@@ -125,6 +170,11 @@ namespace UWCoop
         public bool Map;
         public bool Call;
         public bool Goto;
+        public bool Bring;
+        public bool CoopSave;
+        public bool Invisible;
+        public bool Solid;
+        public bool Wipe;
         public bool Slots;
         public bool Items;
         public bool Pace;
@@ -140,7 +190,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -180,6 +230,26 @@ namespace UWCoop
                 lOOptions.ChatKey = leKey;
 
             lOOptions.NoHud = fHas(pyArgs, "-coop-nohud");
+            lOOptions.NoSolid = fHas(pyArgs, "-coop-nosolid");
+
+            string lsFollow = fValue(pyArgs, "-coop-follow");
+
+            if (string.Equals(lsFollow, "yes", StringComparison.OrdinalIgnoreCase))
+                lOOptions.Follow = FollowMode.Yes;
+            else if (string.Equals(lsFollow, "glued", StringComparison.OrdinalIgnoreCase))
+                lOOptions.Follow = FollowMode.Glued;
+
+            lOOptions.DamageDealtPercent = fPercent(fValue(pyArgs, "-coop-damage-dealt"));
+            lOOptions.DamageTakenPercent = fPercent(fValue(pyArgs, "-coop-damage-taken"));
+            lOOptions.Rules = fHas(pyArgs, "-coop-rules");
+            lOOptions.Menu = fHas(pyArgs, "-coop-menu");
+            lOOptions.HealOther = fHas(pyArgs, "-coop-healother");
+
+            if (float.TryParse(fValue(pyArgs, "-coop-bring-after"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfBringAfter) && lfBringAfter > 0f)
+                lOOptions.BringAfter = lfBringAfter;
+
+            if (float.TryParse(fValue(pyArgs, "-coop-tether"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfTether) && lfTether >= 1f)
+                lOOptions.TetherSquares = lfTether;
 
             string lsGame = fValue(pyArgs, "-coop-game");
 
@@ -199,8 +269,15 @@ namespace UWCoop
             lOOptions.DownSelf = fHas(pyArgs, "-coop-down");
             lOOptions.AutoRevive = fHas(pyArgs, "-coop-autorevive");
 
-            if (float.TryParse(fValue(pyArgs, "-coop-downed"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfDown) && lfDown > 0f)
+            string lsDowned = fValue(pyArgs, "-coop-downed");
+
+            // "forever" (or 0): a downed player waits for help as long as it takes (DFU Allies' Permadeath NO).
+            if (lsDowned != null && (lsDowned.Equals("forever", StringComparison.OrdinalIgnoreCase) || lsDowned == "0"))
+                lOOptions.DownSeconds = float.PositiveInfinity;
+            else if (float.TryParse(lsDowned, NumberStyles.Float, CultureInfo.InvariantCulture, out float lfDown) && lfDown > 0f)
                 lOOptions.DownSeconds = lfDown;
+
+            lOOptions.Respawn = fHas(pyArgs, "-coop-respawn");
 
             string lsReviveKey = fValue(pyArgs, "-coop-revivekey");
 
@@ -238,6 +315,11 @@ namespace UWCoop
             lOOptions.Map = fHas(pyArgs, "-coop-map");
             lOOptions.Call = fHas(pyArgs, "-coop-call");
             lOOptions.Goto = fHas(pyArgs, "-coop-goto");
+            lOOptions.Bring = fHas(pyArgs, "-coop-bring");
+            lOOptions.CoopSave = fHas(pyArgs, "-coop-coopsave");
+            lOOptions.Invisible = fHas(pyArgs, "-coop-invisible");
+            lOOptions.Solid = fHas(pyArgs, "-coop-solid");
+            lOOptions.Wipe = fHas(pyArgs, "-coop-wipe");
             lOOptions.Slots = fHas(pyArgs, "-coop-slots");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");
@@ -343,6 +425,15 @@ namespace UWCoop
             }
 
             return null;
+        }
+
+        // A damage dial (a factor, 0.1 to 10) in percent; 100 when there is none.
+        private static int fPercent(string psValue)
+        {
+            if (!float.TryParse(psValue, NumberStyles.Float, CultureInfo.InvariantCulture, out float lfFactor) || float.IsNaN(lfFactor))
+                return 100;
+
+            return (int)Math.Round(Math.Min(Math.Max(lfFactor, 0.1f), 10f) * 100f);
         }
     }
 }

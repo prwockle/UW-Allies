@@ -272,6 +272,9 @@ namespace UWCoop
             if (lOPose.Talking)
                 return "talking";
 
+            if (lOPose.Invisible)
+                return "invisible";
+
             if (lOPose.Poisoned)
             {
                 pOColour = CoopHud.Coral;

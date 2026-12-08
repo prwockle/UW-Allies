@@ -271,6 +271,70 @@ namespace UWCoop
 
         // ------------------------------------------------------------------ the colours on the palette
 
+        // An invisible player, as the game draws its ghosts: every colour of the figure goes to one of the game's own
+        // see-through slots (UWTransparencyTables; the first game's 0xFB darkens what lies behind, 0xFC brightens it, the
+        // second game's five from 0xF9 tint it). The light colours take the brightest table, the dark ones (the outline)
+        // the darkest, so a pale shimmer with a dark edge shows where they stand. Which table is which is measured on
+        // the data (TryGetBlend), not assumed. Null without the tables.
+        public static byte[] Ghost(DataImport pOData, UWPalette pOPalette)
+        {
+            if (pOData == null || pOPalette == null || pOData.TransparencyTables == null || !pOData.TransparencyTables.IsLoaded)
+                return null;
+
+            int liBright = -1;
+            int liDark = -1;
+            int liBrightest = -1;
+            int liDarkest = int.MaxValue;
+
+            for (int liSlot = 0xF0; liSlot < 0x100; liSlot++)
+            {
+                if (!UWTransparencyTables.TryGetFadeTable(liSlot, out UWTransparencyTables.FadeTable leTable)
+                    || !pOData.TransparencyTables.TryGetBlend(leTable, pOPalette, out UWColor32 lOBlend, out float _))
+                    continue;
+
+                // Neutral tables only: a tint toward red, green or blue would colour the ghost.
+                int liSpread = Mathf.Max(lOBlend.R, Mathf.Max(lOBlend.G, lOBlend.B)) - Mathf.Min(lOBlend.R, Mathf.Min(lOBlend.G, lOBlend.B));
+                int liLight = (lOBlend.R * 30 + lOBlend.G * 59 + lOBlend.B * 11) / 100;
+
+                if (liSpread > 48)
+                    continue;
+
+                if (liLight > liBrightest)
+                {
+                    liBrightest = liLight;
+                    liBright = liSlot;
+                }
+
+                if (liLight < liDarkest)
+                {
+                    liDarkest = liLight;
+                    liDark = liSlot;
+                }
+            }
+
+            if (liBright < 0)
+                return null;
+
+            if (liDark < 0)
+                liDark = liBright;
+
+            byte[] lyMap = new byte[256];
+
+            for (int liSlot = 0; liSlot < 256; liSlot++)
+            {
+                lyMap[liSlot] = (byte)liSlot;
+
+                if (!fIsColour(pOPalette, liSlot))
+                    continue;
+
+                int liLight = (pOPalette.Red[liSlot] * 30 + pOPalette.Green[liSlot] * 59 + pOPalette.Blue[liSlot] * 11) / 100;
+
+                lyMap[liSlot] = (byte)(liLight < 40 ? liDark : liBright);
+            }
+
+            return lyMap;
+        }
+
         // Palette slot to palette slot for the tints; null when there is none. The transparent slot, the transparency
         // marker and the slots of the see-through tables (ghosts) stay as they are, and nothing opaque goes to them.
         public static byte[] Recolour(UWPalette pOPalette, Color32[] pOTints)

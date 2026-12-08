@@ -488,6 +488,17 @@ namespace UWDataImport.UWData
 
 			if (pOSpell.MajorClass == HealMajorClass)
 			{
+				// Co-op: a heal cast with the runes (not an item's) goes to the other player standing right in front of the
+				// caster, as DFU Allies' Heal Other; the caster is not healed and reads no "You feel better".
+				if (!pbFromObject && pIHost.HasPlayer && !pIHost.Cast.ByCreature && UWCoopHooks.HealGoesToOther != null && UWCoopHooks.HealGoesToOther())
+				{
+					bool lbFull = liMinor == FullHealMinorClass;
+
+					UWCoopHooks.HealOther?.Invoke(lbFull ? 0 : fRollHeal(liMinor), lbFull);
+
+					return true;
+				}
+
 				fHeal(liMinor, pIHost);
 
 				if (pIHost.HasPlayer && pIHost.World != null && pIHost.World.Session.Game.Magic.HealedString >= 0)
@@ -643,12 +654,18 @@ namespace UWDataImport.UWData
 				return;
 			}
 
+			pIHost.Heal(fRollHeal(piMinorClass));
+		}
+
+		// As many rolls of a d8 as the minor class says.
+		private static int fRollHeal(int piMinorClass)
+		{
 			int liAmount = 0;
 
 			for (int liDie = 0; liDie < piMinorClass; liDie++)
 				liAmount += UWRandom.Next(1, 9);
 
-			pIHost.Heal(liAmount);
+			return liAmount;
 		}
 
 		/// <summary>

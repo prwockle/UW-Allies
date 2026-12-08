@@ -535,6 +535,10 @@ namespace UWDataImport.UWData
 				? UWCritterCombat.HalveOnEasy(liAfterArmour, pOVitals.IsEasyDifficulty)
 				: liAfterArmour;
 
+			// Co-op: the host's damage-taken dial.
+			if (UWCoopHooks.ScaleDamageTaken != null)
+				liAfterEasy = UWCoopHooks.ScaleDamageTaken(liAfterEasy);
+
 			int liApplied = 0;
 			bool lbResisted = false;
 			bool lbDied = false;

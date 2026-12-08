@@ -112,6 +112,14 @@ namespace UWCoop
                 fMapScenario(mOSession.Loader);
                 fCallScenario();
                 fGotoScenario();
+                fSolidScenario();
+                fFollowReport();
+                fBringScenario();
+                fCoopSaveScenario();
+                fWipeScenario();
+                fRulesScenario();
+                fMenuScenario();
+                fHealScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
@@ -2230,7 +2238,9 @@ namespace UWCoop
                 if (!mOSession.IsHost)
                     Debug.Log("[Coop] scenario: call: heard " + mOSession.Call.Heard + ", the last: " + mOSession.Call.LastHeard
                         + " (the host stands " + ((mOSession.Remote.X - mOSession.LocalFeet.x) / UWWorldScale.TileSize).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " squares east, "
-                        + ((mOSession.Remote.Z - mOSession.LocalFeet.z) / UWWorldScale.TileSize).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " north)");
+                        + ((mOSession.Remote.Z - mOSession.LocalFeet.z) / UWWorldScale.TileSize).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " north)"
+                        + "; flare: " + (mOSession.Hud.Flare != null ? mOSession.Hud.Flare.Frames + " frames, the last \"" + mOSession.Hud.Flare.LastText + "\" "
+                        + (mOSession.Hud.Flare.LastInView ? "over them" : "at the edge") : "none"));
                 else
                     Debug.Log("[Coop] scenario: call: sent " + mOSession.Call.Sent);
             }
@@ -2281,6 +2291,511 @@ namespace UWCoop
             return Vector2.Distance(new Vector2(lOHere.x, lOHere.z), new Vector2(mOSession.Remote.X, mOSession.Remote.Z)) / UWWorldScale.TileSize;
         }
 
+        // -coop-follow on a test run (client): 25 s after both stand on one level it logs how often it was pulled to the host
+        // and answered the host's questions by itself, and how far it stands from the host.
+        private float mfFollowSince = -1f;
+        private bool mbFollowLogged;
+
+        private void fFollowReport()
+        {
+            if (mOOptions.Follow == CoopOptions.FollowMode.No || !mOOptions.AutoStart || mOSession.IsHost || mbFollowLogged || mOSession.Loader == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || mOSession.Remote.Level != mOSession.Loader.CurrentLevelIndex)
+            {
+                mfFollowSince = -1f;
+
+                return;
+            }
+
+            if (mfFollowSince < 0f)
+                mfFollowSince = Time.unscaledTime;
+
+            if (Time.unscaledTime - mfFollowSince < 30f)
+                return;
+
+            mbFollowLogged = true;
+            Debug.Log("[Coop] scenario: follow: pulled " + mOSession.Follow.Pulled + ", answered yes " + mOSession.Follow.Answered + ", now "
+                + fSquaresToRemote().ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " squares from " + mOSession.PeerName
+                + " (" + mOOptions.Follow + ", tether " + mOOptions.TetherSquares + ")");
+        }
+
+        // -coop-solid: 10 s after both stand on one level (the client a square from the host, facing it: -coop-tele 1,0
+        // -coop-face) the client takes four of the game's easy steps forward, half a square each, 0.6 s apart, and logs how
+        // many the game refused and whether it still stands in front of the host - a step into the host must be refused.
+        private int miSolidStep = -1;
+        private float mfSolidSince = -1f;
+        private float mfNextSolid;
+        private int miSolidTaken;
+        private int miSolidRefused;
+
+        private void fSolidScenario()
+        {
+            if (!mOOptions.Solid || mOSession.IsHost || miSolidStep >= 5 || mOSession.Loader == null || UWScene.Player == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || mOSession.Remote.Level != mOSession.Loader.CurrentLevelIndex)
+            {
+                if (miSolidStep < 0)
+                    mfSolidSince = -1f;
+
+                return;
+            }
+
+            if (mfSolidSince < 0f)
+                mfSolidSince = Time.unscaledTime;
+
+            if (Time.unscaledTime - mfSolidSince < 10f || Time.unscaledTime < mfNextSolid)
+                return;
+
+            mfNextSolid = Time.unscaledTime + 0.6f;
+
+            System.Globalization.CultureInfo lOInv = System.Globalization.CultureInfo.InvariantCulture;
+
+            if (miSolidStep < 0)
+            {
+                UWMotionHost lOHost = UWMotionHost.Ensure(mOSession.Loader);
+
+                Debug.Log("[Coop] scenario: solid: " + fSquaresToRemote().ToString("F2", lOInv) + " squares from " + mOSession.PeerName
+                    + " before, the adventurer's radius " + (lOHost != null ? (lOHost.Entry(UWObjectMechanics.AdventurerObjectId).Radius & 7).ToString() : "?")
+                    + " eighths");
+                miSolidStep = 0;
+
+                return;
+            }
+
+            if (miSolidStep < 4)
+            {
+                UWPlayerMovement lOMovement = UWScene.Player.GetComponent<UWPlayerMovement>();
+
+                if (lOMovement != null && lOMovement.TryEasyMovement(UWEasyMovement.CommandStepForward))
+                    miSolidTaken++;
+                else
+                    miSolidRefused++;
+
+                Debug.Log("[Coop] scenario: solid: step " + (miSolidStep + 1) + ", " + fSquaresToRemote().ToString("F2", lOInv) + " squares from "
+                    + mOSession.PeerName);
+                miSolidStep++;
+
+                return;
+            }
+
+            miSolidStep = 5;
+
+            Transform lOMe = UWScene.Player.transform;
+            Vector3 lOToHost = new Vector3(mOSession.Remote.X, lOMe.position.y, mOSession.Remote.Z) - lOMe.position;
+            bool lbInFront = Vector3.Dot(lOMe.forward, lOToHost) > 0f;
+
+            Debug.Log("[Coop] scenario: solid: " + miSolidTaken + " steps taken, " + miSolidRefused + " refused, now "
+                + fSquaresToRemote().ToString("F2", lOInv) + " squares from " + mOSession.PeerName + ", in front: " + (lbInFront ? "yes" : "no")
+                + "; the scans met " + mOSession.PeerName + " " + mOSession.Solid.Met + " times, the closest " + mOSession.Solid.Closest + " eighths");
+        }
+
+        // -coop-bring: 10 s after both stand on one level the host types /bring; the client's question is shot after 1.5 s and
+        // answered Go; 4 s later the client logs how far it stands from the host, the host what the answer was.
+        private int miBringStep;
+        private float mfBringSince = -1f;
+        private float mfBringAt;
+        private float mfBringQuestionAt = -1f;
+
+        private void fBringScenario()
+        {
+            if (!mOOptions.Bring || miBringStep >= 3 || mOSession.Loader == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || mOSession.Remote.Level != mOSession.Loader.CurrentLevelIndex)
+            {
+                if (miBringStep == 0)
+                    mfBringSince = -1f;
+
+                return;
+            }
+
+            if (mfBringSince < 0f)
+                mfBringSince = Time.unscaledTime;
+
+            if (mOSession.Bring.QuestionOpen && mfBringQuestionAt < 0f)
+                mfBringQuestionAt = Time.unscaledTime;
+
+            if (miBringStep == 0 && Time.unscaledTime - mfBringSince > mOOptions.BringAfter)
+            {
+                miBringStep = 1;
+                mfBringAt = Time.unscaledTime;
+
+                if (mOSession.IsHost)
+                    mOSession.Say("/bring");
+            }
+            else if (miBringStep == 1)
+            {
+                bool lbShotTaken = mbShotDone || string.IsNullOrEmpty(mOOptions.ShotPath);
+
+                if (!mOSession.IsHost && mOSession.Bring.QuestionOpen && lbShotTaken && Time.unscaledTime - mfBringQuestionAt > 2f)
+                {
+                    Debug.Log("[Coop] scenario: bring: " + fSquaresToRemote().ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " squares from " + mOSession.PeerName
+                        + " before, answered go " + mOSession.Bring.Choose(mOSession, true));
+                    miBringStep = 2;
+                    mfBringAt = Time.unscaledTime;
+                }
+                else if (mOSession.IsHost && Time.unscaledTime - mfBringAt > 8f)
+                {
+                    miBringStep = 2;
+                    mfBringAt = Time.unscaledTime;
+                }
+            }
+            else if (miBringStep == 2 && Time.unscaledTime - mfBringAt > 4f)
+            {
+                miBringStep = 3;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: bring: " + mOSession.PeerName + " answered " + mOSession.Bring.LastAnswer);
+                else
+                    Debug.Log("[Coop] scenario: bring: brought " + mOSession.Bring.Brought + ", now " + fSquaresToRemote().ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                        + " squares from " + mOSession.PeerName);
+            }
+        }
+
+        // -coop-coopsave: 10 s after both stand in one world the host saves into slot 2 of its own test folder (never the game's
+        // real slots); the client's question is shot after 1.5 s and answered Save; 4 s later both log the outcome.
+        private int miCoopSaveStep;
+        private float mfCoopSaveSince = -1f;
+        private float mfCoopSaveAt;
+        private float mfCoopSaveQuestionAt = -1f;
+
+        private void fCoopSaveScenario()
+        {
+            if (!mOOptions.CoopSave || miCoopSaveStep >= 3)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miCoopSaveStep == 0)
+                    mfCoopSaveSince = -1f;
+
+                return;
+            }
+
+            if (mfCoopSaveSince < 0f)
+                mfCoopSaveSince = Time.unscaledTime;
+
+            if (mOSession.Save.QuestionOpen && mfCoopSaveQuestionAt < 0f)
+                mfCoopSaveQuestionAt = Time.unscaledTime;
+
+            string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
+
+            if (miCoopSaveStep == 0 && Time.unscaledTime - mfCoopSaveSince > 10f)
+            {
+                miCoopSaveStep = 1;
+                mfCoopSaveAt = Time.unscaledTime;
+
+                // Never into the game's real slots: on both sides the run must have a save folder of its own.
+                if (string.IsNullOrEmpty(mOOptions.SavesFolder) || lsRoot == null || !lsRoot.StartsWith(mOOptions.SavesFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                {
+                    Debug.LogWarning("[Coop] scenario: coopsave: no save folder of this copy's own (" + lsRoot + "), stopping");
+                    miCoopSaveStep = 99;
+
+                    return;
+                }
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: coopsave: host saves into slot 2 -> " + (CoopGame.SaveSlot(2, "coop save test") ?? "ok"));
+            }
+            else if (miCoopSaveStep == 1)
+            {
+                bool lbShotTaken = mbShotDone || string.IsNullOrEmpty(mOOptions.ShotPath);
+
+                if (!mOSession.IsHost && mOSession.Save.QuestionOpen && lbShotTaken && Time.unscaledTime - mfCoopSaveQuestionAt > 2f)
+                {
+                    Debug.Log("[Coop] scenario: coopsave: answered save " + mOSession.Save.Choose(mOSession, true));
+                    miCoopSaveStep = 2;
+                    mfCoopSaveAt = Time.unscaledTime;
+                }
+                else if (mOSession.IsHost && Time.unscaledTime - mfCoopSaveAt > 8f)
+                {
+                    miCoopSaveStep = 2;
+                    mfCoopSaveAt = Time.unscaledTime;
+                }
+            }
+            else if (miCoopSaveStep == 2 && Time.unscaledTime - mfCoopSaveAt > 4f)
+            {
+                miCoopSaveStep = 3;
+
+                if (mOSession.IsHost)
+                {
+                    Debug.Log("[Coop] scenario: coopsave: the host heard '" + mOSession.Save.LastHeard + "'");
+                }
+                else
+                {
+                    string lsSlot = lsRoot != null ? UWSavegameSlots.GetSlotPath(lsRoot, 2) : null;
+                    bool lbThere = lsSlot != null && System.IO.File.Exists(System.IO.Path.Combine(lsSlot, "PLAYER.DAT"));
+
+                    Debug.Log("[Coop] scenario: coopsave: saved here " + mOSession.Save.SavedHere + ", slot 2 holds a PLAYER.DAT " + lbThere + " (" + lsSlot + ")");
+                }
+            }
+        }
+
+        // -coop-rules (client): 8 s after both stand in one world, a plain hit of 10 through the game's damage pipeline, as
+        // a trap's would land; logs the host's dials and what it took.
+        private bool mbRulesDone;
+        private float mfRulesSince = -1f;
+
+        private void fRulesScenario()
+        {
+            if (!mOOptions.Rules || mbRulesDone || mOSession.IsHost)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfRulesSince = -1f;
+
+                return;
+            }
+
+            if (mfRulesSince < 0f)
+                mfRulesSince = Time.unscaledTime;
+
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+            if (Time.unscaledTime - mfRulesSince < 8f || lOVitals == null)
+                return;
+
+            mbRulesDone = true;
+
+            int liBefore = lOVitals.CurrentHP;
+            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(10, 0));
+
+            Debug.Log("[Coop] scenario: rules: " + mOSession.Rules.Describe() + "; a hit of 10 took " + (liBefore - lOVitals.CurrentHP)
+                + " hit points (" + liBefore + " -> " + lOVitals.CurrentHP + "; " + lOOutcome + ")");
+        }
+
+        // -coop-menu (host): 10 s after both stand in one world the host takes the options panel's own hold on the game
+        // clock, as opening the panel does; 2 s later it logs whether the world still runs, then lets go.
+        private int miMenuStep;
+        private float mfMenuSince = -1f;
+        private float mfMenuAt;
+
+        private void fMenuScenario()
+        {
+            if (!mOOptions.Menu || !mOSession.IsHost || miMenuStep >= 2)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miMenuStep == 0)
+                    mfMenuSince = -1f;
+
+                return;
+            }
+
+            if (mfMenuSince < 0f)
+                mfMenuSince = Time.unscaledTime;
+
+            if (miMenuStep == 0 && Time.unscaledTime - mfMenuSince > 10f)
+            {
+                miMenuStep = 1;
+                mfMenuAt = Time.unscaledTime;
+                UWGameClock.Hold(UWGameClock.OptionsHold);
+            }
+            else if (miMenuStep == 1 && Time.unscaledTime - mfMenuAt > 2f)
+            {
+                miMenuStep = 2;
+                Debug.Log("[Coop] scenario: menu: an options hold stands (" + UWGameClock.HoldsText + "), the world runs: time scale "
+                    + Time.timeScale.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ", held " + UWGameClock.IsHeld);
+                UWGameClock.Release(UWGameClock.OptionsHold);
+            }
+        }
+
+        // -coop-healother (both; the client with -coop-tele 1,0, the host with -coop-face): 6 s after both stand in one world
+        // the client takes a hit of half its hit points; once the host has faced the client for 2 s it casts the first game's
+        // Lesser Heal through the game's own spell effect (UWSpellCasting.ApplyEffect, as the runes' cast does after its
+        // checks), which must go to the client. Each logs what it gave or took 4 s later.
+        private int miHealStep;
+        private float mfHealSince = -1f;
+        private float mfHealAt;
+
+        private void fHealScenario()
+        {
+            if (!mOOptions.HealOther || miHealStep >= 3)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miHealStep == 0)
+                    mfHealSince = -1f;
+
+                return;
+            }
+
+            if (mfHealSince < 0f)
+                mfHealSince = Time.unscaledTime;
+
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+            if (lOVitals == null)
+                return;
+
+            if (miHealStep == 0)
+            {
+                if (!mOSession.IsHost && Time.unscaledTime - mfHealSince > 6f)
+                {
+                    int liBefore = lOVitals.CurrentHP;
+
+                    UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(Mathf.Max(1, liBefore / 2), 0));
+                    Debug.Log("[Coop] scenario: healother: hurt from " + liBefore + " to " + lOVitals.CurrentHP + " of " + lOVitals.MaxHP);
+                    miHealStep = 1;
+                    mfHealAt = Time.unscaledTime;
+                }
+                else if (mOSession.IsHost && mbFaced && Time.unscaledTime - mfFacedAt > 2f && Time.unscaledTime - mfHealSince > 10f)
+                {
+                    bool lbInFront = CoopHealOther.InFront(mOSession);
+                    int liMine = lOVitals.CurrentHP;
+                    string lsCast = fCastHeal(mOSession.Loader);
+
+                    Debug.Log("[Coop] scenario: healother: the client in front " + lbInFront + ", cast: " + lsCast + ", given " + mOSession.HealOther.Given
+                        + ", the host's own hit points " + liMine + " -> " + lOVitals.CurrentHP);
+                    miHealStep = 1;
+                    mfHealAt = Time.unscaledTime;
+                }
+
+                return;
+            }
+
+            if (miHealStep == 1 && Time.unscaledTime - mfHealAt > 4f)
+            {
+                miHealStep = mOSession.IsHost || mOSession.HealOther.Taken > 0 || Time.unscaledTime - mfHealAt > 20f ? 3 : 1;
+
+                if (miHealStep < 3)
+                    return;
+
+                if (mOSession.IsHost)
+                    Debug.Log("[Coop] scenario: healother: given " + mOSession.HealOther.Given);
+                else
+                    Debug.Log("[Coop] scenario: healother: taken " + mOSession.HealOther.Taken + ", the last " + mOSession.HealOther.LastTaken);
+            }
+        }
+
+        // The first heal spell of the running game's list that is not the full heal, through the game's own effect with this
+        // player's spell host.
+        private static string fCastHeal(UWLevelLoader pOLoader)
+        {
+            UWRunicMagic.Spell? lOHeal = null;
+
+            foreach (UWRunicMagic.Spell lOSpell in UWRunicMagic.AllSpells)
+            {
+                if (lOSpell.MajorClass == 4 && UWRunicMagic.GetEffectMinor(lOSpell.MinorClass) != 0xF)
+                {
+                    lOHeal = lOSpell;
+
+                    break;
+                }
+            }
+
+            if (lOHeal == null || pOLoader == null)
+                return "no heal spell";
+
+            IUWSpellHost lIHost;
+
+            if (CoopGame.IsUw2)
+            {
+                UWWorld lOWorld = UWWorld.Of(pOLoader);
+
+                if (lOWorld == null || UWVitalsUw2.Current == null)
+                    return "no world";
+
+                lIHost = new UWSpellHostUw2(UWVitalsUw2.Current, pOLoader, UWSleepUw2.ScrollOf(lOWorld));
+            }
+            else
+            {
+                UWGameUI lOUi = UWScene.GameUi;
+
+                if (lOUi == null || lOUi.mCharacter == null)
+                    return "no game screen";
+
+                lIHost = new UWSpellHost(lOUi.mCharacter, lOUi.mOInteraction != null ? lOUi.mOInteraction : lOUi.GetComponent<Interaction>(), pOLoader, lOUi.mOUWData, lOUi);
+            }
+
+            return "spell " + lOHeal.Value.Index + " (class 4, minor " + lOHeal.Value.MinorClass + ") took " + UWSpellCasting.ApplyEffect(lOHeal.Value, false, lIHost);
+        }
+
+        // -coop-wipe (with -coop-coopsave on both): once both have saved into one slot together, the client's hit points go
+        // to 0 3 s later (it goes down), the host's 6 s later (both down); the host answers its question Go back 3 s after
+        // it opens. After the load each logs its hit points once it has been in the dungeon 8 s, the client also once it
+        // stands in the host's world again.
+        private int miWipeStep;
+        private float mfWipeAt;
+        private float mfWipeQuestionAt = -1f;
+
+        private void fWipeScenario()
+        {
+            if (!mOOptions.Wipe || miWipeStep >= 5)
+                return;
+
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+            float lfNow = Time.unscaledTime;
+
+            switch (miWipeStep)
+            {
+                case 0:
+                    if (mOSession.Save.SharedSlot > 0 && lOVitals != null)
+                    {
+                        miWipeStep = 1;
+                        mfWipeAt = lfNow;
+                        Debug.Log("[Coop] scenario: wipe: both saved into slot " + mOSession.Save.SharedSlot + ", hit points " + lOVitals.CurrentHP);
+                    }
+
+                    break;
+
+                case 1:
+                    if (lfNow - mfWipeAt > (mOSession.IsHost ? 6f : 3f) && lOVitals != null)
+                    {
+                        miWipeStep = 2;
+                        Debug.Log("[Coop] scenario: wipe: this player's hit points go to 0 (were " + lOVitals.CurrentHP + ")");
+                        lOVitals.ApplyConversationValues(lOVitals.Hunger, 0, lOVitals.CurrentMana, lOVitals.Poison);
+                    }
+
+                    break;
+
+                case 2:
+                    if (mOSession.IsHost && mOSession.Wipe.QuestionOpen)
+                    {
+                        if (mfWipeQuestionAt < 0f)
+                            mfWipeQuestionAt = lfNow;
+                        else if ((lfNow - mfWipeQuestionAt > 2.5f && (mbShotDone || string.IsNullOrEmpty(mOOptions.ShotPath))) || lfNow - mfWipeQuestionAt > 20f)
+                        {
+                            miWipeStep = 3;
+                            Debug.Log("[Coop] scenario: wipe: answered go back " + mOSession.Wipe.Choose(mOSession, true));
+                        }
+                    }
+                    else if (mOSession.Wipe.Loads > 0)
+                    {
+                        miWipeStep = 3;
+                    }
+
+                    break;
+
+                case 3:
+                    // In the game loaded, not the one still standing the frame the load was asked for: 10 s after it (the first
+                    // game loads within a frame, so the time in the dungeon does not start again), 2 s in the dungeon at least.
+                    if (mOSession.Wipe.Loads > 0 && mOSession.InGame && lfNow - mOSession.Wipe.LastLoadAt > 10f && lfNow - mOSession.InGameSince > 2f
+                        && lOVitals != null)
+                    {
+                        miWipeStep = mOSession.IsHost ? 5 : 4;
+                        Debug.Log("[Coop] scenario: wipe: after going back: " + mOSession.Wipe.LastLoad + ", hit points " + lOVitals.CurrentHP + " of " + lOVitals.MaxHP
+                            + ", down " + (mOSession.Down.IsDown ? "yes" : "no"));
+                    }
+
+                    break;
+
+                case 4:
+                    if (mOSession.PartnerInWorld && mOSession.Join.InWorld)
+                    {
+                        miWipeStep = 5;
+                        Debug.Log("[Coop] scenario: wipe: in " + mOSession.PeerName + "'s world again, " + mOSession.PeerName + " up: " + (!mOSession.Remote.Downed && mOSession.Remote.HitPoints > 0 ? "yes" : "no"));
+                    }
+
+                    break;
+            }
+        }
+
         private static bool fOpenMap(UWLevelLoader pOLoader)
         {
             if (!CoopGame.IsUw2)
@@ -2306,7 +2821,8 @@ namespace UWCoop
 
         private static void fMakeACreature(UWLevelLoader pOLoader)
         {
-            foreach (UWCritter lOCritter in UWCritter.Active)
+            // A copy of the list: a placed creature joins it.
+            foreach (UWCritter lOCritter in new List<UWCritter>(UWCritter.Active))
             {
                 if (lOCritter == null || lOCritter.Index <= 1 || lOCritter.Record == null || lOCritter.Record.HitPoints <= 0)
                     continue;
@@ -2330,7 +2846,9 @@ namespace UWCoop
                 Debug.Log("[Coop] scenario: spawn: the host made creature " + liIndex + " (object 0x" + lOCopy.ID.ToString("X") + ", a copy of " + lOCritter.Index
                     + ") placed " + lbPlaced + ", picture " + (liIndex > 1 && UWCritter.AtIndex(liIndex) != null));
 
-                return;
+                // No room by this one (the game found no spot that fits, or culled it): the next creature's copy.
+                if (lbPlaced)
+                    return;
             }
 
             Debug.Log("[Coop] scenario: spawn: no living creature to copy");
@@ -2504,6 +3022,14 @@ namespace UWCoop
                 ? miPartyStep >= 2 && Time.unscaledTime - mfPartyAt > 3f
                 : mOOptions.Rest
                 ? (mOSession.IsHost ? mfQuestionSeen >= 0f && Time.unscaledTime - mfQuestionSeen > 1f : miRestStep >= 4 && Time.unscaledTime - mfRestAt > 2f)
+                : mOOptions.Wipe && mOSession.IsHost
+                ? mOSession.Wipe.QuestionOpen && mfWipeQuestionAt >= 0f && Time.unscaledTime - mfWipeQuestionAt > 1.5f
+                : mOOptions.HealOther
+                ? miHealStep >= 3
+                : mOOptions.CoopSave
+                ? (mOSession.IsHost ? miCoopSaveStep >= 3 : mOSession.Save.QuestionOpen && mfCoopSaveQuestionAt >= 0f && Time.unscaledTime - mfCoopSaveQuestionAt > 1.5f)
+                : mOOptions.Bring
+                ? (mOSession.IsHost ? miBringStep >= 3 : mOSession.Bring.QuestionOpen && mfBringQuestionAt >= 0f && Time.unscaledTime - mfBringQuestionAt > 1.5f)
                 : mOOptions.Goto
                 ? miGotoStep >= 2 && Time.unscaledTime - mfGotoAt > 0.5f
                 : mOOptions.Call

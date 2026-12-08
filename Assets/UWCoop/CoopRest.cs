@@ -289,7 +289,7 @@ namespace UWCoop
         // What keeps this player from answering at all.
         private static Answer fCannot(CoopSession pOSession)
         {
-            if (!pOSession.InGame || pOSession.LookScreen.IsOpen)
+            if (!pOSession.InGame || pOSession.LookScreen.IsOpen || pOSession.QuestionOpen)
                 return Answer.Busy;
 
             if (pOSession.Down.IsDown)
@@ -356,6 +356,13 @@ namespace UWCoop
                         meState = StateEnum.Idle;
                         fSend(pOSession, CoopProtocol.RestKind.Answer, leAnswer);
                         Debug.Log("[Coop] rest: the question went unanswered (" + leAnswer + ")");
+
+                        break;
+                    }
+
+                    if (pOSession.Follow.AnswersYes(pOSession, mfSince, "party rest"))
+                    {
+                        Choose(pOSession, true);
 
                         break;
                     }

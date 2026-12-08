@@ -316,6 +316,15 @@ namespace UWCoop
             return lOField != null ? lOField.GetValue(pOOwner) : null;
         }
 
+        // This machine's game saved into one of its slots (1-4), as the game's own save menu does it; null, or what failed.
+        public static string SaveSlot(int piSlot, string psDescription)
+        {
+            if (piSlot < 1 || piSlot > 4)
+                return "there is no slot " + piSlot;
+
+            return IsUw2 ? UWWorldViewUw2.Save(piSlot, psDescription) : UWSavegameWriter.Save(piSlot, psDescription);
+        }
+
         // A conversation is open on this machine.
         public static bool IsTalking => IsUw2 ? UWConversationScreenUw2.IsOpen : UWConversationController.IsAnyOpen;
 

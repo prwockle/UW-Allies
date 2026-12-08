@@ -1791,6 +1791,11 @@ namespace UWDataImport.UWData
 					mOBodies.Clear();
 					mOWorld.GetBodiesInTile(miTileX + liDx, miTileY + liDy, mOBodies);
 
+					// Co-op: the other player stands in the way of the player's and the creatures' steps (the cores with a
+					// pass test); never in the blows', the doors', the flights' or the fit tests'.
+					if (PassesThrough != null && UWCoopHooks.AddOtherPlayer != null)
+						UWCoopHooks.AddOtherPlayer(miTileX + liDx, miTileY + liDy, mOBodies);
+
 					int liN = 0;
 
 					for (; liN < mOBodies.Count && liN < 0x40; liN++)

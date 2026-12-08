@@ -1354,6 +1354,10 @@ namespace UWDataImport.UWData
 					mOBodies.Clear();
 					mOWorld.GetBodiesInTile(liTx, liTy, mOBodies);
 
+					// Co-op: the other player stands in the way of the player's steps (UWMotionCore.ScanForCollisions).
+					if (PassesThrough != null && UWCoopHooks.AddOtherPlayer != null)
+						UWCoopHooks.AddOtherPlayer(liTx, liTy, mOBodies);
+
 					foreach (UWMotionBody lOBody in mOBodies)
 					{
 						UWCommonObjectProperties.Entry lOEntry;

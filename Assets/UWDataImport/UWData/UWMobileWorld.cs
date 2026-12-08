@@ -59,6 +59,10 @@ namespace UWDataImport.UWData
 
 		public const int FirstStaticIndex = 4096;
 
+		/// <summary>Co-op: the other player's body in the collision scans (UWCoopHooks.AddOtherPlayer) - below the flights,
+		/// above every creature slot; no creature, flight or lying thing answers to it, so a push or a hit on it does nothing.</summary>
+		public const int OtherPlayerIndex = FirstFlightIndex - 1;
+
 		private readonly IUWMobileWorldHost mIHost;
 
 		private readonly IUWMotionWorld mIMotionWorld;
@@ -448,9 +452,11 @@ namespace UWDataImport.UWData
 		{
 			int liCreature;
 
-			if (piMover == PlayerIndex && pOBody.IsCreature)
+			// Co-op: the other player is not a creature to the player's steps, and a peaceful creature passes them as it
+			// passes this machine's player.
+			if (piMover == PlayerIndex && pOBody.IsCreature && pOBody.Index != OtherPlayerIndex)
 				liCreature = pOBody.Index;
-			else if (pOBody.Index == PlayerIndex && piMover != PlayerIndex)
+			else if ((pOBody.Index == PlayerIndex || pOBody.Index == OtherPlayerIndex) && piMover != PlayerIndex)
 				liCreature = piMover;
 			else
 				return false;

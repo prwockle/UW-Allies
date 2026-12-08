@@ -53,7 +53,7 @@ public static class UWGameClock
 
     public static bool IsHeld
     {
-        get { return msHolds.Count > 0; }
+        get { return fStopping(); }
     }
 
     /// <summary>Whether this hold stands (the smoke run asks for a prompt's own hold).</summary>
@@ -99,6 +99,32 @@ public static class UWGameClock
 
     private static void fApply()
     {
-        Time.timeScale = msHolds.Count > 0 ? 0f : 1f;
+        Time.timeScale = fStopping() ? 0f : 1f;
+    }
+
+    // Co-op: with two players in one world a screen inside the game - the options, a page of the scroll, a prompt, the map,
+    // the menu - does not stop the world for both (as DFU Allies' "no pause in menus"); a conversation, a death and the
+    // screens outside the world still do. The session calls Refresh every frame, as the other player comes and goes.
+    public static void Refresh()
+    {
+        fApply();
+    }
+
+    private static bool fStopping()
+    {
+        if (msHolds.Count == 0)
+            return false;
+
+        if (!UWCoop.CoopSession.WorldRunsOn)
+            return true;
+
+        foreach (string lsHold in msHolds)
+        {
+            if (lsHold == MainMenuHold || lsHold == CharacterCreationHold || lsHold == DeathHold || lsHold == VictoryHold || lsHold == NoWorldHold
+                || lsHold == ConversationHold)
+                return true;
+        }
+
+        return false;
     }
 }

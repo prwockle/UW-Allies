@@ -30,6 +30,11 @@ namespace UWCoop
         private const float StartWalkSpeed = 12f;
         private const float StopWalkSeconds = 0.25f;
 
+        // The other player's footsteps, as DFU Allies shares the players' sounds: the game's two step sounds (SOUNDS.DAT 1 and 2)
+        // in turn at the figure while it walks, as loud as the original's attenuation leaves them at that distance
+        // (UWAudioService.PlayEffectAt). About the original's walking pace.
+        private const float StepSeconds = 0.45f;
+
         private static readonly string[] FallbackNames = { "fighter", "outcast", "knight", "warrior", "goblin" };
 
         private MeshRenderer mORenderer;
@@ -41,6 +46,8 @@ namespace UWCoop
         private bool mbWalking;
         private float mfStopped;
         private float mfWalkClock;
+        private float mfNextStep;
+        private bool mbStepToggle;
         private bool mbDowned;
         private float mfDownedAt;
         private UWNpc mORecordUw2;
@@ -53,9 +60,15 @@ namespace UWCoop
 
         public bool Female { get; private set; }
 
+        // Drawn as a ghost: the other player is invisible.
+        public bool Invisible { get; private set; }
+
         public bool HasPicture { get; private set; }
 
         public bool IsWalking => mbWalking;
+
+        // How many steps were sounded, for the logs.
+        public int StepsSounded { get; private set; }
 
         // The look it was made in (null: the usual figure).
         public CoopLook Appearance { get; private set; }
@@ -88,7 +101,7 @@ namespace UWCoop
             return liNumber;
         }
 
-        public static CoopAvatar Create(UWLevelLoader pOLoader, bool pbFemale, CoopLook pOLook, out string psProblem)
+        public static CoopAvatar Create(UWLevelLoader pOLoader, bool pbFemale, CoopLook pOLook, bool pbInvisible, out string psProblem)
         {
             psProblem = null;
 
@@ -146,11 +159,14 @@ namespace UWCoop
             lOAvatar.ObjectId = liObjectId;
             lOAvatar.ObjectName = UWText.ObjectName(lOData, liObjectId);
             lOAvatar.Female = pbFemale;
+            lOAvatar.Invisible = pbInvisible;
             lOAvatar.Appearance = pOLook != null ? pOLook.Copy() : null;
             lOAvatar.mORenderer = lOBody.GetComponent<MeshRenderer>();
             lOAvatar.mOAnimator = lOBody.AddComponent<UWCritterAnimator>();
 
-            byte[] lyRecolour = pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+            // Invisible: the game's own see-through colours instead (CoopLook.Ghost), as its ghosts are drawn.
+            byte[] lyRecolour = pbInvisible ? CoopLook.Ghost(lOData, lOData.Palettes.GetPalette(0))
+                : pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
             int liNumber = fRecolourNumber(lyRecolour);
 
             lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage));
@@ -227,11 +243,26 @@ namespace UWCoop
 
         public bool IsShown => mORenderer != null && mORenderer.enabled;
 
+        // The top middle of the figure as drawn, while it is (the call's flare stands over it).
+        public bool TryGetTop(out Vector3 pOTop)
+        {
+            pOTop = default;
+
+            if (!IsShown)
+                return false;
+
+            Bounds lOBounds = mORenderer.bounds;
+
+            pOTop = new Vector3(lOBounds.center.x, lOBounds.max.y, lOBounds.center.z);
+
+            return true;
+        }
+
         // What the figure is doing right now, for the logs.
         public string Motion()
         {
             return (mbDowned ? "down" : mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
-                + "), frame " + (mbWalking ? (Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3).ToString() : "0");
+                + "), frame " + (mbWalking ? (Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3).ToString() : "0") + ", " + StepsSounded + " steps sounded";
         }
 
         public string Describe()
@@ -304,6 +335,15 @@ namespace UWCoop
             if (mbWalking)
             {
                 mfWalkClock += lfDelta;
+
+                if (Time.unscaledTime >= mfNextStep)
+                {
+                    mfNextStep = Time.unscaledTime + StepSeconds;
+                    UWAudioService.PlayEffectAt(mbStepToggle ? UWSoundEffectId.FootstepA : UWSoundEffectId.FootstepB, transform.position);
+                    mbStepToggle = !mbStepToggle;
+                    StepsSounded++;
+                }
+
                 fShow(UWCritterBrain.AnimWalking, Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond));
             }
             else

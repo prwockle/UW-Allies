@@ -319,6 +319,11 @@ namespace UnderworldRevisited.Build
                         continue;
                     }
 
+                    // Co-op: the other player's colours, still slots of the palette - before the see-through test, so that an
+                    // invisible player's figure can go to the ghosts' slots (CoopLook.Ghost); the tints never do.
+                    if (pyRecolour != null && liMainIndex < pyRecolour.Length)
+                        liMainIndex = pyRecolour[liMainIndex];
+
                     // Translucent pixels - exactly the case that uw-formats.txt describes for
                     // creatures (ghosts). See UWTransparencyTables.
                     UWTransparencyTables.FadeTable leFade;
@@ -348,10 +353,6 @@ namespace UnderworldRevisited.Build
                             continue;
                         }
                     }
-
-                    // Co-op: the other player's colours, still slots of the palette.
-                    if (pyRecolour != null && liMainIndex < pyRecolour.Length)
-                        liMainIndex = pyRecolour[liMainIndex];
 
                     UWColor32 lOColour = pOPalette.GetUWColor(liMainIndex);
 

@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 17;
+        public const ushort Version = 19;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -49,6 +49,11 @@ namespace UWCoop
             Talked = 26,
             Rest = 27,
             Call = 28,
+            Bring = 29,
+            Saved = 30,
+            Wipe = 31,
+            Rules = 32,
+            Heal = 33,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -100,6 +105,9 @@ namespace UWCoop
 
             // Bit 4: this player's character is poisoned (the game's flask turns green).
             public bool Poisoned => (Flags & 16) != 0;
+
+            // Bit 5: this player is invisible (the Invisibility spell's bit of the stealth bonus): drawn as a ghost (CoopAvatar).
+            public bool Invisible => (Flags & 32) != 0;
 
             // The party panel's: the face (HEADS.GR), class, character level, mana, and the object in the weapon hand (the
             // fist when it is empty).
@@ -677,7 +685,174 @@ namespace UWCoop
             return lbOk;
         }
 
-        // Second game, client to host: this player was put in jail.
+        // Both ways: calling the other player to the sender's side (CoopBring). Ask: come here? Answer: go, or why not.
+        // Cancel: the asker stopped waiting.
+        public enum BringKind : byte
+        {
+            Ask = 1,
+            Answer = 2,
+            Cancel = 3
+        }
+
+        public struct Bring
+        {
+            public BringKind Kind;
+            public byte Answer;
+        }
+
+        public static byte[] EncodeBring(Bring pOBring)
+        {
+            return fBuild(Msg.Bring, w =>
+            {
+                w.Write((byte)pOBring.Kind);
+                w.Write(pOBring.Answer);
+            });
+        }
+
+        public static bool TryDecodeBring(byte[] pyPayload, out Bring pOBring)
+        {
+            Bring lOBring = default;
+            bool lbOk = fRead(pyPayload, Msg.Bring, r =>
+            {
+                lOBring.Kind = (BringKind)r.ReadByte();
+                lOBring.Answer = r.ReadByte();
+            });
+
+            pOBring = lOBring;
+
+            return lbOk;
+        }
+
+        // The co-op save (CoopSave). Host to client: the host saved into a slot (and what it called the save), the client is
+        // asked to save into its own slot of that number too. Client to host: it did, or it did not.
+        public enum SavedKind : byte
+        {
+            HostSaved = 1,
+            Saved = 2,
+            NotSaved = 3
+        }
+
+        public static byte[] EncodeSaved(SavedKind peKind, int piSlot, string psDescription)
+        {
+            return fBuild(Msg.Saved, w =>
+            {
+                w.Write((byte)peKind);
+                w.Write((byte)piSlot);
+                w.Write(psDescription ?? string.Empty);
+            });
+        }
+
+        public static bool TryDecodeSaved(byte[] pyPayload, out SavedKind peKind, out int piSlot, out string psDescription)
+        {
+            SavedKind leKind = SavedKind.HostSaved;
+            int liSlot = 0;
+            string lsDescription = string.Empty;
+            bool lbOk = fRead(pyPayload, Msg.Saved, r =>
+            {
+                leKind = (SavedKind)r.ReadByte();
+                liSlot = r.ReadByte();
+                lsDescription = r.ReadString();
+            });
+
+            peKind = leKind;
+            piSlot = liSlot;
+            psDescription = lsDescription;
+
+            return lbOk;
+        }
+
+        // Host to client, after every greeting: the host's co-op rules, the damage dials in percent (100: the original) and
+        // whether a downed player nobody revives wakes again (respawn).
+        public static byte[] EncodeRules(int piDealtPercent, int piTakenPercent, bool pbRespawn)
+        {
+            return fBuild(Msg.Rules, w =>
+            {
+                w.Write((ushort)piDealtPercent);
+                w.Write((ushort)piTakenPercent);
+                w.Write(pbRespawn);
+            });
+        }
+
+        public static bool TryDecodeRules(byte[] pyPayload, out int piDealtPercent, out int piTakenPercent, out bool pbRespawn)
+        {
+            int liDealt = 100;
+            int liTaken = 100;
+            bool lbRespawn = false;
+            bool lbOk = fRead(pyPayload, Msg.Rules, r =>
+            {
+                liDealt = r.ReadUInt16();
+                liTaken = r.ReadUInt16();
+                lbRespawn = r.ReadBoolean();
+            });
+
+            piDealtPercent = liDealt;
+            piTakenPercent = liTaken;
+            pbRespawn = lbRespawn;
+
+            return lbOk;
+        }
+
+        // Either way, Heal Other (CoopHealOther): the sender's healing spell went to the receiver - the hit points rolled, or a
+        // full heal.
+        public static byte[] EncodeHeal(int piAmount, bool pbFull)
+        {
+            return fBuild(Msg.Heal, w =>
+            {
+                w.Write((ushort)Math.Max(0, Math.Min(piAmount, ushort.MaxValue)));
+                w.Write(pbFull);
+            });
+        }
+
+        public static bool TryDecodeHeal(byte[] pyPayload, out int piAmount, out bool pbFull)
+        {
+            int liAmount = 0;
+            bool lbFull = false;
+            bool lbOk = fRead(pyPayload, Msg.Heal, r =>
+            {
+                liAmount = r.ReadUInt16();
+                lbFull = r.ReadBoolean();
+            });
+
+            piAmount = liAmount;
+            pbFull = lbFull;
+
+            return lbOk;
+        }
+
+        // Host to client, the whole party down (CoopWipe): back to the co-op save in this slot (both load their own), or the
+        // game's death for both.
+        public enum WipeKind : byte
+        {
+            Load = 1,
+            Die = 2
+        }
+
+        public static byte[] EncodeWipe(WipeKind peKind, int piSlot)
+        {
+            return fBuild(Msg.Wipe, w =>
+            {
+                w.Write((byte)peKind);
+                w.Write((byte)piSlot);
+            });
+        }
+
+        public static bool TryDecodeWipe(byte[] pyPayload, out WipeKind peKind, out int piSlot)
+        {
+            WipeKind leKind = WipeKind.Die;
+            int liSlot = 0;
+            bool lbOk = fRead(pyPayload, Msg.Wipe, r =>
+            {
+                leKind = (WipeKind)r.ReadByte();
+                liSlot = r.ReadByte();
+            });
+
+            peKind = leKind;
+            piSlot = liSlot;
+
+            return lbOk;
+        }
+
+        // Second game, both ways: this player was put in jail (the other is told; the host also calms its guards for a client).
         public static byte[] EncodeJailed()
         {
             return fBuild(Msg.Jailed, w => { });

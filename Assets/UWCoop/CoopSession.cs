@@ -55,6 +55,29 @@ namespace UWCoop
 
         public CoopCall Call { get; } = new CoopCall();
 
+        public CoopBring Bring { get; } = new CoopBring();
+
+        public CoopSave Save { get; } = new CoopSave();
+
+        public CoopSolid Solid { get; } = new CoopSolid();
+
+        public CoopFollow Follow { get; } = new CoopFollow();
+
+        public CoopWipe Wipe { get; } = new CoopWipe();
+
+        public CoopRules Rules { get; } = new CoopRules();
+
+        public CoopHealOther HealOther { get; } = new CoopHealOther();
+
+        // A line for the message scroll, written once there is a character to read it.
+        public void Tell(string psLine)
+        {
+            mOPendingChat.Enqueue(psLine);
+        }
+
+        // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save).
+        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen;
+
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
 
@@ -71,6 +94,9 @@ namespace UWCoop
         public int DamageReceived { get; private set; }
 
         public int RewardsTaken { get; private set; }
+
+        // How often the other player was put in jail (second game), for the tests.
+        public int Jailings { get; private set; }
 
         public bool IsHost => Options.Host;
 
@@ -173,16 +199,18 @@ namespace UWCoop
             mfStartedAt = Time.unscaledTime;
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
-            UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen || Instance.Rest.QuestionOpen);
-            UWCoopHooks.ScreenOpen = () => Instance != null && (Instance.mOLookScreen.IsOpen || Instance.Rest.QuestionOpen);
+            UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
+            UWCoopHooks.ScreenOpen = () => Instance != null && (Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
             mOLookScreen.KeyName = Options.LookKey.ToString();
             mOLookScreen.Kept = fKeepLook;
             UWCoopHooks.PlayerJailed = () =>
             {
-                if (Instance != null && !Instance.IsHost && Instance.HelloOk)
+                // Either player: the other is told (DFU Allies tells the party of an arrest); the host's world also calms its
+                // guards for a client in jail (CoopCombat.OnPartnerJailed).
+                if (Instance != null && Instance.HelloOk)
                 {
                     Instance.Net.Send(CoopProtocol.EncodeJailed());
-                    Debug.Log("[Coop] this player is in jail: the host's world is told");
+                    Debug.Log("[Coop] this player is in jail: the other player is told");
                 }
             };
             UWCoopHooks.WorldRunsElsewhere = () => CreaturesArePuppets;
@@ -194,6 +222,9 @@ namespace UWCoop
                 if (Instance != null)
                     Instance.World.AttachTo(pOEdit);
             };
+            Solid.Attach(this);
+            Rules.Install(this);
+            HealOther.Attach(this);
 
             // -coop-saves: save slots of this copy's own (two copies on one PC otherwise share the game's four slots).
             if (!string.IsNullOrEmpty(Options.SavesFolder) && UnderworldRevisited.UWSettings.Instance != null)
@@ -210,8 +241,8 @@ namespace UWCoop
                 CoopCombat.Install();
                 UWCoopHooks.GameSaved = (piSlot, psName) =>
                 {
-                    if (Instance != null && Instance.HelloOk)
-                        Instance.Say("I saved the game (slot " + piSlot + "). Save yours too.");
+                    if (Instance != null)
+                        Instance.Save.OnHostSaved(Instance, piSlot, psName);
                 };
             }
             else
@@ -242,6 +273,9 @@ namespace UWCoop
             Rest.Uninstall();
             UWCoopHooks.OtherPlayerTile = null;
             UWCoopHooks.WorldEditMade = null;
+            CoopSolid.Detach();
+            CoopRules.Uninstall();
+            CoopHealOther.Detach();
             UWCoopHooks.GameSaved = null;
             UWCoopHooks.SecondGameSavegameRoot = null;
             Down.Reset();
@@ -299,7 +333,7 @@ namespace UWCoop
                 Notes.Tick(this, lOLoader);
                 State.Tick(this, lOLoader);
                 fLooks(lOLoader);
-                Call.Tick(this, !mbTyping && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && !Rest.QuestionOpen);
+                Call.Tick(this, !mbTyping && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && !QuestionOpen);
 
                 if (HelloOk && PartnerInWorld && Join.InWorld && Remote.Level == lOLoader.CurrentLevelIndex)
                     Flights.Send(this, lOLoader);
@@ -317,9 +351,15 @@ namespace UWCoop
                     Avatar.Hide();
             }
 
+            // A screen inside the game stops the world only while this player is alone in it (UWGameClock).
+            UWGameClock.Refresh();
             fPuppetGate(lOLoader);
             fForwardWorld(lOLoader);
             Rest.Tick(this);
+            Bring.Tick(this);
+            Save.Tick(this);
+            Follow.Tick(this);
+            Wipe.Tick(this);
             fChatInput();
             fStatus();
             fHudText();
@@ -412,6 +452,10 @@ namespace UWCoop
                         mbAwaitRejoin = false;
                         Join.Disconnected();
                         Rest.Reset();
+                        Bring.Reset();
+                        Save.Reset();
+                        Solid.Reset();
+                        Wipe.Reset();
                         Flights.Clear();
 
                         if (Avatar != null)
@@ -566,7 +610,9 @@ namespace UWCoop
                         break;
 
                     case CoopProtocol.Msg.WorldRequest:
-                        if (HelloOk)
+                        if (HelloOk && Wipe.HostGoingBack)
+                            Debug.Log("[Coop] world request held: going back to the co-op save, " + PeerName + " is told of the new world after");
+                        else if (HelloOk)
                             Join.OnRequest(this);
 
                         break;
@@ -589,6 +635,36 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Bring:
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodeBring(lyMessage, out CoopProtocol.Bring lOBring))
+                            Bring.OnMessage(this, lOBring);
+
+                        break;
+
+                    case CoopProtocol.Msg.Saved:
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodeSaved(lyMessage, out CoopProtocol.SavedKind leSaved, out int liSavedSlot, out string lsSavedAs))
+                            Save.OnMessage(this, leSaved, liSavedSlot, lsSavedAs);
+
+                        break;
+
+                    case CoopProtocol.Msg.Rules:
+                        if (HelloOk && CoopProtocol.TryDecodeRules(lyMessage, out int liDealt, out int liTaken, out bool lbRespawn))
+                            Rules.OnMessage(this, liDealt, liTaken, lbRespawn);
+
+                        break;
+
+                    case CoopProtocol.Msg.Heal:
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodeHeal(lyMessage, out int liHealed, out bool lbHealedFully))
+                            HealOther.OnMessage(this, liHealed, lbHealedFully);
+
+                        break;
+
+                    case CoopProtocol.Msg.Wipe:
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodeWipe(lyMessage, out CoopProtocol.WipeKind leWipe, out int liWipeSlot))
+                            Wipe.OnMessage(this, leWipe, liWipeSlot);
+
+                        break;
+
                     case CoopProtocol.Msg.Revive:
                         if (HelloOk && InGame)
                             Down.OnRevive(this);
@@ -596,8 +672,15 @@ namespace UWCoop
                         break;
 
                     case CoopProtocol.Msg.Jailed:
-                        if (IsHost && HelloOk && InGame)
-                            CoopCombat.OnPartnerJailed(this);
+                        if (HelloOk && InGame)
+                        {
+                            Jailings++;
+                            mOPendingChat.Enqueue("* " + PeerName + " has been thrown in the castle's jail.");
+                            Debug.Log("[Coop] " + PeerName + " has been thrown in jail: told in the message scroll");
+
+                            if (IsHost)
+                                CoopCombat.OnPartnerJailed(this);
+                        }
 
                         break;
 
@@ -653,6 +736,9 @@ namespace UWCoop
 
             if (!lbAgain)
                 mOPendingChat.Enqueue("* " + PeerName + " joined.");
+
+            // The host's co-op rules go over after every greeting.
+            Rules.SendTo(this);
         }
 
         // Host: the client's square when the client stands in this world on this level.
@@ -712,40 +798,51 @@ namespace UWCoop
 
         private void fCommand(string psCommand)
         {
-            if (psCommand != "/goto")
-            {
-                mOPendingChat.Enqueue("* Commands: /goto (to " + (PeerName.Length > 0 ? PeerName : "the other player") + ")");
+            string lsPeer = PeerName.Length > 0 ? PeerName : "the other player";
 
-                return;
+            switch (psCommand)
+            {
+                case "/goto":
+                    if (GoToPartner(out string lsWhy))
+                        mOPendingChat.Enqueue("* You go to " + PeerName + ".");
+                    else
+                        mOPendingChat.Enqueue("* " + lsWhy);
+
+                    break;
+
+                case "/bring":
+                    Bring.Ask(this);
+                    break;
+
+                default:
+                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here)");
+                    break;
             }
+        }
+
+        // This player to the other one's side on the level, by the game's own teleport (/goto, and a yes to /bring); false
+        // and why when not now.
+        public bool GoToPartner(out string psWhy)
+        {
+            psWhy = null;
 
             if (!InGame || Loader == null || !HelloOk || !PartnerInWorld || !Join.InWorld)
-            {
-                mOPendingChat.Enqueue("* " + (PeerName.Length > 0 ? PeerName : "Nobody") + " is not in the dungeon with you.");
+                psWhy = (PeerName.Length > 0 ? PeerName : "Nobody") + " is not in the dungeon with you.";
+            else if (Down.IsDown)
+                psWhy = "Not while you are down.";
+            else if (Remote.Level != Loader.CurrentLevelIndex)
+                psWhy = PeerName + " is on another level: one of you follows the other there.";
 
-                return;
-            }
-
-            if (Down.IsDown)
-            {
-                mOPendingChat.Enqueue("* Not while you are down.");
-
-                return;
-            }
-
-            if (Remote.Level != Loader.CurrentLevelIndex)
-            {
-                mOPendingChat.Enqueue("* " + PeerName + " is on another level: one of you follows the other there.");
-
-                return;
-            }
+            if (psWhy != null)
+                return false;
 
             UWTilePos lOTile = UWTileQueries.WorldToTile(Remote.X, Remote.Z);
 
             Gotos++;
             Debug.Log("[Coop] goto: to " + PeerName + " on tile (" + lOTile.X + "," + lOTile.Y + ")");
             Loader.TeleportTo(Remote.Level, lOTile.X, lOTile.Y);
-            mOPendingChat.Enqueue("* You go to " + PeerName + ".");
+
+            return true;
         }
 
         // Chat lines go into the game's message scroll once there is a character.
@@ -789,7 +886,7 @@ namespace UWCoop
                 pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOVitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = CoopGame.WeaponDrawn;
                 pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0) | (CoopGame.IsTalking ? 8 : 0)
-                    | (lOVitals.Poison > 0 ? 16 : 0));
+                    | (lOVitals.Poison > 0 ? 16 : 0) | (Options.Invisible || (lOVitals.StealthBonus & UWArmourProtection.InvisibilityBit) != 0 ? 32 : 0));
                 pOPose.Portrait = (byte)Mathf.Clamp(CoopGame.Portrait, 0, 255);
                 pOPose.CharacterClass = (byte)Mathf.Clamp(CoopGame.CharacterClass, 0, 255);
                 pOPose.CharacterLevel = (byte)Mathf.Clamp(lOVitals.Level, 0, 255);
@@ -829,7 +926,7 @@ namespace UWCoop
 
             // New level = new material swap: build the picture again (also when the other player's character changed sex,
             // or they chose another look).
-            if (Avatar != null && (miAvatarBuiltLevel != pOLoader.CurrentLevelIndex || Avatar.Female != Remote.Female
+            if (Avatar != null && (miAvatarBuiltLevel != pOLoader.CurrentLevelIndex || Avatar.Female != Remote.Female || Avatar.Invisible != Remote.Invisible
                 || !fSameLook(Avatar.Appearance, RemoteLook)))
             {
                 Destroy(Avatar.gameObject);
@@ -842,7 +939,7 @@ namespace UWCoop
                     return;
 
                 mfNextAvatarTry = Time.unscaledTime + 3f;
-                Avatar = CoopAvatar.Create(pOLoader, Remote.Female, RemoteLook, out string lsProblem);
+                Avatar = CoopAvatar.Create(pOLoader, Remote.Female, RemoteLook, Remote.Invisible, out string lsProblem);
 
                 if (Avatar == null)
                 {
@@ -854,7 +951,7 @@ namespace UWCoop
                 miAvatarBuiltLevel = pOLoader.CurrentLevelIndex;
                 Debug.Log("[Coop] the other player is drawn as " + Avatar.ObjectName + " (object 0x" + Avatar.ObjectId.ToString("X2")
                     + "), picture " + (Avatar.HasPicture ? "built" : "MISSING")
-                    + (RemoteLook != null ? ", look: " + RemoteLook.Describe() : ""));
+                    + (RemoteLook != null ? ", look: " + RemoteLook.Describe() : "") + (Avatar.Invisible ? ", invisible: a ghost of it" : ""));
             }
 
             bool lbSameLevel = Remote.Level == pOLoader.CurrentLevelIndex;
@@ -905,7 +1002,7 @@ namespace UWCoop
             {
                 UWControlScheme lOControls = UWControlScheme.Shared;
 
-                return InGame && !Down.IsDown && !CoopGame.IsMapOpen && !UWScreenUi.IsScreenMenuOpen && !Rest.QuestionOpen
+                return InGame && !Down.IsDown && !CoopGame.IsMapOpen && !UWScreenUi.IsScreenMenuOpen && !QuestionOpen
                     && (lOControls == null || (!lOControls.IsUIModalOpen && !lOControls.IsConversationOpen));
             }
         }
@@ -1057,7 +1154,8 @@ namespace UWCoop
 
         private void fOnWorldCheck(byte[] pyMessage)
         {
-            if (IsHost || !mbPuppets)
+            // Only in the host's world: a game of this machine's own (a load, before the world is fetched again) is not it.
+            if (IsHost || !mbPuppets || !InGame || !Join.InWorld)
                 return;
 
             mOWorldChunks.Clear();
@@ -1101,7 +1199,8 @@ namespace UWCoop
 
         private void fOnCheck(byte[] pyMessage)
         {
-            if (IsHost || !mbPuppets)
+            // Only in the host's world (as fOnWorldCheck).
+            if (IsHost || !mbPuppets || !InGame || !Join.InWorld)
                 return;
 
             mOChecks.Clear();
@@ -1175,7 +1274,7 @@ namespace UWCoop
 
             if (!mbTyping)
             {
-                if (InGame && HelloOk && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && !Rest.QuestionOpen && lOKeyboard[Options.ChatKey].wasPressedThisFrame)
+                if (InGame && HelloOk && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && !QuestionOpen && lOKeyboard[Options.ChatKey].wasPressedThisFrame)
                 {
                     mbTyping = true;
                     msTyped = string.Empty;
@@ -1315,6 +1414,8 @@ namespace UWCoop
             mlsNotice.Clear();
             Down.Overlay(this, mlsNotice);
             Rest.Overlay(this, mlsNotice);
+            Bring.Overlay(this, mlsNotice);
+            Wipe.Overlay(this, mlsNotice);
 
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
 
@@ -1322,7 +1423,7 @@ namespace UWCoop
             bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking;
 
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
-            CoopHud.Question lOQuestion = Rest.Question;
+            CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question;
 
             mOHud.Show(Loader, lbCovered || lOQuestion != null ? null : mlsStatus, lbCovered ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion);
 
@@ -1330,6 +1431,22 @@ namespace UWCoop
             bool lbMark = !Options.NoHud && PartnerInWorld && CoopGame.IsMapOpen;
 
             mOHud.ShowMapMark(Loader, lbMark ? (PeerName.Length > 0 ? PeerName : "?") : null, Remote.X, Remote.Z, Remote.Level);
+
+            // After their call, where they stand in the view (CoopFlare): on this level, over the view only.
+            bool lbFlare = !lbCovered && lOQuestion == null && PartnerInWorld && Remote.Level == Loader.CurrentLevelIndex && Time.unscaledTime < Call.FlareUntil;
+            Vector3 lOFeet = LocalFeet;
+            float lfSquares = Mathf.Sqrt(((Remote.X - lOFeet.x) * (Remote.X - lOFeet.x)) + ((Remote.Z - lOFeet.z) * (Remote.Z - lOFeet.z))) / UWWorldScale.TileSize;
+
+            mOHud.ShowFlare(Loader, lbFlare ? (PeerName.Length > 0 ? PeerName : "?") : null, fPartnerHead(), Mathf.RoundToInt(lfSquares));
+        }
+
+        // The top of the other player's figure, or a little above their feet while it is not drawn.
+        private Vector3 fPartnerHead()
+        {
+            if (Avatar != null && Avatar.TryGetTop(out Vector3 lOTop))
+                return lOTop;
+
+            return new Vector3(Remote.X, Remote.Y + UWWorldScale.EyeHeight, Remote.Z);
         }
 
         public CoopHud Hud => mOHud;

@@ -8,10 +8,16 @@ namespace UWCoop
     // stop by default) sends a call; the other player hears the game's chime (the intro's, SOUNDS.DAT 17) and reads in the
     // message scroll where it came from: the compass direction and how many squares away, or that it came from a level above
     // or below, or from another world of the second game. Nobody is moved; it only tells where. One call every two seconds
-    // at most, so a held key does not ring on.
+    // at most, so a held key does not ring on. On the same level the caller's name and distance also stand in the view for
+    // a few seconds (CoopFlare), over them or at the view's edge on their side.
     public sealed class CoopCall
     {
         private const float Pause = 2f;
+
+        public const float FlareSeconds = 6f;
+
+        // Until when (the unscaled clock) the last heard call's flare stands.
+        public float FlareUntil { get; private set; } = -1f;
 
         // Closer than this the caller stands beside the listener.
         private const float BesideSquares = 1.5f;
@@ -58,6 +64,7 @@ namespace UWCoop
         {
             Heard++;
             LastHeard = Where(pOSession);
+            FlareUntil = Time.unscaledTime + FlareSeconds;
             UWAudioService.PlayEffect(UWSoundEffectId.Chime);
             CoopGame.Say(LastHeard);
             Debug.Log("[Coop] call: heard " + pOSession.PeerName + ": " + LastHeard);
