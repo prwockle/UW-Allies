@@ -17,6 +17,7 @@ namespace UWCoop
     //   -coop-downed SECONDS      how long a player stays down before really dying (default 60)
     //   -coop-revivekey KEY        hold it next to a downed player to revive them (default R)
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
+    //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -48,6 +49,11 @@ namespace UWCoop
     //   -coop-pace                 walk about: two steps forward, a half turn, two steps, a half turn back (the game's own
     //                              easy-movement steps, from 12 s after the start); the other window sees the walking figure
     //   -coop-burst N              with -coop-shot: N shots 0.4 s apart (PATH_2.png ...), to catch a walking figure
+    //   -coop-look SPEC            this player's look for the run instead of the saved one (nothing is saved): comma
+    //                              separated - an object id (0x70), a field and its tint (reds=FF2828/60, also blues,
+    //                              greens, greys; brightness 0-100) and a size (short, average, tall)
+    //   -coop-lookmenu             8 s in the appearance screen opens, steps through its choices and is shot
+    //                              (PATH_look.png next to -coop-shot), then closes
     //   -coop-sheet PATH           write a contact sheet of every creature's standing and walking pictures (+ PATH.txt)
     //   -coop-shot PATH           save a screenshot of the game's picture
     //   -coop-shot-delay SECONDS   wait before the shot
@@ -71,6 +77,9 @@ namespace UWCoop
         public bool Notes;
         public bool Throw;
         public Key ReviveKey = Key.R;
+        public Key LookKey = Key.L;
+        public CoopLook Look;
+        public bool LookMenu;
         public bool DownSelf;
         public bool AutoRevive;
 
@@ -103,7 +112,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Slots || Items || Pace || Levels || DownSelf || AutoRevive || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -170,7 +179,14 @@ namespace UWCoop
             if (!string.IsNullOrEmpty(lsReviveKey) && Enum.TryParse(lsReviveKey, true, out Key leReviveKey))
                 lOOptions.ReviveKey = leReviveKey;
 
-            lOOptions.XpKillerOnly =string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
+            string lsLookKey = fValue(pyArgs, "-coop-lookkey");
+
+            if (!string.IsNullOrEmpty(lsLookKey) && Enum.TryParse(lsLookKey, true, out Key leLookKey))
+                lOOptions.LookKey = leLookKey;
+
+            lOOptions.Look = fParseLook(fValue(pyArgs, "-coop-look"));
+            lOOptions.LookMenu = fHas(pyArgs, "-coop-lookmenu");
+            lOOptions.XpKillerOnly = string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
             lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
             lOOptions.Female = fHas(pyArgs, "-coop-female");
             lOOptions.Say = fValue(pyArgs, "-coop-say");
@@ -219,6 +235,49 @@ namespace UWCoop
             }
 
             return lOOptions;
+        }
+
+        // "0x70,reds=FF2828/60,tall"; null when there is nothing usable.
+        private static CoopLook fParseLook(string psSpec)
+        {
+            if (string.IsNullOrEmpty(psSpec))
+                return null;
+
+            CoopLook lOLook = new CoopLook();
+            bool lbAny = false;
+
+            foreach (string lsRaw in psSpec.Split(','))
+            {
+                string lsPart = lsRaw.Trim().ToLowerInvariant();
+                int liSize = Array.IndexOf(new[] { "short", "average", "tall" }, lsPart);
+
+                if (liSize >= 0)
+                {
+                    lOLook.Size = (byte)liSize;
+                    lbAny = true;
+                }
+                else if (lsPart.StartsWith("0x") && ushort.TryParse(lsPart.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort luId))
+                {
+                    lOLook.ObjectId = luId;
+                    lbAny = true;
+                }
+                else if (lsPart.Contains("="))
+                {
+                    string[] lsField = lsPart.Split('=');
+                    int liField = Array.FindIndex(CoopLook.FieldNames, n => n.ToLowerInvariant() == lsField[0]);
+                    string[] lsTint = lsField[1].Split('/');
+                    int liBrightness = CoopLook.BrightnessDefault;
+
+                    if (liField < 0 || lsTint[0].Length != 6 || !int.TryParse(lsTint[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int liRgb)
+                        || (lsTint.Length > 1 && !int.TryParse(lsTint[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out liBrightness)))
+                        continue;
+
+                    lOLook.Tints[liField] = CoopLook.WithBrightness(new UnityEngine.Color32((byte)(liRgb >> 16), (byte)(liRgb >> 8), (byte)liRgb, 255), liBrightness);
+                    lbAny = true;
+                }
+            }
+
+            return lbAny ? lOLook : null;
         }
 
         private static bool fHas(string[] pyArgs, string psName)

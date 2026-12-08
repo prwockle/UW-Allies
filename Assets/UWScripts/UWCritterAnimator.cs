@@ -86,6 +86,19 @@ public class UWCritterAnimator : MonoBehaviour
     /// game's animations).</summary>
     private const int Uw2AtlasKey = 1 << 24;
 
+    // Co-op: the other player's colours (UWCritterAtlasBuilder's recolour) and their number, which goes into the atlas
+    // key from bit 25, and the figure's size; given before Initialise.
+    private byte[] myCoopRecolour;
+    private int miCoopRecolourKey;
+    private float mfCoopSize = 1f;
+
+    public void CoopAppearance(byte[] pyMap, int piNumber, float pfSize)
+    {
+        myCoopRecolour = pyMap;
+        miCoopRecolourKey = pyMap != null ? (piNumber & 0x3F) << 25 : 0;
+        mfCoopSize = pfSize > 0f ? pfSize : 1f;
+    }
+
     /// <summary>
     /// A CREATURE OF THE SECOND GAME, STANDING (UW2 plan phase 2 step 3, 2026-10-29): the atlas of its
     /// critter map in its palette (UWCritterAtlasBuilder.BuildUw2; AS.AN's, palette 3 at the stone
@@ -152,8 +165,9 @@ public class UWCritterAnimator : MonoBehaviour
 
         miPaletteUw2 = liPalette;
 
-        bool lbShown = fInitialiseWith(lOData, mONpcUw2.ID, (liMap << 8) | liPalette | Uw2AtlasKey,
-            () => UWCritterAtlasBuilder.BuildUw2(lOData, liMap, liPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses), mOTemplateUw2, mOTranslucentTemplateUw2);
+        byte[] lyRecolour = myCoopRecolour;
+        bool lbShown = fInitialiseWith(lOData, mONpcUw2.ID, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey,
+            () => UWCritterAtlasBuilder.BuildUw2(lOData, liMap, liPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour), mOTemplateUw2, mOTranslucentTemplateUw2);
 
         if (lbChange)
         {
@@ -214,8 +228,10 @@ public class UWCritterAnimator : MonoBehaviour
 
         int liAuxPalette = pOData.CritterAnimations.GetAuxPaletteForObject(piObjectId);
 
-        if (!fInitialiseWith(pOData, piObjectId, (liAnimation << 8) | liAuxPalette,
-                () => UWCritterAtlasBuilder.Build(pOData, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses), pOTemplate, pOTranslucentTemplate))
+        byte[] lyRecolour = myCoopRecolour;
+
+        if (!fInitialiseWith(pOData, piObjectId, (liAnimation << 8) | liAuxPalette | miCoopRecolourKey,
+                () => UWCritterAtlasBuilder.Build(pOData, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour), pOTemplate, pOTranslucentTemplate))
             return;
 
         // The first game's creature: its stored animation, else standing (below).
@@ -677,6 +693,10 @@ public class UWCritterAnimator : MonoBehaviour
             lfWidthScale = UWCritterArtUw2.CreaturePixelScale;
             lfHeightScale = UWCritterArtUw2.CreaturePixelScale;
         }
+
+        // Co-op: the other player's chosen size.
+        lfWidthScale *= mfCoopSize;
+        lfHeightScale *= mfCoopSize;
 
         float lfLeft = -lOHotspot.x * lfWidthScale;
         float lfRight = (lOSize.x - lOHotspot.x) * lfWidthScale;

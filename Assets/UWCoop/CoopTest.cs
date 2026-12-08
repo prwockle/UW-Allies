@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UWDataImport.UWData;
@@ -105,6 +106,7 @@ namespace UWCoop
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
+                fLookScenario(mOSession.Loader);
                 fShot(mOSession.Loader);
                 fBurst();
             }
@@ -114,6 +116,87 @@ namespace UWCoop
                 Debug.Log("[Coop] -coop-quit reached, quitting");
                 Application.Quit();
             }
+        }
+
+        // -coop-lookmenu: 8 s in (and greeted) the appearance screen opens and is driven as a player would, a step every
+        // 1.5 s, with shots of its pages (PATH_look1.png ... next to -coop-shot): blue reds two steps brighter, red greys,
+        // the second person of the list, tall, Done.
+        private int miLookStep = -1;
+        private float mfNextLookStep;
+
+        private void fLookScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.LookMenu || miLookStep >= 99 || Time.unscaledTime < mfNextLookStep)
+                return;
+
+            if (miLookStep < 0)
+            {
+                if (Time.unscaledTime - mOSession.InGameSince < 8f || !mOSession.HelloOk || !mOSession.CanOpenLookScreen)
+                    return;
+
+                mOSession.OpenLookScreen(pOLoader);
+                miLookStep = 0;
+                mfNextLookStep = Time.unscaledTime + 1.5f;
+                Debug.Log("[Coop] scenario: appearance screen " + (mOSession.LookScreen.IsOpen ? "open" : "DID NOT OPEN"));
+
+                return;
+            }
+
+            mfNextLookStep = Time.unscaledTime + 1.5f;
+
+            CoopLookScreen lOScreen = mOSession.LookScreen;
+
+            if (!lOScreen.IsOpen)
+            {
+                Debug.Log("[Coop] scenario: appearance screen closed before step " + miLookStep);
+                miLookStep = 99;
+
+                return;
+            }
+
+            switch (miLookStep++)
+            {
+                case 0: fLookShot(1); break;
+                case 1: fLookPress("Reds"); fLookShot(2); break;
+                case 2: fLookPress("Blue"); fLookPress("Brighter"); fLookPress("Brighter"); break;
+                case 3: fLookPress("Back"); fLookPress("Greys"); fLookPress("Red"); fLookPress("Back"); break;
+                case 4:
+                    fLookPress("Figure");
+                    fLookShot(3);
+                    Debug.Log("[Coop] scenario: appearance screen, figures: " + string.Join(", ", lOScreen.Answers()));
+                    break;
+                case 5:
+                    // Past the usual figure and the first person (often the usual one itself).
+                    List<string> lsFigures = lOScreen.Answers();
+
+                    fLookPress(lsFigures.Count > 3 ? lsFigures[2] : lsFigures.Count > 1 ? lsFigures[1] : "Back");
+                    break;
+                case 6: fLookPress("Size"); fLookPress("Tall"); break;
+                case 7: fLookShot(4); break;
+                default:
+                    fLookPress("Done");
+                    miLookStep = 99;
+                    break;
+            }
+        }
+
+        private void fLookPress(string psAnswer)
+        {
+            bool lbPressed = mOSession.LookScreen.Press(psAnswer);
+
+            Debug.Log("[Coop] scenario: appearance screen, " + psAnswer + (lbPressed ? "" : " NOT THERE (" + string.Join(", ", mOSession.LookScreen.Answers()) + ")"));
+        }
+
+        private void fLookShot(int piNumber)
+        {
+            if (string.IsNullOrEmpty(mOOptions.ShotPath))
+                return;
+
+            string lsPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(mOOptions.ShotPath) ?? string.Empty,
+                System.IO.Path.GetFileNameWithoutExtension(mOOptions.ShotPath) + "_look" + piNumber + System.IO.Path.GetExtension(mOOptions.ShotPath));
+
+            ScreenCapture.CaptureScreenshot(lsPath);
+            Debug.Log("[Coop] screenshot requested: " + lsPath);
         }
 
         // -coop-level N: the host goes to level N a few seconds in (the client follows by itself); true once both have been
@@ -783,7 +866,9 @@ namespace UWCoop
             if (!mbShotDone && Time.unscaledTime - mfFacedAt > 0.5f)
                 fFace(lODoorAt + Vector3.up * 20f, "the door");
 
-            if (mOSession.IsHost != mOOptions.DoorByClient && !mbDoorOpened && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f && lODoorNow != null)
+            // The opener also waits until the other player has been in for a while, so it has picked the same (still shut) door.
+            if (mOSession.IsHost != mOOptions.DoorByClient && !mbDoorOpened && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f && lODoorNow != null
+                && mOSession.HasRemote && Time.unscaledTime - mOSession.RemoteSince > 8f)
             {
                 mbDoorOpened = true;
                 mfDoorOpenedAt = Time.unscaledTime;

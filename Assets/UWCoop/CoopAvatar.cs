@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UWDataImport;
@@ -9,22 +10,15 @@ namespace UWCoop
     // no hit points and no collider. The animator is driven from outside (UWCritterAnimator.CoopDrive): the player's
     // facing, and standing or walking by how fast the body moves.
     //
-    // Pictures: the original has none for the player, so two human creature pictures stand in. Man: object 0x7F
-    // "adventurer" (the game's own name for the player's object), a bearded man in chain mail. Woman: object 0x5D
-    // "fighter", long hair and no beard, the same build. Both have four walking pictures from every side.
-    //
-    // Second game (no picture for 0x7F there): man object 0x70, a man in a leather jerkin like the one the character
-    // starts with; woman object 0x78, in green, with boots and a sword. Its animator draws what a creature's record holds
-    // (sequence, frame, facing), so the figure has a record of its own that belongs to no level.
+    // Pictures: the original has none for the player, so a creature's pictures stand in - the one the player chose
+    // (CoopLook, in its colours and size), else the usual man or woman (CoopLook.DefaultObjectId). The second game's
+    // animator draws what a creature's record holds (sequence, frame, facing), so there the figure has a record of its
+    // own that belongs to no level.
     //
     // The animator wants the loader's two billboard materials, which are private; read by reflection.
     public sealed class CoopAvatar : MonoBehaviour
     {
         private const int SpriteLayer = 8;
-        private const int ManObjectId = 0x7F;
-        private const int WomanObjectId = 0x5D;
-        private const int Uw2ManObjectId = 0x70;
-        private const int Uw2WomanObjectId = 0x78;
 
         // The second game's sequences (UWCritterVariantUw2).
         private const int Uw2Standing = 0;
@@ -63,7 +57,38 @@ namespace UWCoop
 
         public bool IsWalking => mbWalking;
 
-        public static CoopAvatar Create(UWLevelLoader pOLoader, bool pbFemale, out string psProblem)
+        // The look it was made in (null: the usual figure).
+        public CoopLook Appearance { get; private set; }
+
+        // The recoloured pictures are kept by the animator's cache under a number of their own (from 1; up to 63 in a
+        // run): the same colours, the same number.
+        private static readonly Dictionary<string, int> msRecolourNumbers = new Dictionary<string, int>();
+
+        private static int fRecolourNumber(byte[] pyMap)
+        {
+            if (pyMap == null)
+                return 0;
+
+            string lsKey = System.Convert.ToBase64String(pyMap);
+
+            if (!msRecolourNumbers.TryGetValue(lsKey, out int liNumber))
+            {
+                liNumber = msRecolourNumbers.Count + 1;
+
+                if (liNumber > 63)
+                {
+                    Debug.LogWarning("[Coop] more than 63 sets of colours in one run: the figure keeps its own colours");
+
+                    return -1;
+                }
+
+                msRecolourNumbers[lsKey] = liNumber;
+            }
+
+            return liNumber;
+        }
+
+        public static CoopAvatar Create(UWLevelLoader pOLoader, bool pbFemale, CoopLook pOLook, out string psProblem)
         {
             psProblem = null;
 
@@ -88,7 +113,10 @@ namespace UWCoop
                 return null;
             }
 
-            int liObjectId = lbSecond ? (pbFemale ? Uw2WomanObjectId : Uw2ManObjectId) : (pbFemale ? WomanObjectId : ManObjectId);
+            int liObjectId = CoopLook.DefaultObjectId(lbSecond, pbFemale);
+
+            if (pOLook != null && pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(lOData, lbSecond, pOLook.ObjectId))
+                liObjectId = pOLook.ObjectId;
 
             if (lbSecond)
             {
@@ -118,8 +146,14 @@ namespace UWCoop
             lOAvatar.ObjectId = liObjectId;
             lOAvatar.ObjectName = UWText.ObjectName(lOData, liObjectId);
             lOAvatar.Female = pbFemale;
+            lOAvatar.Appearance = pOLook != null ? pOLook.Copy() : null;
             lOAvatar.mORenderer = lOBody.GetComponent<MeshRenderer>();
             lOAvatar.mOAnimator = lOBody.AddComponent<UWCritterAnimator>();
+
+            byte[] lyRecolour = pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+            int liNumber = fRecolourNumber(lyRecolour);
+
+            lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage));
 
             if (lbSecond)
             {

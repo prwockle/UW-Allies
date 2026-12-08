@@ -108,6 +108,25 @@ namespace UWCoop
             }
         }
 
+        // The character's name, empty before there is one.
+        public static string CharacterName
+        {
+            get
+            {
+                if (IsUw2)
+                {
+                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+                    return lOFile != null ? UWPlayerRecordUw2.Name(lOFile) ?? string.Empty : string.Empty;
+                }
+
+                UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+                return lOLoader != null && lOLoader.UWDataImporter != null && lOLoader.UWDataImporter.InitialPlayer != null
+                    ? lOLoader.UWDataImporter.InitialPlayer.Name ?? string.Empty : string.Empty;
+            }
+        }
+
         public static bool WeaponDrawn
         {
             get

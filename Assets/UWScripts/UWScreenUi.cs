@@ -263,7 +263,9 @@ public static class UWScreenUi
     /// </summary>
     public static bool IsScreenMenuOpen
     {
-        get { return UWMainMenu.IsOpen || UWCharacterCreationScreen.IsAnyOpen || UWCharacterCreationScreenUw2.IsAnyOpen || UWMapScreenUw2.IsOpen; }
+        // Co-op: its appearance screen is one too.
+        get { return UWMainMenu.IsOpen || UWCharacterCreationScreen.IsAnyOpen || UWCharacterCreationScreenUw2.IsAnyOpen || UWMapScreenUw2.IsOpen
+            || (UWCoopHooks.ScreenOpen != null && UWCoopHooks.ScreenOpen()); }
     }
 
     // ------------------------------------------------------------------

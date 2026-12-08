@@ -90,6 +90,19 @@ namespace UWCoop
 
         public CoopAvatar Avatar { get; private set; }
 
+        // How this player wants the other to see them (kept per character, CoopLook), and how the other wants to be
+        // seen (their Look message; null until one came: the usual figure).
+        public CoopLook LocalLook { get; private set; } = new CoopLook();
+
+        public CoopLook RemoteLook { get; private set; }
+
+        public CoopLookScreen LookScreen => mOLookScreen;
+
+        private readonly CoopLookScreen mOLookScreen = new CoopLookScreen();
+        private string msLookCharacter;
+        private bool mbLookSent;
+        private static readonly CoopLook msUsualLook = new CoopLook();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
@@ -154,7 +167,10 @@ namespace UWCoop
             mfStartedAt = Time.unscaledTime;
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
-            UWCoopHooks.IsPlayerDown = () => Instance != null && Instance.Down.IsDown;
+            UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen);
+            UWCoopHooks.ScreenOpen = () => Instance != null && Instance.mOLookScreen.IsOpen;
+            mOLookScreen.KeyName = Options.LookKey.ToString();
+            mOLookScreen.Kept = fKeepLook;
             UWCoopHooks.PlayerJailed = () =>
             {
                 if (Instance != null && !Instance.IsHost && Instance.HelloOk)
@@ -209,7 +225,9 @@ namespace UWCoop
 
             CoopCombat.Uninstall();
             UWCoopHooks.PlayerDown = null;
-            UWCoopHooks.IsPlayerDown = null;
+            UWCoopHooks.PanelHeld = null;
+            UWCoopHooks.ScreenOpen = null;
+            mOLookScreen.Destroy();
             UWCoopHooks.PlayerJailed = null;
             UWCoopHooks.WorldRunsElsewhere = null;
             UWCoopHooks.OtherPlayerTile = null;
@@ -270,6 +288,7 @@ namespace UWCoop
                 Down.Tick(this, lOLoader);
                 Notes.Tick(this, lOLoader);
                 State.Tick(this, lOLoader);
+                fLooks(lOLoader);
 
                 if (HelloOk && PartnerInWorld && Join.InWorld && Remote.Level == lOLoader.CurrentLevelIndex)
                     Flights.Send(this, lOLoader);
@@ -281,6 +300,7 @@ namespace UWCoop
                 InGameSince = -1f;
                 HasLocal = false;
                 Down.Reset();
+                mOLookScreen.Close(false);
 
                 if (Avatar != null)
                     Avatar.Hide();
@@ -360,6 +380,8 @@ namespace UWCoop
                     case CoopProtocol.Msg.LocalConnected:
                         HelloOk = false;
                         PeerGame = string.Empty;
+                        RemoteLook = null;
+                        mbLookSent = false;
                         fResendAll();
                         fSendHello();
                         Debug.Log("[Coop] connection up, hello sent");
@@ -370,6 +392,8 @@ namespace UWCoop
                         HelloOk = false;
                         HasRemote = false;
                         PeerName = string.Empty;
+                        RemoteLook = null;
+                        mbLookSent = false;
                         mbRemoteInWorld = false;
                         mbAwaitRejoin = false;
                         Join.Disconnected();
@@ -555,6 +579,15 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Look:
+                        if (HelloOk && CoopProtocol.TryDecodeLook(lyMessage, out CoopLook lOLook) && !fSameLook(lOLook, RemoteLook))
+                        {
+                            RemoteLook = lOLook;
+                            Debug.Log("[Coop] " + PeerName + "'s look: " + lOLook.Describe());
+                        }
+
+                        break;
+
                     case CoopProtocol.Msg.Bye:
                         Debug.Log("[Coop] the other player said bye");
                         break;
@@ -579,6 +612,9 @@ namespace UWCoop
             HelloOk = true;
             PeerName = lOHello.Name;
             PeerGame = lOHello.Game;
+
+            // Greeted (again): the look goes over once more, the other side may have started afresh.
+            mbLookSent = false;
             Debug.Log("[Coop] player joined: '" + PeerName + "' (protocol " + lOHello.Version + ", game " + (PeerGame.Length > 0 ? PeerGame : "not chosen") + ")");
 
             if (!lbAgain)
@@ -699,8 +735,10 @@ namespace UWCoop
                 return;
             }
 
-            // New level = new material swap: build the picture again (also when the other player's character changed sex).
-            if (Avatar != null && (miAvatarBuiltLevel != pOLoader.CurrentLevelIndex || Avatar.Female != Remote.Female))
+            // New level = new material swap: build the picture again (also when the other player's character changed sex,
+            // or they chose another look).
+            if (Avatar != null && (miAvatarBuiltLevel != pOLoader.CurrentLevelIndex || Avatar.Female != Remote.Female
+                || !fSameLook(Avatar.Appearance, RemoteLook)))
             {
                 Destroy(Avatar.gameObject);
                 Avatar = null;
@@ -712,7 +750,7 @@ namespace UWCoop
                     return;
 
                 mfNextAvatarTry = Time.unscaledTime + 3f;
-                Avatar = CoopAvatar.Create(pOLoader, Remote.Female, out string lsProblem);
+                Avatar = CoopAvatar.Create(pOLoader, Remote.Female, RemoteLook, out string lsProblem);
 
                 if (Avatar == null)
                 {
@@ -723,7 +761,8 @@ namespace UWCoop
 
                 miAvatarBuiltLevel = pOLoader.CurrentLevelIndex;
                 Debug.Log("[Coop] the other player is drawn as " + Avatar.ObjectName + " (object 0x" + Avatar.ObjectId.ToString("X2")
-                    + "), picture " + (Avatar.HasPicture ? "built" : "MISSING"));
+                    + "), picture " + (Avatar.HasPicture ? "built" : "MISSING")
+                    + (RemoteLook != null ? ", look: " + RemoteLook.Describe() : ""));
             }
 
             bool lbSameLevel = Remote.Level == pOLoader.CurrentLevelIndex;
@@ -733,6 +772,78 @@ namespace UWCoop
             Avatar.Look(Remote.Yaw);
             Avatar.SetDowned(Remote.Downed);
             Avatar.Place(new Vector3(Remote.X, Remote.Y, Remote.Z), lbSameLevel, lbSnap);
+        }
+
+        // ------------------------------------------------------------------ looks
+
+        // This character's look: read when the character is known (-coop-look's instead in a test), sent once the
+        // other player has greeted, and again whenever it changes; the look key opens the appearance screen.
+        private void fLooks(UWLevelLoader pOLoader)
+        {
+            string lsCharacter = CoopGame.CharacterName ?? string.Empty;
+
+            if (lsCharacter != msLookCharacter)
+            {
+                msLookCharacter = lsCharacter;
+                LocalLook = Options.Look != null ? Options.Look.Copy() : CoopLook.Load(lsCharacter);
+                mbLookSent = false;
+                Debug.Log("[Coop] this character's look (" + (lsCharacter.Length > 0 ? lsCharacter : "no name") + "): " + LocalLook.Describe());
+            }
+
+            if (!mbLookSent && HelloOk && SameGame && Net.State == CoopNet.StateEnum.Connected)
+                mbLookSent = Net.Send(CoopProtocol.EncodeLook(LocalLook));
+
+            // Somebody lying on the floor has other worries than their clothes.
+            if (mOLookScreen.IsOpen && Down.IsDown)
+                mOLookScreen.Close(false);
+
+            Keyboard lOKeyboard = Keyboard.current;
+            bool lbKey = lOKeyboard != null && !mbTyping && !UWControls.IsTextEntryActive && lOKeyboard[Options.LookKey].wasPressedThisFrame;
+
+            if (mOLookScreen.IsOpen)
+                mOLookScreen.Tick(lbKey);
+            else if (lbKey && CanOpenLookScreen)
+                OpenLookScreen(pOLoader);
+        }
+
+        // Not over another screen, a conversation, the map or a player who is down.
+        public bool CanOpenLookScreen
+        {
+            get
+            {
+                UWControlScheme lOControls = UWControlScheme.Shared;
+
+                return InGame && !Down.IsDown && !CoopGame.IsMapOpen && !UWScreenUi.IsScreenMenuOpen
+                    && (lOControls == null || (!lOControls.IsUIModalOpen && !lOControls.IsConversationOpen));
+            }
+        }
+
+        public void OpenLookScreen(UWLevelLoader pOLoader)
+        {
+            if (pOLoader != null && !mOLookScreen.IsOpen)
+                mOLookScreen.Open(pOLoader.UWDataImporter, CoopGame.IsUw2, LocalLook, HelloOk ? PeerName : null);
+        }
+
+        // Done on the appearance screen: kept for this character (not in a test run) and sent.
+        private void fKeepLook(CoopLook pOLook)
+        {
+            if (pOLook == null)
+                return;
+
+            bool lbChanged = !fSameLook(pOLook, LocalLook);
+
+            LocalLook = pOLook;
+            mbLookSent = false;
+
+            if (lbChanged && !Options.HasTestSwitches && !string.IsNullOrEmpty(msLookCharacter))
+                CoopLook.Save(msLookCharacter, pOLook);
+
+            Debug.Log("[Coop] this player's look " + (lbChanged ? "is now " : "stays ") + pOLook.Describe());
+        }
+
+        private static bool fSameLook(CoopLook pOA, CoopLook pOB)
+        {
+            return (pOA ?? msUsualLook).Same(pOB ?? msUsualLook);
         }
 
         // ------------------------------------------------------------------ creatures
@@ -972,7 +1083,7 @@ namespace UWCoop
 
             if (!mbTyping)
             {
-                if (InGame && HelloOk && !UWControls.IsTextEntryActive && lOKeyboard[Options.ChatKey].wasPressedThisFrame)
+                if (InGame && HelloOk && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && lOKeyboard[Options.ChatKey].wasPressedThisFrame)
                 {
                     mbTyping = true;
                     msTyped = string.Empty;
@@ -1063,7 +1174,7 @@ namespace UWCoop
                     {
                         mlsStatus.Add(PeerName + (HasRemote ? ", level " + (Remote.Level + 1) + ", " + Remote.HitPoints + "/" + Remote.MaxHitPoints + " HP"
                             + (Remote.Downed ? " DOWN" : string.Empty) : string.Empty));
-                        mlsStatus.Add(!IsHost && InGame && !Join.InWorld ? "Joining " + PeerName + "'s world..." : Options.ChatKey + ": chat");
+                        mlsStatus.Add(!IsHost && InGame && !Join.InWorld ? "Joining " + PeerName + "'s world..." : Options.ChatKey + ": chat, " + Options.LookKey + ": looks");
                     }
 
                     break;
@@ -1077,7 +1188,8 @@ namespace UWCoop
         // Text on screen in the game's own font (CoopHud); only while in the dungeon.
         private void fDrawHud()
         {
-            if (!InGame || Loader == null)
+            // The appearance screen covers the view the text is for.
+            if (!InGame || Loader == null || mOLookScreen.IsOpen)
             {
                 mOHud.Hide();
 

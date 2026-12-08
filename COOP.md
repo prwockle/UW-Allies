@@ -12,7 +12,8 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | | |
 |---|---|
 | Link | TCP, host + client, either may start first, auto-reconnect |
-| Other player | drawn as a human creature picture where they stand: a man (object 0x7F "adventurer") or a woman (0x5D "fighter") by the other character's sex; faces the way their view points (seen from the side, back or front as you walk round them) and shows the walking pictures while they move |
+| Other player | drawn as a human creature picture where they stand: a man (object 0x7F "adventurer") or a woman (0x5D "fighter") by the other character's sex, or the look that player chose (see "Appearance"); faces the way their view points (seen from the side, back or front as you walk round them) and shows the walking pictures while they move |
+| Appearance | L opens a screen on the character creation's book where each player chooses how the other sees them: any creature with walking pictures, four colour fields and a size (see "Appearance") |
 | Chat | Y opens a line, Enter sends; lines go into the game's message scroll |
 | Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
 | Creature death | puppet removed on the client; remains and loot arrive as world objects |
@@ -58,6 +59,28 @@ The world is the **host's**; each character belongs to its player.
   it as not there.
 - Two copies on one PC share the game's four save slots: `-coop-saves FOLDER` gives a copy its own.
 
+## Appearance
+
+As DFU Allies' appearance menu: L (`-coop-lookkey`) opens the screen, drawn on the character creation's own book, buttons
+and font (`CoopLookScreen`). The left page shows the figure as the other player will see it, walking and turning, its
+four colour fields and its size; the right page asks:
+
+- **Figure**: the usual man or woman, or any creature with standing and walking pictures from every side (people first,
+  fourteen a page). Kinds the game gives the same name are numbered (Fighter 2, Human 3); a name too wide for the
+  button is written in the message font.
+- **Reds, Blues, Greens, Greys**: each field of the picture's colours (by hue; colours without saturation are the greys)
+  turned towards one of eleven colours, two steps brighter or darker at a time; None leaves the field as it is. As in
+  DFU Allies, skin and hair lie in the reds.
+- **Size**: short, average or tall (0.9, 1, 1.1).
+- **Done** (or L) keeps it, **Cancel** (or Escape on the first page) does not.
+
+The colours are worked out on the game's palette (`CoopLook.Recolour`): every colour of the picture goes to the palette
+colour nearest its new one (by the eye's weighting, "redmean"), so the figure stays pixel art in the game's colours and is lit like every other creature in
+both render modes. The look is kept per character name in `coop-looks.txt` in the user folder and sent to the other
+player when greeted and whenever it changes. Escape on the screen goes back a page; the screen counts as a screen menu
+(as the character creation does), so the world, the game's keys and its own menu stay quiet under it. It closes when the
+player goes down.
+
 All code is in `Assets/UWCoop/` and starts only from the command line.
 
 | Switch | |
@@ -72,22 +95,25 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-join-wait SECONDS` | client: time in the dungeon before it fetches the host's world (default 2) |
 | `-coop-downed SECONDS` | how long a player stays down before really dying (default 60) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
+| `-coop-lookkey KEY` | opens the appearance screen (default L) |
 | `-coop-game uw1\|uw2` | switch this copy to that game at the start (both players must play the same one) |
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
 `-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
-`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
+`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`, `-coop-look SPEC` (a look for
+the run instead of the saved one, e.g. `0x70,reds=FF2828/60,tall`; nothing is saved), `-coop-lookmenu` (the appearance
+screen is driven through its pages and shot).
 
-Wire protocol version 12 (the greeting carries which of the two games is being played; poses count only when both
+Wire protocol version 13 (the greeting carries which of the two games is being played; poses count only when both
 play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
 place); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
-client woke in jail.
+client woke in jail; `Look` (19 bytes: figure, four tints, size) is how the sender wants to be seen.
 
 ## Ultima Underworld II
 
@@ -109,6 +135,7 @@ client woke in jail.
 | Down and revival | at 0 hit points a player goes down while the other is alive and can be revived; the panel is held, the menu and the file keys stay |
 | Death | if nobody revives in time the game's own death follows: killed by the castle's people on level 1 the player wakes in the jail (the host's world calms the guards and moves Lord British to the cell), below level 8 the blackrock gem wakes the player on level 5 and the other follows, otherwise the end |
 | Timer triggers | only the host runs them, near either player (floors that rise and fall, moving things) |
+| Appearance | the same screen on this game's creation book (its lit buttons swapped in, as its creation does); any of its creatures with walking pictures |
 
 Not there yet:
 
@@ -144,12 +171,15 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    facing is given, the animation comes from `ShowMotion(animation, frame)`, and it does not loop by itself
    (the fields and method, the no-brain branch of `Update`, the view direction, and it stays out of the list of
    pictures the pointer picks by). In the second game's branch, `fApplyUw2` does not switch such a picture's renderer
-   back on: whether it shows is the co-op layer's say (2 lines).
+   back on: whether it shows is the co-op layer's say (2 lines). `CoopAppearance(recolour, number, size)` before
+   `Initialise`: the recolour goes to the atlas builder and its number into the atlas cache key from bit 25, the size
+   into `fBuildMesh` (the billboard shader ignores the object's scale; about 15 lines).
 8. `UWDeath.cs` and `UWDeathUw2.cs`: before a death starts, `UWCoopHooks.PlayerDown` is asked (in the second game not
    when it would only be a waking from the Void); `CoopDieNow()` starts the death the game would have had when the downed
    state ends without a revival (about 10 lines each). `UWDeathUw2.cs` also calls `UWCoopHooks.PlayerJailed` at the end
-   of its jail (3 lines). `UWGameScreenUw2.cs` `Update`: while `UWCoopHooks.IsPlayerDown`, the panel's clicks and keys
-   are left out; the menu and the file shortcuts stay (about 9 lines).
+   of its jail (3 lines). `UWGameScreenUw2.cs` `Update`: while `UWCoopHooks.PanelHeld` (down, or the appearance screen
+   open), the panel's clicks and keys are left out; the menu and the file shortcuts stay (about 9 lines);
+   `fUpdatePointer` keeps the plain pointer over a screen menu (1 line).
 9. `UWSavegameWriter.cs` `Save` and `UWWorldViewUw2.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot
    (about 5 lines each). The save into any folder (the world to send) is the port's own `SaveTo` of either.
 10. `UWHudMap.cs`: the open map does not hold the world's clock while two are in it (2 lines).
@@ -160,7 +190,10 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    eye does not roam (`UWCoopHooks.OtherPlayerTile`, about 8 lines).
 13. `UWLevelLoader.cs` `WorldEdit`: `UWCoopHooks.WorldEditMade` the moment a level's object list is made, before anything
    is placed through it (2 lines).
-14. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+14. `UWCritterAtlasBuilder.cs`: `Build` and `BuildUw2` take an optional recolour (main palette slot to slot) that
+   `fCreatePiece` applies to every pixel before its colour is looked up (about 6 lines).
+15. `UWScreenUi.cs` `IsScreenMenuOpen`: also true while `UWCoopHooks.ScreenOpen` (the appearance screen; 2 lines).
+16. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step, the main menu's second-game creation step and the character creation screens' private steps
    (`CoopTest`).
 
@@ -177,7 +210,9 @@ scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a cre
 revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
 `saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown
 both ways), `clientdoor` (the second player opens a door), `lever` (both use levers and switches; the two levels must
-match), `slots` (a new host object takes the number of a thing the second player carries). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+match), `slots` (a new host object takes the number of a thing the second player carries), `looks` (the host comes with
+a look of its own; the client drives the appearance screen through its pages, shot as `client_look1.png` to `_look4`,
+and the host must draw it in the chosen look; both games). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one

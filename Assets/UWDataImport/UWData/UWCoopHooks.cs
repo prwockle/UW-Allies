@@ -26,9 +26,13 @@ namespace UWDataImport.UWData
 		// it over (the player goes down and can be revived by the other one instead).
 		public static Func<bool> PlayerDown;
 
-		// Whether the player is down now. The second game's own panel asks (its clicks and keys do not go by the input
-		// holds): somebody lying on the floor neither uses their things nor casts.
-		public static Func<bool> IsPlayerDown;
+		// Whether the second game's own panel is held now (its clicks and keys do not go by the input holds): the player
+		// is down - somebody lying on the floor neither uses their things nor casts - or a co-op screen lies over it.
+		public static Func<bool> PanelHeld;
+
+		// Whether a co-op screen (the appearance screen) is open: it counts as a screen menu, as the character creation
+		// does, so the world, the game's keys and its own menu leave the keys and the pointer to it.
+		public static Func<bool> ScreenOpen;
 
 		// The second game put this machine's player in jail; what that did to the world has to happen on the host too.
 		public static Action PlayerJailed;

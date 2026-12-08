@@ -4067,8 +4067,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         if (fOptionShortcuts())
             return;
 
-        // Co-op: a player who is down has the menu and the file shortcuts above, and nothing else of the panel.
-        if (UWCoopHooks.IsPlayerDown != null && UWCoopHooks.IsPlayerDown())
+        // Co-op: a player who is down, or has a co-op screen open, has the menu and the file shortcuts above, and nothing
+        // else of the panel.
+        if (UWCoopHooks.PanelHeld != null && UWCoopHooks.PanelHeld())
         {
             mbInventoryPress = false;
             fSlide();
@@ -4439,7 +4440,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         // The panel's pointer is the plain one everywhere (the view's regions are mous_player's, which the
         // options' loop does not call). The modern scheme has no regions: its free pointer keeps the crosshair.
-        if (IsClassicScheme && !mbOptionsOpen && !UWConversationScreenUw2.IsOpen && lOWindow.width > 0f && lOWindow.height > 0f && lOAt.x >= lOWindow.xMin && lOAt.x <= lOWindow.xMax
+        // Co-op: so is it over a screen menu (the appearance screen covers the view).
+        if (IsClassicScheme && !mbOptionsOpen && !UWConversationScreenUw2.IsOpen && !UWScreenUi.IsScreenMenuOpen && lOWindow.width > 0f && lOWindow.height > 0f && lOAt.x >= lOWindow.xMin && lOAt.x <= lOWindow.xMax
             && lOAt.y >= lOWindow.yMin && lOAt.y <= lOWindow.yMax)
         {
             int liX = Mathf.Clamp(Mathf.FloorToInt((lOAt.x - lOWindow.xMin) / lOWindow.width * CursorAreaWidth), 0, CursorAreaWidth - 1);
