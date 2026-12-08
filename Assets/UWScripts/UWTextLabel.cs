@@ -77,10 +77,18 @@ public class UWTextLabel : MonoBehaviour
                 mbLoaded = true;
             }
 
+            // Game font menus mod: the game's own font, unless the language needs the port's (UWGameFontMenus).
+            if (UWGameFontMenus.Enabled && !msLanguageWantsModern)
+                return false;
+
             return mbModern;
         }
         set
         {
+            // Game font menus mod: the switch is held (the key F does nothing), unless the language needs the port's font.
+            if (UWGameFontMenus.Enabled && !msLanguageWantsModern)
+                return;
+
             mbModern = value;
             mbLoaded = true;
 

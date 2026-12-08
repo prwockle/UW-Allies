@@ -45,6 +45,8 @@ namespace UWDataImport.UWData
 			fAdd("effects.light.warm", "Warm");
 			fAdd("effects.light.cool", "Cooler");
 			fAdd("effects.light.white", "White");
+			// Warm light mod (Assets/WarmLight).
+			fAdd("effects.light_warmth", "Light warmth");
 			fAdd("effects.on", "On");
 			fAdd("effects.off", "Off");
 			fAdd("effects.tonemapping.off", "Off");

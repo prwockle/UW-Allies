@@ -76,6 +76,8 @@ namespace UWDataImport.UWData
 			fAdd("editor.part.rune_tablet", "Rune tablet");
 			fAdd("editor.part.stats_panel", "Stats panel");
 			fAdd("editor.part.character_page", "Character page");
+			// Co-op: the party panel (UWCoop CoopPartyPanel).
+			fAdd("editor.part.party", "Party");
 		}
 	}
 }

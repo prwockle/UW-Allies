@@ -365,6 +365,8 @@ public static class UWUiKit
 
         if (!pOStyle.KeepsItsFont)
             UWUiFonts.Register(lOText);
+        else
+            UWGameFontMenus.Register(lOText); // Game font menus (Assets/GameFontMenus): the port's own windows too.
 
         lOText.alignment = peAlignment;
         lOText.color = pOColour;

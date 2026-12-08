@@ -138,6 +138,31 @@ bool UWDemasterActive()
     return _UWDemaster > 0.5;
 }
 
+// WARM LIGHT MOD (Assets/WarmLight, UWWarmLight): its warmth, 0 to 1. Above 0 the light's own hue colours the table's
+// colour (UWWarmLightHue) as strongly as the warmth says; at 0 the table's colour stays as it is. (At full strength from
+// a quarter on, the torches' own deep orange showed nearly whole at 50 %, warmer than at 100 %: measured 2026-12-08.)
+float _UWWarmLight;
+
+// The table's colour under the light's hue, at about its own luminance: the light as its brightest channel 1 (an item's
+// light made warm by UWWarmLight.Apply; the ambient has no hue and leaves the colour as it is).
+half3 UWWarmLightHue(half3 pOColour, half3 pOLight)
+{
+    float lfStrength = saturate(_UWWarmLight);
+
+    if (lfStrength <= 0.0)
+        return pOColour;
+
+    float lfMax = max(pOLight.r, max(pOLight.g, pOLight.b));
+
+    if (lfMax <= 0.0001)
+        return pOColour;
+
+    half3 lOHue = pOLight / lfMax;
+    float lfLuminance = max(dot(lOHue, half3(0.2126h, 0.7152h, 0.0722h)), 0.25);
+
+    return lerp(pOColour, saturate(pOColour * lOHue / lfLuminance), lfStrength);
+}
+
 // An index (0 to 255, as stored) under this light; pfExtraLevel is the model faces' own darkening.
 // The brightest channel counts: warm torchlight is no dimmer than white of the same strength.
 half3 UWDemasterColour(float pfIndex, half3 pOLight, float pfExtraLevel, float2 pOScreenPosition)
@@ -168,11 +193,11 @@ half3 UWDemasterColour(float pfIndex, half3 pOLight, float pfExtraLevel, float2 
         float3 lOWanted = UWShadeLookup(lfRotated, 0.0).rgb * (1.0 - (lfLevel / UW_DEMASTER_LEVELS));
         float3 lOCell = floor((saturate(lOWanted) * (UW_INVERSE_SIZE - 1.0)) + 0.5);
 
-        return UWShadeLookup(UWToIndex(SAMPLE_TEXTURE3D(_UWRemasterInverseLookup, sampler_PointClamp,
-            (lOCell + 0.5) / UW_INVERSE_SIZE).r), 0.0).rgb;
+        return UWWarmLightHue(UWShadeLookup(UWToIndex(SAMPLE_TEXTURE3D(_UWRemasterInverseLookup, sampler_PointClamp,
+            (lOCell + 0.5) / UW_INVERSE_SIZE).r), 0.0).rgb, pOLight);
     }
 
-    return UWShadeLookup(lfRotated, lfLevel).rgb;
+    return UWWarmLightHue(UWShadeLookup(lfRotated, lfLevel).rgb, pOLight);
 }
 
 // Lava and fire (16 to 23) and water (48 to 63) travel through the palette (UWPaletteRotation); in the second

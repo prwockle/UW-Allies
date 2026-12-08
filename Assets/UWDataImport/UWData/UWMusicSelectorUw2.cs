@@ -191,6 +191,12 @@ namespace UWDataImport.UWData
 
 		protected override int ArmedThemeId => ArmedTheme;
 
+		/// <summary>Combat music mod: the victory theme comes with fights too.</summary>
+		protected override bool IsFightTheme(int piTheme)
+		{
+			return base.IsFightTheme(piTheme) || piTheme == VictoryTheme;
+		}
+
 		protected override void PickWalking(int piLevel)
 		{
 			SetRandomWalkingMusic(PickRandom, piLevel);

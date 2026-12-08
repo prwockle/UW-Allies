@@ -97,6 +97,10 @@ namespace UWDataImport.UWData
 			fAdd("setup.sound.title", "Sound");
 			fAdd("setup.sound.hint",
 				"Sound comes from the emulated AdLib card, as in 1992; the music can also play its MT-32 version on General MIDI. The original only knew on and off, and the same two switches sit in the options panel in the game; the volumes are ours. The two switches belong to the save game, as in the original - a save loaded here brings the state it was saved with, the volumes stay.");
+			// Combat music mod.
+			fAdd("setup.sound.combat_music", "Combat music");
+			fAdd("setup.sound.combat_music.hint",
+				"Off: a fight changes no music - no combat themes, no armed theme for a drawn weapon, no victory fanfare; the piece that was playing goes on. On: the original's combat music.");
 			fAdd("setup.sound.mt32_roms", "MT-32 ROMs: {0}");
 			fAdd("setup.sound.mt32_problem", "MT-32: {0}");
 			fAdd("setup.sound.mt32_no_roms", "no MT-32 or CM-32L ROMs in that folder");

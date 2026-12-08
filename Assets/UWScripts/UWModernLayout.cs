@@ -188,10 +188,12 @@ public static class UWModernLayout
         RuneHollow,
         RuneTablet,
         StatsPanel,
-        CharacterPage
+        CharacterPage,
+        /// <summary>Co-op: the party panel (UWCoop CoopPartyPanel), drawn on the co-op HUD's canvas.</summary>
+        Party
     }
 
-    public const int ElementCount = 20;
+    public const int ElementCount = 21;
 
     /// <summary>The parts' names in the text table, by ElementEnum (cleanup step 8.5, 2026-10-24:
     /// until then the English names themselves). Shown only - no name is stored or looked up.</summary>
@@ -201,7 +203,9 @@ public static class UWModernLayout
         "editor.part.vitals", "editor.part.bags", "editor.part.character_panel", "editor.part.rune_panel", "editor.part.conversation",
         "editor.part.compass", "editor.part.power_gem", "editor.part.stone_shelf", "editor.part.movement_arrows",
         "editor.part.vitality_flask", "editor.part.mana_flask", "editor.part.rune_hollow", "editor.part.rune_tablet",
-        "editor.part.stats_panel", "editor.part.character_page"
+        "editor.part.stats_panel", "editor.part.character_page",
+        // Co-op:
+        "editor.part.party"
     };
 
     /// <summary>A part's name in the language in force.</summary>

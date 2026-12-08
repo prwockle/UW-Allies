@@ -317,9 +317,11 @@ public sealed class UWKitRows : IUWRows
         if (mORoot.sizeDelta != lOSize)
             mORoot.sizeDelta = lOSize;
 
-        if (miLanguage != UWText.LanguageVersion)
+        // Game font menus (Assets/GameFontMenus): measured anew when the game's font comes or goes.
+        if (miLanguage != UWText.LanguageVersion || miFontStamp != UWGameFontMenus.Stamp)
         {
             miLanguage = UWText.LanguageVersion;
+            miFontStamp = UWGameFontMenus.Stamp;
             mOWidths.Clear();
             mOHeights.Clear();
         }
@@ -871,16 +873,20 @@ public sealed class UWKitRows : IUWRows
 
     private int miLanguage = -1;
 
+    /// <summary>Game font menus: the UWGameFontMenus.Stamp the measures were taken with.</summary>
+    private int miFontStamp = -1;
+
     /// <summary>The settings a Text of the canvas generates with (as Text.GetGenerationSettings makes
     /// them: the size in layout units, the canvas' scale as the scale factor, the extents in layout
     /// units), so a measure is what the canvas draws.</summary>
-    private TextGenerationSettings fSettings(int piSize, float pfWrapWidth, bool pbRich = false)
+    private TextGenerationSettings fSettings(int piSize, float pfWrapWidth, bool pbRich = false, string psText = null)
     {
         bool lbWraps = pfWrapWidth > 0f;
 
         return new TextGenerationSettings
         {
-            font = PieceFont,
+            // Game font menus: the font the text will be drawn in.
+            font = psText != null ? UWGameFontMenus.Drawn(PieceFont, psText, pbRich, piSize) : PieceFont,
             fontSize = piSize,
             fontStyle = FontStyle.Normal,
             lineSpacing = 1f,
@@ -909,7 +915,7 @@ public sealed class UWKitRows : IUWRows
         if (mOWidths.TryGetValue((psText, piSize), out float lfWidth))
             return lfWidth;
 
-        lfWidth = mOGenerator.GetPreferredWidth(psText, fSettings(piSize, 0f)) / mfScale;
+        lfWidth = mOGenerator.GetPreferredWidth(psText, fSettings(piSize, 0f, false, psText)) / mfScale;
         mOWidths[(psText, piSize)] = lfWidth;
 
         return lfWidth;
@@ -926,7 +932,7 @@ public sealed class UWKitRows : IUWRows
         if (mOHeights.TryGetValue((lsKey, piSize, liWidth), out float lfHeight))
             return lfHeight;
 
-        lfHeight = mOGenerator.GetPreferredHeight(lsText, fSettings(piSize, Mathf.Max(1f, pfWidth), pbRich)) / mfScale;
+        lfHeight = mOGenerator.GetPreferredHeight(lsText, fSettings(piSize, Mathf.Max(1f, pfWidth), pbRich, lsText)) / mfScale;
         mOHeights[(lsKey, piSize, liWidth)] = lfHeight;
 
         return lfHeight;
@@ -2158,6 +2164,9 @@ public sealed class UWKitRows : IUWRows
 
     private int miHelpLanguage = -1;
 
+    /// <summary>Game font menus: the UWGameFontMenus.Stamp the help's measures were taken with.</summary>
+    private int miHelpFontStamp = -1;
+
     /// <summary>The live values (experience, the vitals) make new texts all the time: the measures
     /// start afresh beyond this many.</summary>
     private const int HelpMeasuresKept = 4096;
@@ -2225,19 +2234,21 @@ public sealed class UWKitRows : IUWRows
 
     private void fCheckHelpMeasures()
     {
-        if (mfHelpScale != mfScale || miHelpLanguage != UWText.LanguageVersion
+        if (mfHelpScale != mfScale || miHelpLanguage != UWText.LanguageVersion || miHelpFontStamp != UWGameFontMenus.Stamp
             || mOHelpWidths.Count > HelpMeasuresKept || mOHelpHeights.Count > HelpMeasuresKept)
         {
             mfHelpScale = mfScale;
             miHelpLanguage = UWText.LanguageVersion;
+            miHelpFontStamp = UWGameFontMenus.Stamp;
             mOHelpWidths.Clear();
             mOHelpHeights.Clear();
         }
     }
 
-    private TextGenerationSettings fHelpSettings(in HelpLook pOLook, float pfWrapWidth)
+    private TextGenerationSettings fHelpSettings(in HelpLook pOLook, float pfWrapWidth, string psText = null)
     {
-        TextGenerationSettings lOSettings = fSettings(pOLook.Size, pfWrapWidth);
+        // Game font menus: measured in the font the text will be drawn in.
+        TextGenerationSettings lOSettings = fSettings(pOLook.Size, pfWrapWidth, pOLook.Rich, psText);
 
         lOSettings.fontStyle = pOLook.Bold ? FontStyle.Bold : FontStyle.Normal;
         lOSettings.richText = pOLook.Rich;
@@ -2258,7 +2269,7 @@ public sealed class UWKitRows : IUWRows
         if (mOHelpWidths.TryGetValue(lOKey, out float lfWidth))
             return lfWidth;
 
-        lfWidth = mOGenerator.GetPreferredWidth(psText, fHelpSettings(pOLook, 0f)) / mfScale;
+        lfWidth = mOGenerator.GetPreferredWidth(psText, fHelpSettings(pOLook, 0f, psText)) / mfScale;
         mOHelpWidths[lOKey] = lfWidth;
 
         return lfWidth;
@@ -2278,7 +2289,7 @@ public sealed class UWKitRows : IUWRows
         if (mOHelpHeights.TryGetValue(lOKey, out float lfHeight))
             return lfHeight;
 
-        lfHeight = mOGenerator.GetPreferredHeight(lsText, fHelpSettings(pOLook, pOLook.Wraps ? Mathf.Max(1f, pfWidth) : 0f)) / mfScale;
+        lfHeight = mOGenerator.GetPreferredHeight(lsText, fHelpSettings(pOLook, pOLook.Wraps ? Mathf.Max(1f, pfWidth) : 0f, lsText)) / mfScale;
         mOHelpHeights[lOKey] = lfHeight;
 
         return lfHeight;
@@ -2596,7 +2607,7 @@ public sealed class UWKitRows : IUWRows
         if (psText == msAreaGenerated && pfWidth == mfAreaGeneratedWidth && mfScale == mfAreaGeneratedScale)
             return;
 
-        TextGenerationSettings lOSettings = fHelpSettings(pOLook, Mathf.Max(1f, pfWidth));
+        TextGenerationSettings lOSettings = fHelpSettings(pOLook, Mathf.Max(1f, pfWidth), string.IsNullOrEmpty(psText) ? " " : psText);
 
         lOSettings.textAnchor = TextAnchor.UpperLeft;
         lOSettings.pivot = new Vector2(0f, 1f);

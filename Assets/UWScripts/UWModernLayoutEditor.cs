@@ -1104,6 +1104,8 @@ public partial class UWModernLayoutEditor : MonoBehaviour
             case UWModernLayout.ElementEnum.RuneTablet:
             case UWModernLayout.ElementEnum.StatsPanel:
             case UWModernLayout.ElementEnum.CharacterPage:
+            // Co-op: the party panel draws its own black backs.
+            case UWModernLayout.ElementEnum.Party:
                 return false;
 
             case UWModernLayout.ElementEnum.Conversation:

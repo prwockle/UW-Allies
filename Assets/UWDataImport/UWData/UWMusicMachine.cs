@@ -49,6 +49,16 @@ namespace UWDataImport.UWData
 		/// <summary>MUSIC_ARMED.</summary>
 		protected abstract int ArmedThemeId { get; }
 
+		/// <summary>Combat music mod (Assets/CombatMusic, UWCombatMusic): while set, a fight changes no music - requests for
+		/// a fight theme are dropped and the piece playing goes on, and a drawn weapon picks no armed theme.</summary>
+		public static bool FightMusicOff;
+
+		/// <summary>Combat music mod: a theme a fight brings (combat, armed; the games add their victory and fleeing).</summary>
+		protected virtual bool IsFightTheme(int piTheme)
+		{
+			return IsCombatTheme(piTheme) || piTheme == ArmedThemeId;
+		}
+
 		/// <summary>A walking theme asked for next (the first game's three level themes, the second game's world's).</summary>
 		protected abstract void PickWalking(int piLevel);
 
@@ -77,6 +87,19 @@ namespace UWDataImport.UWData
 
 			if (HoldsWhilePlaying(CurrentTheme) && Output.IsPlaying)
 				return;
+
+			// Combat music mod: a fight's request is dropped, the weapon counts as put away; a fight theme still playing
+			// (the mod switched on during a fight) gives way to a walking theme.
+			if (FightMusicOff)
+			{
+				pbDrawn = false;
+
+				if (IsFightTheme(NewTheme))
+					NewTheme = 0;
+
+				if (IsFightTheme(CurrentTheme) && Output.IsPlaying)
+					PickWalking(piLevel);
+			}
 
 			if (IsCombatTheme(CurrentTheme) && pfNow > LastCombat + CombatTimeout)
 			{

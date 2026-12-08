@@ -134,9 +134,13 @@ public partial class UWSetupMenu
     /// </summary>
     private UWSetupPage fBuildInterfacePage()
     {
-        return new UWSetupPage("interface")
+        UWSetupPage lOPage = new UWSetupPage("interface")
             .Add(fTitle("interface.title", UWText.T("setup.interface.title")))
-            .Add(fHint("interface.intro", UWText.T("setup.interface.intro"), 14f))
+            .Add(fHint("interface.intro", UWText.T("setup.interface.intro"), 14f));
+
+        // Game font menus mod: the game's own font everywhere, so the font switches are not offered (UWGameFontMenus).
+        if (!UWGameFontMenus.Enabled)
+            lOPage
             .Add(new UWSetupRow { Kind = Kind.Info, Id = "interface.texts", Text = UWText.T("setup.interface.texts"), Look = UWSetupRow.LookEnum.Heading, Advance = 26f })
             // THE GAME'S TEXTS IN THE MODERN FONT, the key F's switch (UWTextLabel caches it, so the row goes through it).
             .Add(new UWSetupRow
@@ -148,7 +152,9 @@ public partial class UWSetupMenu
             // THE MODERN INTERFACE'S FONT (per user 2026-11-19: until then only in the layout editor, which turns the preset
             // to Custom, so Modern and Classic Modular could not reach it; UWUiFonts.Face).
             .Add(new UWSetupRow { Kind = Kind.ChoiceRow, Id = Defs.InterfaceFont.LabelId, Def = Defs.InterfaceFont, ChoiceColumns = FontChoiceColumns, Advance = 30f })
-            .Add(fHint(Defs.InterfaceFont, 14f))
+            .Add(fHint(Defs.InterfaceFont, 14f));
+
+        return lOPage
             .Add(new UWSetupRow { Kind = Kind.Info, Id = "interface.modern", Text = UWText.T("setup.interface.modern"), Look = UWSetupRow.LookEnum.Heading, Advance = 26f })
             // THE MODERN POINTER: the right button toggles, or held looks around (UWModernPointer; the game menu too).
             .Add(fToggle(Defs.ModernPointerHold, 30f))
@@ -397,6 +403,13 @@ public partial class UWSetupMenu
                 GetOn = () => UWSoundOptions.MusicEnabled, SetOn = pbOn => UWSoundOptions.MusicEnabled = pbOn
             })
             .Add(fVolumeRow(Defs.MusicVolume, 38f, () => UWSoundOptions.MusicVolume, pfValue => UWSoundOptions.MusicVolume = pfValue))
+            // Combat music mod (UWCombatMusic): off by default, a fight leaves the music as it was.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = "sound.combat_music", Text = UWText.T("setup.sound.combat_music"), Advance = 30f,
+                GetOn = () => UWCombatMusic.Enabled, SetOn = pbOn => UWCombatMusic.Enabled = pbOn
+            })
+            .Add(fHint("sound.combat_music.hint", UWText.T("setup.sound.combat_music.hint"), 14f))
             .Add(new UWSetupRow
             {
                 Kind = Kind.Toggle, Id = Defs.SoundEnabled.LabelId, Def = Defs.SoundEnabled, Width = 220f,

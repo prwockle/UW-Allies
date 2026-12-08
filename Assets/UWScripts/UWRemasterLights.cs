@@ -72,6 +72,9 @@ public sealed class UWRemasterLights : IUWRemasterFeature
     /// <summary>The light colour preset the lights were built with (UWLightColour.Toned).</summary>
     private int miBuiltTone;
 
+    /// <summary>Warm light mod: the warmth the lights were built with (UWWarmLight.Version).</summary>
+    private int miBuiltWarmth;
+
     private bool mbBuilt;
 
     public UWRemasterLights(UWRenderPathHost pOHost)
@@ -99,7 +102,8 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         }
 
         if (!mbBuilt || miBuiltLevel != mOLevelLoader.CurrentLevelIndex
-            || miBuiltParticleState != fGetParticleState(lOSettings) || miBuiltTone != UWUserSettings.LightTone)
+            || miBuiltParticleState != fGetParticleState(lOSettings) || miBuiltTone != UWUserSettings.LightTone
+            || miBuiltWarmth != UWWarmLight.Version)
         {
             fClear();
             fBuild(lOSettings);
@@ -187,6 +191,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         miBuiltLevel = mOLevelLoader.CurrentLevelIndex;
         miBuiltParticleState = fGetParticleState(pOSettings);
         miBuiltTone = UWUserSettings.LightTone;
+        miBuiltWarmth = UWWarmLight.Version;
         mbBuilt = true;
 
         fRefreshPlayerLight();

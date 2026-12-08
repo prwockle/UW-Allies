@@ -23,25 +23,36 @@ namespace UWCoop
     }
 
     // THE PARTY PANEL, as DFU Allies' status boxes: for each other player, top left in the 3D view, their face from
-    // HEADS.GR at its own size (the conversation's), under it health and mana in the flasks' colours (health green while
-    // poisoned, as the game's flask turns), beside it the name, a word of state and the picture of what their weapon hand
-    // holds (none for bare hands) - lit while they fight, dim otherwise. A face pulses red while that player is down and
-    // is grey while they are away (menu, loading). With the pointer on a face, a card: class and level, health and mana in
-    // numbers, what is in hand. All text in the game's font (CoopHud).
+    // HEADS.GR at a third of its own size (the conversation's was too big, per user 2026-12-08), under it health and mana
+    // in the flasks' colours (health green while poisoned, as the game's flask turns), beside it the picture of what their
+    // weapon hand holds (none for bare hands) - lit while they fight, dim otherwise -, then a word of state. No name in the
+    // box (per user 2026-12-08): with the pointer on a face a card hangs at the pointer until it leaves the face - the
+    // name, then class and level, health and mana in numbers, what is in hand. A face pulses red while that player is
+    // down and is grey while they are away (menu, loading). All text in the game's font (CoopHud).
+    //
+    // A PART OF THE PORT'S LAYOUT (UWModernLayout.ElementEnum.Party, per user 2026-12-08): in the modern interface the
+    // layout editor moves it and sizes it like the port's own parts (50 to 200 %; text and pictures alike); while the
+    // editor is open and nobody else is here, a sample member shows so there is something to place.
     public sealed class CoopPartyPanel
     {
-        private const int FaceSize = 34;
+        private const int FaceSize = 12;
         private const int BarWidth = FaceSize;
-        private const int BarHeight = 2;
+        private const int BarHeight = 1;
         private const int HealthTop = FaceSize + 1;
         private const int ManaTop = HealthTop + BarHeight + 1;
         private const int BoxHeight = ManaTop + BarHeight;
 
+        // The weapon's place beside the face, as wide as an object's picture, so the text does not jump with it.
+        private const int WeaponSlot = 16;
+
         // From a box's top to the status lines under the panel.
         private const int PanelHeight = BoxHeight + 3;
-        private const int ColumnGap = 3;
+        private const int ColumnGap = 2;
         private const int BoxGap = 6;
         private const int LineHeight = 8;
+
+        private const UWModernLayout.ElementEnum Element = UWModernLayout.ElementEnum.Party;
+        private static readonly Vector3[] msCorners = new Vector3[4];
 
         private static readonly Color32 HealthRed = new Color32(204, 32, 24, 255);
         private static readonly Color32 PoisonGreen = new Color32(48, 172, 52, 255);
@@ -60,15 +71,22 @@ namespace UWCoop
             public RawImage ManaTrack;
             public RawImage Mana;
             public RawImage Weapon;
-            public CoopHud.Line Name;
             public CoopHud.Line State;
             public string Logged;
         }
 
         private readonly RectTransform mOFrame;
+
+        // Everything of the panel, in the classic screen's pixels from its top left: moved and sized as one.
+        private readonly RectTransform mORoot;
         private readonly List<Box> mOBoxes = new List<Box>();
         private readonly RawImage mOCardBack;
+        private readonly CoopHud.Line mOCardName;
         private readonly CoopHud.Line mOCard;
+
+        // The card's corner from the pointer's tip, in the classic screen's pixels (the pointer is not sized with the panel).
+        private const int CardFromPointerX = 9;
+        private const int CardFromPointerY = 6;
 
         // Pictures made from the game's files, per face and per object; forgotten when the data is another (a game switch).
         private readonly Dictionary<int, Texture2D> mOFaces = new Dictionary<int, Texture2D>();
@@ -84,14 +102,39 @@ namespace UWCoop
         {
             mOFrame = pOFrame;
 
+            GameObject lORoot = new GameObject("Party", typeof(RectTransform));
+
+            lORoot.transform.SetParent(pOFrame, false);
+            mORoot = (RectTransform)lORoot.transform;
+            mORoot.anchorMin = new Vector2(0f, 1f);
+            mORoot.anchorMax = new Vector2(0f, 1f);
+            mORoot.pivot = new Vector2(0f, 1f);
+
             // Over the boxes, made after them.
-            mOCardBack = CoopHud.MakeImage(pOFrame, "PartyCardBack");
-            mOCard = CoopHud.MakeLine(pOFrame, "PartyCard");
+            mOCardBack = CoopHud.MakeImage(mORoot, "PartyCardBack");
+            mOCardName = CoopHud.MakeLine(mORoot, "PartyCardName");
+            mOCard = CoopHud.MakeLine(mORoot, "PartyCard");
             mOCardBack.texture = Texture2D.whiteTexture;
             mOCardBack.color = Backing;
         }
 
-        // Draws the members; the height it takes from the status top (0 for none).
+        // The size factor and whether the panel stands at its own place (for the tests and the log).
+        public float Scale { get; private set; } = 1f;
+
+        public bool Moved { get; private set; }
+
+        // A member to place while the layout editor is open and nobody else is here.
+        private static readonly CoopPartyMember msSample = new CoopPartyMember
+        {
+            Name = "Party",
+            Here = true,
+            SameLevel = true,
+            Pose = new CoopProtocol.Pose { HitPoints = 3, MaxHitPoints = 4, Mana = 1, MaxMana = 2, Weapon = UWCombat.FistObjectId }
+        };
+
+        private static readonly List<CoopPartyMember> msSampleList = new List<CoopPartyMember> { msSample };
+
+        // Draws the members; the height it takes below the status top (0 for none, or when it stands elsewhere).
         public int Show(UWLevelLoader pOLoader, UWFont pOFont, IReadOnlyList<CoopPartyMember> pOMembers)
         {
             DataImport lOData = pOLoader != null ? pOLoader.UWDataImporter : null;
@@ -102,11 +145,15 @@ namespace UWCoop
                 mOData = lOData;
             }
 
+            if ((pOMembers == null || pOMembers.Count == 0) && UWModernUi.IsActive && UWModernLayout.IsEditing)
+                pOMembers = msSampleList;
+
             int liCount = pOMembers != null && lOData != null ? pOMembers.Count : 0;
-            int liLeft = CoopHud.StatusLeft;
-            int liTop = CoopHud.StatusTop;
+            int liLeft = 0;
+            int liTop = 0;
             CoopPartyMember lOPointed = null;
             int liPointedLeft = 0;
+            bool lbByPointer = false;
 
             for (int liAt = 0; liAt < Mathf.Max(liCount, mOBoxes.Count); liAt++)
             {
@@ -123,28 +170,76 @@ namespace UWCoop
                 Box lOBox = mOBoxes[liAt];
                 int liWidth = fDraw(lOBox, pOMembers[liAt], lOData, pOFont, liLeft, liTop);
 
-                if (lOPointed == null && (UWScreenUi.IsMouseOver(lOBox.Face) || (CardForTest && liAt == 0)))
+                bool lbOver = UWScreenUi.IsMouseOver(lOBox.Face);
+
+                if (lOPointed == null && (lbOver || (CardForTest && liAt == 0)))
                 {
                     lOPointed = pOMembers[liAt];
                     liPointedLeft = liLeft;
+                    lbByPointer = lbOver;
                 }
 
                 liLeft += liWidth + BoxGap;
             }
 
-            fCard(lOPointed, lOData, pOFont, liPointedLeft - 1, liTop + PanelHeight);
+            if (liCount > 0)
+                fPlace(liLeft - BoxGap, BoxHeight);
 
-            return liCount > 0 ? PanelHeight : 0;
+            fCard(lOPointed, lOData, pOFont, lbByPointer, liPointedLeft);
+
+            if (liCount == 0)
+                return 0;
+
+            return Moved ? 0 : Mathf.CeilToInt(PanelHeight * Scale);
+        }
+
+        // The panel's place: top left in the view, or where the layout editor put it (the modern interface; Classic Wide
+        // keeps it at the frame's pixels). UWModernLayout works in screen pixels from the bottom left, the panel in the
+        // classic screen's: the frame's corners on the screen convert between them.
+        private void fPlace(int piWidth, int piHeight)
+        {
+            float lfScale = 1f;
+            Vector2 lOPosition = new Vector2(CoopHud.StatusLeft, -CoopHud.StatusTop);
+            bool lbMoved = false;
+
+            if (UWModernUi.IsActive && !UWModernLayout.IsClassic)
+            {
+                mOFrame.GetWorldCorners(msCorners);
+
+                float lfPerX = (msCorners[2].x - msCorners[0].x) / Mathf.Max(1f, mOFrame.rect.width);
+                float lfPerY = (msCorners[2].y - msCorners[0].y) / Mathf.Max(1f, mOFrame.rect.height);
+
+                lfScale = UWModernLayout.Scale(Element);
+
+                float lfWidth = piWidth * lfPerX * lfScale;
+                float lfHeight = piHeight * lfPerY * lfScale;
+                float lfTop = msCorners[2].y - (CoopHud.StatusTop * lfPerY);
+                Rect lODefault = new Rect(msCorners[0].x + (CoopHud.StatusLeft * lfPerX), lfTop - lfHeight, lfWidth, lfHeight);
+                Rect lOPlace = UWModernLayout.Place(Element, lODefault);
+
+                UWModernLayout.Report(Element, lOPlace);
+                lbMoved = UWModernLayout.IsPlaced(Element);
+                lOPosition = new Vector2(Mathf.Round((lOPlace.x - msCorners[0].x) / lfPerX), -Mathf.Round((msCorners[2].y - lOPlace.yMax) / lfPerY));
+            }
+
+            mORoot.anchoredPosition = lOPosition;
+            mORoot.localScale = new Vector3(lfScale, lfScale, 1f);
+
+            if (!Mathf.Approximately(lfScale, Scale) || lbMoved != Moved)
+                Debug.Log("[Coop] party panel: size " + Mathf.RoundToInt(lfScale * 100f) + " %, " + (lbMoved ? "moved to " + lOPosition.x + "," + (-lOPosition.y) : "at its own place"));
+
+            Scale = lfScale;
+            Moved = lbMoved;
         }
 
         public void Destroy()
         {
             foreach (Box lOBox in mOBoxes)
             {
-                CoopHud.ReleaseLine(lOBox.Name);
                 CoopHud.ReleaseLine(lOBox.State);
             }
 
+            CoopHud.ReleaseLine(mOCardName);
             CoopHud.ReleaseLine(mOCard);
             fForgetPictures();
         }
@@ -154,15 +249,14 @@ namespace UWCoop
             string lsName = "Party" + piIndex;
             Box lOBox = new Box
             {
-                Back = CoopHud.MakeImage(mOFrame, lsName + "Back"),
-                Face = CoopHud.MakeImage(mOFrame, lsName + "Face"),
-                HealthTrack = CoopHud.MakeImage(mOFrame, lsName + "HealthTrack"),
-                Health = CoopHud.MakeImage(mOFrame, lsName + "Health"),
-                ManaTrack = CoopHud.MakeImage(mOFrame, lsName + "ManaTrack"),
-                Mana = CoopHud.MakeImage(mOFrame, lsName + "Mana"),
-                Weapon = CoopHud.MakeImage(mOFrame, lsName + "Weapon"),
-                Name = CoopHud.MakeLine(mOFrame, lsName + "Name"),
-                State = CoopHud.MakeLine(mOFrame, lsName + "State")
+                Back = CoopHud.MakeImage(mORoot, lsName + "Back"),
+                Face = CoopHud.MakeImage(mORoot, lsName + "Face"),
+                HealthTrack = CoopHud.MakeImage(mORoot, lsName + "HealthTrack"),
+                Health = CoopHud.MakeImage(mORoot, lsName + "Health"),
+                ManaTrack = CoopHud.MakeImage(mORoot, lsName + "ManaTrack"),
+                Mana = CoopHud.MakeImage(mORoot, lsName + "Mana"),
+                Weapon = CoopHud.MakeImage(mORoot, lsName + "Weapon"),
+                State = CoopHud.MakeLine(mORoot, lsName + "State")
             };
 
             lOBox.Back.texture = Texture2D.whiteTexture;
@@ -177,6 +271,8 @@ namespace UWCoop
 
             // Keep the card on top: the boxes are made after it.
             mOCardBack.transform.SetAsLastSibling();
+            mOCardName.Back.transform.SetAsLastSibling();
+            mOCardName.Image.transform.SetAsLastSibling();
             mOCard.Back.transform.SetAsLastSibling();
             mOCard.Image.transform.SetAsLastSibling();
 
@@ -208,19 +304,9 @@ namespace UWCoop
             fBar(pOBox.HealthTrack, pOBox.Health, piLeft, piTop + HealthTop, lOPose.HitPoints, lOPose.MaxHitPoints);
             fBar(pOBox.ManaTrack, pOBox.Mana, piLeft, piTop + ManaTop, lOPose.Mana, lOPose.MaxMana);
 
-            int liColumn = piLeft + FaceSize + ColumnGap;
-            int liWidth = FaceSize;
-            string lsState = fState(pOMember, out Color32 lOStateColour);
-
-            CoopHud.SetLine(pOBox.Name, pOFont, new[] { pOMember.Name }, CoopHud.Yellow, liColumn, piTop, false);
-            CoopHud.SetLine(pOBox.State, pOFont, string.IsNullOrEmpty(lsState) ? null : new[] { lsState }, lOStateColour, liColumn, piTop + LineHeight, false);
-            liWidth = Mathf.Max(liWidth, FaceSize + ColumnGap + CoopHud.MeasureText(pOFont, pOMember.Name));
-
-            if (!string.IsNullOrEmpty(lsState))
-                liWidth = Mathf.Max(liWidth, FaceSize + ColumnGap + CoopHud.MeasureText(pOFont, lsState));
-
-            // What the weapon hand holds, its bottom level with the face's. Nothing for bare hands: the fist's own picture is
-            // the word "Fist" in the first game and empty in the second.
+            // What the weapon hand holds, beside the face, its bottom level with the box's. Nothing for bare hands: the fist's
+            // own picture is the word "Fist" in the first game and empty in the second.
+            int liWeaponLeft = piLeft + FaceSize + ColumnGap;
             Texture2D lOWeapon = lOPose.Weapon != UWCombat.FistObjectId ? fObject(pOData, lOPose.Weapon) : null;
 
             pOBox.Weapon.texture = lOWeapon;
@@ -228,14 +314,23 @@ namespace UWCoop
 
             if (lOWeapon != null)
             {
-                CoopHud.Place(pOBox.Weapon, liColumn, piTop + FaceSize - lOWeapon.height, lOWeapon.width, lOWeapon.height);
+                CoopHud.Place(pOBox.Weapon, liWeaponLeft + ((WeaponSlot - lOWeapon.width) / 2), piTop + BoxHeight - lOWeapon.height, lOWeapon.width, lOWeapon.height);
                 pOBox.Weapon.color = !pOMember.Here ? Away : (lOPose.WeaponDrawn ? Color.white : new Color(1f, 1f, 1f, 0.45f));
-                liWidth = Mathf.Max(liWidth, FaceSize + ColumnGap + lOWeapon.width);
             }
+
+            // The state word beside the weapon's place, level with the face's middle; the name is the card's.
+            int liTextLeft = liWeaponLeft + WeaponSlot + ColumnGap;
+            string lsState = fState(pOMember, out Color32 lOStateColour);
+            bool lbState = !string.IsNullOrEmpty(lsState);
+
+            CoopHud.SetLine(pOBox.State, pOFont, lbState ? new[] { lsState } : null, lOStateColour, liTextLeft, piTop + ((FaceSize - LineHeight) / 2) + 1, false);
 
             fLog(pOBox, pOMember, lsState);
 
-            return liWidth;
+            if (lbState)
+                return liTextLeft - piLeft + CoopHud.MeasureText(pOFont, lsState) + 1;
+
+            return lOWeapon != null ? liWeaponLeft + WeaponSlot - piLeft : FaceSize;
         }
 
         private static void fBar(RawImage pOTrack, RawImage pOBar, int piLeft, int piTop, int piNow, int piMost)
@@ -285,14 +380,15 @@ namespace UWCoop
             return null;
         }
 
-        // The card under the panel while the pointer is on a face.
-        private void fCard(CoopPartyMember pOMember, DataImport pOData, UWFont pOFont, int piLeft, int piTop)
+        // The card at the pointer while it is on a face (a test's at the face's middle): the name, then the rest.
+        private void fCard(CoopPartyMember pOMember, DataImport pOData, UWFont pOFont, bool pbByPointer, int piFaceLeft)
         {
             CardShown = pOMember != null;
 
             if (pOMember == null)
             {
                 mOCardBack.enabled = false;
+                CoopHud.SetLine(mOCardName, pOFont, null, CoopHud.Yellow, 0, 0, false);
                 CoopHud.SetLine(mOCard, pOFont, null, CoopHud.White, 0, 0, false);
 
                 return;
@@ -308,13 +404,53 @@ namespace UWCoop
                     : "in hand: " + UWText.ObjectName(pOData, lOPose.Weapon, false, true, "0x" + lOPose.Weapon.ToString("X2"))
             };
 
-            CoopHud.SetLine(mOCard, pOFont, lsLines, CoopHud.White, piLeft + 2, piTop + 2, false);
+            // The back fits the name, the lines under it, their shadow and a margin (measured on the pictures made).
+            CoopHud.SetLine(mOCardName, pOFont, new[] { pOMember.Name }, CoopHud.Yellow, 0, 0, false);
+            CoopHud.SetLine(mOCard, pOFont, lsLines, CoopHud.White, 0, 0, false);
 
-            // The back fits the text's picture, its shadow and a margin.
-            Vector2 lOText = ((RectTransform)mOCard.Image.transform).sizeDelta;
+            Vector2 lONameSize = ((RectTransform)mOCardName.Image.transform).sizeDelta;
+            Vector2 lOLinesSize = ((RectTransform)mOCard.Image.transform).sizeDelta;
+            int liNameHeight = Mathf.RoundToInt(lONameSize.y) + 1;
+            int liWidth = Mathf.RoundToInt(Mathf.Max(lONameSize.x, lOLinesSize.x)) + 5;
+            int liHeight = liNameHeight + Mathf.RoundToInt(lOLinesSize.y) + 5;
 
-            CoopHud.Place(mOCardBack, piLeft, piTop, Mathf.RoundToInt(lOText.x) + 5, Mathf.RoundToInt(lOText.y) + 5);
+            // The pointer's tip in the panel's pixels (the panel is placed and sized before this).
+            float lfScale = Mathf.Max(0.01f, Scale);
+            Vector2 lOTip = new Vector2(piFaceLeft + (FaceSize / 2), FaceSize / 2);
+
+            if (pbByPointer && RectTransformUtility.ScreenPointToLocalPointInRectangle(mORoot, UWPointer.Position, null, out Vector2 lOLocal))
+                lOTip = new Vector2(lOLocal.x, -lOLocal.y);
+
+            // Right of and below the tip; left of it where it would run over the right edge, above it where it would run
+            // over the bottom, and never over the left or top edge (the frame's edges in the panel's pixels).
+            Vector2 lORoot = mORoot.anchoredPosition;
+            float lfLeftEdge = -lORoot.x / lfScale;
+            float lfRightEdge = (mOFrame.rect.width - lORoot.x) / lfScale;
+            float lfTopEdge = lORoot.y / lfScale;
+            float lfBottomEdge = (mOFrame.rect.height + lORoot.y) / lfScale;
+            float lfLeft = lOTip.x + (CardFromPointerX / lfScale);
+            float lfTop = lOTip.y + (CardFromPointerY / lfScale);
+
+            if (lfLeft + liWidth > lfRightEdge)
+                lfLeft = lOTip.x - (2f / lfScale) - liWidth;
+
+            if (lfTop + liHeight > lfBottomEdge)
+                lfTop = lOTip.y - (2f / lfScale) - liHeight;
+
+            int liLeft = Mathf.RoundToInt(Mathf.Max(lfLeft, lfLeftEdge));
+            int liTop = Mathf.RoundToInt(Mathf.Max(lfTop, lfTopEdge));
+
+            fMove(mOCardName, liLeft + 2, liTop + 2);
+            fMove(mOCard, liLeft + 2, liTop + 2 + liNameHeight);
+            CoopHud.Place(mOCardBack, liLeft, liTop, liWidth, liHeight);
             mOCardBack.enabled = mOCard.Image.enabled;
+        }
+
+        // A line already drawn, moved with its shadow (SetLine puts the shadow a pixel right of and below the text).
+        private static void fMove(CoopHud.Line pOLine, int piLeft, int piTop)
+        {
+            ((RectTransform)pOLine.Image.transform).anchoredPosition = new Vector2(piLeft, -piTop);
+            ((RectTransform)pOLine.Back.transform).anchoredPosition = new Vector2(piLeft + 1, -(piTop + 1));
         }
 
         private static void fHide(Box pOBox)
@@ -326,8 +462,6 @@ namespace UWCoop
             pOBox.ManaTrack.enabled = false;
             pOBox.Mana.enabled = false;
             pOBox.Weapon.enabled = false;
-            pOBox.Name.Image.enabled = false;
-            pOBox.Name.Back.enabled = false;
             pOBox.State.Image.enabled = false;
             pOBox.State.Back.enabled = false;
             pOBox.Logged = null;

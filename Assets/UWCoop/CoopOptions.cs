@@ -84,6 +84,12 @@ namespace UWCoop
     //                              hit of 10 through the game's damage pipeline; logs what it took
     //   -coop-menu                 host: 10 s after both are in one world, the options panel's hold on the game clock for 2 s;
     //                              logs whether the world still runs
+    //   -coop-warm                 host: a lit torch on the floor ahead, then shots at light warmth 0, 50 and 100 %
+    //                              (PATH_warm0.png ... next to -coop-shot; the warm light mod, Assets/WarmLight)
+    //   -coop-effects              host: the effects window opens (the port's own window, the game font menus mod); logs how
+    //                              many of its texts are in the game's font; shot PATH_effects.png
+    //   -coop-music                host: a fight's music asked for with combat music off (the piece must stay), then on (a
+    //                              combat theme must come), then off again (the combat music mod, Assets/CombatMusic)
     //   -coop-levels              10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
@@ -122,6 +128,13 @@ namespace UWCoop
         public int DamageTakenPercent = 100;
         public bool Rules;
         public bool Menu;
+
+        // -coop-warm, -coop-effects (tests of the two mods beside the co-op, CoopTest).
+        public bool Warm;
+        public bool Effects;
+
+        // -coop-music (test of the combat music mod, CoopTest).
+        public bool Music;
 
         // -coop-healother (test): the client is hurt, the host casts a heal at it (CoopTest.fHealScenario).
         public bool HealOther;
@@ -190,7 +203,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -243,6 +256,9 @@ namespace UWCoop
             lOOptions.DamageTakenPercent = fPercent(fValue(pyArgs, "-coop-damage-taken"));
             lOOptions.Rules = fHas(pyArgs, "-coop-rules");
             lOOptions.Menu = fHas(pyArgs, "-coop-menu");
+            lOOptions.Warm = fHas(pyArgs, "-coop-warm");
+            lOOptions.Effects = fHas(pyArgs, "-coop-effects");
+            lOOptions.Music = fHas(pyArgs, "-coop-music");
             lOOptions.HealOther = fHas(pyArgs, "-coop-healother");
 
             if (float.TryParse(fValue(pyArgs, "-coop-bring-after"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfBringAfter) && lfBringAfter > 0f)

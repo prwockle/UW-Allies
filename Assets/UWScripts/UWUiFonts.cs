@@ -37,7 +37,7 @@ public static class UWUiFonts
     /// modern interface's font of the Interface window (the layout editor's until 2026-11-19).</summary>
     public static FaceEnum Face => UWModernClassicFrame.IsActive
         ? (UWTextLabel.UseModernFont ? FaceEnum.Modern : FaceEnum.Original)
-        : UWUserSettings.InterfaceFont == 1 ? FaceEnum.Original : FaceEnum.Modern;
+        : UWUserSettings.InterfaceFont == 1 || UWGameFontMenus.Enabled ? FaceEnum.Original : FaceEnum.Modern; // Game font menus mod: always the game's
 
     /// <summary>How many of the template's line heights exist (Editor/UWFontTemplates).</summary>
     private const int MaxLineHeight = 96;
@@ -134,6 +134,25 @@ public static class UWUiFonts
         }
     }
 
+    /// <summary>
+    /// Game font menus (Assets/GameFontMenus): the original font for a text of this size - null while the game's font is
+    /// not loaded yet or lacks one of the text's characters. pOData: the running game's data where the modern interface
+    /// has no session yet (the main menu).
+    /// </summary>
+    public static Font OriginalFor(string psText, bool pbRichText, int piFontSize, UWDataImport.DataImport pOData)
+    {
+        if (!fEnsureGlyphs(pOData) || !fCovers(psText, pbRichText))
+            return null;
+
+        return fOriginalFont(piFontSize);
+    }
+
+    /// <summary>Game font menus: whether the font is one of the original fonts built here.</summary>
+    public static bool IsOriginal(Font pOFont)
+    {
+        return pOFont != null && msOwnFonts.Contains(pOFont);
+    }
+
     private static void fApply()
     {
         bool lbOriginal = Face == FaceEnum.Original && fEnsureGlyphs();
@@ -218,9 +237,9 @@ public static class UWUiFonts
     /// font came from the first game's interface (UWGameUI, handed in with every text), which the second game does not
     /// run - its modern interface kept the modern face with "Original" chosen. Built anew when another game's font comes.
     /// </summary>
-    private static bool fEnsureGlyphs()
+    private static bool fEnsureGlyphs(UWDataImport.DataImport pOData = null)
     {
-        UWDataImport.DataImport lOData = UWModernUi.Data;
+        UWDataImport.DataImport lOData = UWModernUi.Data ?? pOData;
         UWFont lOFont = lOData != null && lOData.Fonts != null ? lOData.Fonts.Get(UWFonts.FontType.Normal) : null;
 
         if (lOFont == null || !lOFont.IsLoaded || lOFont.GlyphCount == 0)

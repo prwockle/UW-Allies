@@ -1,0 +1,70 @@
+# Mods beside the co-op
+
+Three small mods live in this fork next to the co-op (`COOP.md`). Neither needs the co-op; each has its own folder and a
+few marked lines in the port's files.
+
+## Warm light (`Assets/WarmLight`)
+
+Candles, torches, lanterns, fires, the carried light and the magic light made warmer, from 0 (the port as it is) to 100 %
+(deep candle light, about 1900 K). The slider is **Light warmth** in the effects window (Graphics, Remastered effects...);
+the value is kept in `warm-light.json` in the user folder, 50 % when there is none.
+
+- Every light of an item is pulled towards the candle colour at its own brightness (`UWWarmLight.Apply`), and the placed
+  lights and the carried light are built again when the warmth changes. Remastered shows that as it is.
+- Palette colours drew only the light's strength through the original's light table, so its lights had no colour: there
+  the light's hue now colours the table's colour, as strongly as the slider says. Light of no item (the
+  ambient) has no hue and changes nothing; the grime's colour, which darkens the light, shows in the hue too.
+- Palette (the low detail) is the original's renderer and has no such lights; the lava's lights keep their red.
+
+Touch points (lines start with `Warm light mod:`):
+
+1. `UWLightColour.cs` `Toned`: the warmth on top of the tone (`fTonedOnly` is the old body).
+2. `UWRemasterLights.cs` and `UWLighting.cs`: built again when `UWWarmLight.Version` changes (3 lines each).
+3. `UWShaders/UWHallucination.hlsl`: `_UWWarmLight` and `UWWarmLightHue`, used on the two returns of `UWDemasterColour`.
+4. `UWEffectsScreen.cs`: the row; `UWTextEnglish.Effects.cs`: its label.
+
+## Game font menus (`Assets/GameFontMenus`)
+
+The port's own windows - the setup bar and its windows, the game menu, the layout editor's window, the help window, the
+main menu's lines - in the game's own FONT5X6P instead of Liberation Sans or Lexend Exa, built as `UWUiFonts` builds it
+for the modern interface (pixel for pixel, capitals about as high as the port font's, in whole screen pixels). A text
+with a character the game's font lacks keeps the port's font; until the game's data is loaded (the first setup screen)
+the port's font stays.
+
+The game's font everywhere: the port's two switches to its high-resolution font are held to the game's own while the mod
+is on - the classic texts' (the key F, "modern font" in the Interface window; the message scroll, where the co-op chat
+goes, was drawn in Lexend Exa with it on) and the modern interface's font. The key F does nothing then and those rows
+leave the Interface window. A language whose letters the game's font lacks still switches the classic texts to the port's
+font. `-port-menu-font` on the command line turns the whole mod off: the port's fonts and both switches as they were.
+
+Touch points (lines start with `Game font menus`):
+
+1. `UWUiKit.cs` `CreateText`: a text that keeps its font is registered with `UWGameFontMenus` (1 line).
+2. `UWUiFonts.cs`: `OriginalFor` and `IsOriginal` (public), `fEnsureGlyphs` takes the game's data where the modern
+   interface has no session yet.
+3. `UWKitRows.cs`: the rows measure a text in the font it is drawn in (`fSettings`, `fHelpSettings` and their callers),
+   and the measures are taken anew when `UWGameFontMenus.Stamp` changes.
+4. `UWTextLabel.cs` `UseModernFont`: false and not to be set while the mod is on, unless the language wants the port's
+   font (2 lines each in the getter and the setter).
+5. `UWUiFonts.cs` `Face`: the original while the mod is on (1 line).
+6. `UWSetupMenu.Pages.cs` `fBuildInterfacePage`: the texts' heading and the two font rows only without the mod.
+
+## Combat music (`Assets/CombatMusic`)
+
+Off by default: a fight changes no music. The combat themes, the armed theme of a drawn weapon, the victory fanfare and the
+first game's fleeing theme are not played, and the piece that was playing goes on. **Combat music** in the Sound window
+switches the original's way back on; kept in `combat-music.json` in the user folder. Both games: the filter sits in the
+music machine they share (`UWMusicMachine`, change_music_maybe of both games' SOUND.C).
+
+Touch points (lines start with `Combat music mod:`):
+
+1. `UWDataImport/UWData/UWMusicMachine.cs`: `FightMusicOff`, `IsFightTheme`, and in `ChangeMusicMaybe` the fight's request
+   dropped, the weapon counted as put away, a fight theme still playing giving way (about 12 lines).
+2. `UWMusicSelector.cs` and `UWMusicSelectorUw2.cs`: `IsFightTheme` adds the victory (and the first game's fleeing) theme.
+3. `UWSetupMenu.Pages.cs` `fBuildSoundPage`: the switch and its hint; `UWTextEnglish.Setup.cs`: their texts.
+
+## Settings baked into the build (`Assets/StreamingAssets/CoopDefaults`)
+
+Part of the co-op (`UWCoop/CoopDefaults.cs`): a copy with no `settings.json` or `graphics.json` of its own starts from
+these, the settings of the user's host copy on 2026-12-08 without the installation paths, the save folder, the last game
+and the window size. `tools/play_coop.ps1` makes a new copy's `settings.json` from the same file.

@@ -43,6 +43,12 @@ public static class UWLightColour
     /// </summary>
     public static Color Toned(Color pOColour)
     {
+        // Warm light mod: the warmth on top of the tone (Assets/WarmLight).
+        return UWWarmLight.Apply(fTonedOnly(pOColour));
+    }
+
+    private static Color fTonedOnly(Color pOColour)
+    {
         int liTone = UWUserSettings.LightTone;
 
         if (liTone != ToneCool && liTone != ToneWhite)

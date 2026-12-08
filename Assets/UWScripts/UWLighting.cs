@@ -768,6 +768,9 @@ public class UWLighting : MonoBehaviour
     /// <summary>The light colour preset the player light was last set up with.</summary>
     private int miAppliedTone;
 
+    /// <summary>Warm light mod: the warmth the player light was last set up with (UWWarmLight.Version).</summary>
+    private int miAppliedWarmth;
+
     private void Update()
     {
         // Anyone who changes position or strength of the carried light in the Inspector in
@@ -787,9 +790,10 @@ public class UWLighting : MonoBehaviour
                 fApplyPlayerLight();
         }
 
-        if (miAppliedTone != UWUserSettings.LightTone)
+        if (miAppliedTone != UWUserSettings.LightTone || miAppliedWarmth != UWWarmLight.Version)
         {
             miAppliedTone = UWUserSettings.LightTone;
+            miAppliedWarmth = UWWarmLight.Version;
 
             if (mOPlayerLight != null)
                 fApplyPlayerLight();

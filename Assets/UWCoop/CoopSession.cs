@@ -1419,8 +1419,9 @@ namespace UWCoop
 
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
 
-            // The status text and the panel would lie across the open map, or the conversation's own pictures.
-            bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking;
+            // The status text and the panel would lie across the open map, the conversation's own pictures, or a window of
+            // the port's menu bar (the effects window and the others lie over the view; seen in a test shot, 2026-12-08).
+            bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking || UWSetupMenu.HasOpenPanel;
 
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
             CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question;

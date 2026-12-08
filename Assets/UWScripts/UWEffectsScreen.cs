@@ -137,6 +137,8 @@ public sealed class UWEffectsScreen
         fAddRow("effects.light_colour", KindEnum.LightTone, 0f, UWLightColour.ToneWhite,
             v => UWUserSettings.LightTone, (v, f) => UWUserSettings.LightTone = Mathf.RoundToInt(f));
         mORows[mORows.Count - 1].RemasteredOnly = true;
+        // Warm light mod (Assets/WarmLight): its warmth, in Remastered and Palette colours alike; kept in its own file.
+        fAddRow("effects.light_warmth", KindEnum.Slider, 0f, 1f, v => UWWarmLight.Warmth, (v, f) => UWWarmLight.Warmth = f);
 
         mOPage = fBuildPage();
         miPageLanguage = UWText.LanguageVersion;

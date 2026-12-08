@@ -38,6 +38,7 @@ namespace UWCoop
         private float mfGoneAt = -1f;
         private bool mbKilled;
         private float mfKilledAt;
+        private float mfPartnerInSince = -1f;
         private float mfFirstFaceAt;
         private int miHits;
         private float mfNextHit;
@@ -119,6 +120,9 @@ namespace UWCoop
                 fWipeScenario();
                 fRulesScenario();
                 fMenuScenario();
+                fWarmScenario(mOSession.Loader);
+                fEffectsScenario();
+                fMusicScenario();
                 fHealScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
@@ -148,7 +152,9 @@ namespace UWCoop
 
             if (miLookStep < 0)
             {
-                if (Time.unscaledTime - mOSession.InGameSince < 8f || !mOSession.HelloOk || !mOSession.CanOpenLookScreen)
+                // In the host's world first: the join rebuilds the scene and closes the screen (a slow join, 2026-12-08).
+                if (Time.unscaledTime - mOSession.InGameSince < 8f || !mOSession.HelloOk || !mOSession.CanOpenLookScreen
+                    || (!mOSession.IsHost && !mOSession.Join.InWorld))
                     return;
 
                 mOSession.OpenLookScreen(pOLoader);
@@ -1023,7 +1029,15 @@ namespace UWCoop
                 UWScene.World.Damage(UWWorld.TargetOf(lOTarget, lOTarget.Damageable), UWBlow.PlayerBlow(!mOOptions.Slay ? 1 : miHits == 3 ? 250 : 4));
             }
 
-            if (mOOptions.Kill && mOSession.IsHost && !mbKilled && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f)
+            // Not before the client has stood in this world for a while: it picks its target from the creatures this window
+            // sends (a slow join once found the creature already dead and took another, 2026-12-08).
+            if (!mOSession.PartnerInWorld)
+                mfPartnerInSince = -1f;
+            else if (mfPartnerInSince < 0f)
+                mfPartnerInSince = Time.unscaledTime;
+
+            if (mOOptions.Kill && mOSession.IsHost && !mbKilled && mbFaced && Time.unscaledTime - mfFirstFaceAt > 6f
+                && mfPartnerInSince >= 0f && Time.unscaledTime - mfPartnerInSince > 6f)
             {
                 mbKilled = true;
                 mfKilledAt = Time.unscaledTime;
@@ -1969,6 +1983,10 @@ namespace UWCoop
                 if (!mOSession.IsHost)
                     CoopPartyPanel.CardForTest = true;
 
+                // Where the panel's place comes from (the 'layout' scenario writes a moved one into the copies' settings).
+                Debug.Log("[Coop] scenario: party: modern " + UWModernUi.IsActive + ", preset " + UWModernLayout.Preset + ", layout of game "
+                    + UWUserSettings.LayoutGame + ", own layout '" + UWUserSettings.ModernLayout + "'");
+
                 CoopProtocol.Pose lOPose = mOSession.Remote;
 
                 Debug.Log("[Coop] scenario: party: " + mOSession.PeerName + (mOSession.HasRemote ? " has face " + lOPose.Portrait + ", class " + lOPose.CharacterClass
@@ -2602,6 +2620,221 @@ namespace UWCoop
                     + Time.timeScale.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ", held " + UWGameClock.IsHeld);
                 UWGameClock.Release(UWGameClock.OptionsHold);
             }
+        }
+
+        // A shot next to -coop-shot's, PATH_<suffix>.png.
+        private void fNamedShot(string psSuffix)
+        {
+            if (string.IsNullOrEmpty(mOOptions.ShotPath))
+                return;
+
+            string lsPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(mOOptions.ShotPath) ?? string.Empty,
+                System.IO.Path.GetFileNameWithoutExtension(mOOptions.ShotPath) + "_" + psSuffix + System.IO.Path.GetExtension(mOOptions.ShotPath));
+
+            ScreenCapture.CaptureScreenshot(lsPath);
+            Debug.Log("[Coop] screenshot requested: " + lsPath);
+        }
+
+        // -coop-warm (host; the warm light mod, Assets/WarmLight): 6 s after both stand in one world a lit torch goes on the
+        // floor of the square ahead (the game's own put-down); from 3 s later the warmth steps 0, 50 and 100 %, 2 s apart, a
+        // shot 1.5 s after each (the lights are built anew on each change). The warmth the copy had is put back at the end.
+        private int miWarmStep;
+        private float mfWarmSince = -1f;
+        private float mfWarmAt;
+        private float mfWarmBefore;
+
+        private void fWarmScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Warm || !mOSession.IsHost || miWarmStep >= 8)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miWarmStep == 0)
+                    mfWarmSince = -1f;
+
+                return;
+            }
+
+            if (mfWarmSince < 0f)
+                mfWarmSince = Time.unscaledTime;
+
+            float lfNow = Time.unscaledTime;
+
+            if (miWarmStep == 0)
+            {
+                if (lfNow - mfWarmSince < 6f)
+                    return;
+
+                Camera lOCamera = Camera.main;
+                Vector3 lOAhead = lOCamera != null ? lOCamera.transform.forward : Vector3.forward;
+
+                lOAhead.y = 0f;
+                lOAhead = lOAhead.sqrMagnitude > 0.0001f ? lOAhead.normalized : Vector3.forward;
+
+                Vector2Int lOTile = UWOwnTile.TileOf(mOSession.LocalFeet + (lOAhead * UWWorldScale.TileSize));
+
+                mfWarmBefore = UWWarmLight.Warmth;
+                Debug.Log("[Coop] scenario: warm: a lit torch on square (" + lOTile.x + "," + lOTile.y + ") -> "
+                    + pOLoader.SpawnObjectById(UWObjectIds.Torch + UWObjectIds.LitLightOffset, lOTile.x, lOTile.y, UWWorldEdit.Arrival.PutDown)
+                    + "; graphics " + UWGraphicsDetail.Mode + ", warmth was " + Mathf.RoundToInt(mfWarmBefore * 100f) + " %");
+                miWarmStep = 1;
+                mfWarmAt = lfNow + 3f;
+
+                return;
+            }
+
+            if (lfNow < mfWarmAt)
+                return;
+
+            // Odd steps set the warmth, even steps take the shot.
+            int liShot = (miWarmStep - 1) / 2;
+            float lfWarmth = liShot * 0.5f;
+
+            if (miWarmStep == 7)
+            {
+                UWWarmLight.Warmth = mfWarmBefore;
+                Debug.Log("[Coop] scenario: warm: done, warmth back to " + Mathf.RoundToInt(mfWarmBefore * 100f) + " %");
+                miWarmStep = 8;
+
+                return;
+            }
+
+            if (miWarmStep % 2 == 1)
+            {
+                UWWarmLight.Warmth = lfWarmth;
+                mfWarmAt = lfNow + 1.5f;
+            }
+            else
+            {
+                Debug.Log("[Coop] scenario: warm: warmth " + Mathf.RoundToInt(UWWarmLight.Warmth * 100f) + " %, version " + UWWarmLight.Version);
+                fNamedShot("warm" + Mathf.RoundToInt(lfWarmth * 100f));
+                mfWarmAt = lfNow + 0.5f;
+            }
+
+            miWarmStep++;
+        }
+
+        // -coop-effects (host; the game font menus mod, Assets/GameFontMenus): 8 s after both stand in one world the effects
+        // window opens as the Graphics window's button opens it; 2 s later the log says how many of the port's texts are in
+        // the game's font and a shot is taken (PATH_effects.png). The window stays open.
+        private int miEffectsStep;
+        private float mfEffectsSince = -1f;
+        private float mfEffectsAt;
+
+        private void fEffectsScenario()
+        {
+            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 2)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miEffectsStep == 0)
+                    mfEffectsSince = -1f;
+
+                return;
+            }
+
+            if (mfEffectsSince < 0f)
+                mfEffectsSince = Time.unscaledTime;
+
+            if (miEffectsStep == 0 && Time.unscaledTime - mfEffectsSince > 8f)
+            {
+                miEffectsStep = 1;
+                mfEffectsAt = Time.unscaledTime;
+
+                // The bar shows over an in-game menu only: the options first, as F1 (or the modern game menu) opens them.
+                if (UWModernUi.IsActive && UWModernHud.Instance != null)
+                    UWModernHud.Instance.Menu.ToggleMenu();
+                else if (CoopGame.IsUw2)
+                    UWGameScreenUw2.Current?.OpenOptions();
+                else
+                    UWScene.GameUi?.Classic.Options.OpenByKey();
+
+                UWSetupMenu.OpenEffectsWindow();
+                Debug.Log("[Coop] scenario: effects: the options and the effects window open");
+            }
+            else if (miEffectsStep == 1 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                miEffectsStep = 2;
+                Debug.Log("[Coop] scenario: effects: " + UWGameFontMenus.GameFontTexts + " of the port's texts in the game's font, "
+                    + UWGameFontMenus.PortFontTexts + " in the port's; light warmth " + Mathf.RoundToInt(UWWarmLight.Warmth * 100f) + " %");
+
+                // The port's font switches are held to the game's font: the classic texts' (the key F's) asked on, and the
+                // modern interface's face (the test copy's settings ask for the port's font, InterfaceFont 0).
+                UWTextLabel.UseModernFont = true;
+                Debug.Log("[Coop] scenario: effects: classic texts in the port's font " + UWTextLabel.UseModernFont + " (asked True), modern interface face "
+                    + UWUiFonts.Face + " (setting " + UWUserSettings.InterfaceFont + ")");
+                fNamedShot("effects");
+            }
+        }
+
+        // -coop-music (host; the combat music mod, Assets/CombatMusic): 6 s after both stand in one world the weapon is drawn
+        // and the player is hurt for the music (a fight's requests, through the game's own music director) with combat music
+        // off - the piece must stay; 2 s later the same with combat music on - a combat theme must come; 2 s later combat
+        // music off again - the fight theme must give way. The player's choice is put back at the end.
+        private int miMusicStep;
+        private float mfMusicSince = -1f;
+        private float mfMusicAt;
+        private bool mbMusicBefore;
+        private readonly int[] miMusicThemes = new int[4];
+
+        private void fMusicScenario()
+        {
+            if (!mOOptions.Music || !mOSession.IsHost || miMusicStep >= 4)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                if (miMusicStep == 0)
+                    mfMusicSince = -1f;
+
+                return;
+            }
+
+            if (mfMusicSince < 0f)
+                mfMusicSince = Time.unscaledTime;
+
+            UWDataImport.UWData.IUWMusicDirector lIMusic = UWAudioService.Music;
+            float lfNow = Time.unscaledTime;
+
+            if (lIMusic == null || (miMusicStep == 0 ? lfNow - mfMusicSince < 6f : lfNow - mfMusicAt < 2f))
+                return;
+
+            miMusicThemes[miMusicStep] = lIMusic.CurrentTheme;
+            mfMusicAt = lfNow;
+
+            switch (miMusicStep)
+            {
+                case 0:
+                    mbMusicBefore = UWCombatMusic.Enabled;
+                    UWCombatMusic.Enabled = false;
+                    lIMusic.WeaponDrawn(true);
+                    lIMusic.PlayerDamaged(10, 10, false);
+                    lIMusic.MarkCombat();
+                    break;
+
+                case 1:
+                    UWCombatMusic.Enabled = true;
+                    lIMusic.PlayerDamaged(10, 10, false);
+                    lIMusic.MarkCombat();
+                    break;
+
+                case 2:
+                    UWCombatMusic.Enabled = false;
+                    break;
+
+                default:
+                    lIMusic.WeaponDrawn(false);
+                    UWCombatMusic.Enabled = mbMusicBefore;
+                    Debug.Log("[Coop] scenario: music: music on " + UWSoundOptions.MusicEnabled + ", theme " + miMusicThemes[0] + "; a fight with combat music off -> "
+                        + miMusicThemes[1] + " (kept " + (miMusicThemes[1] == miMusicThemes[0]) + "); on -> " + miMusicThemes[2] + " (changed "
+                        + (miMusicThemes[2] != miMusicThemes[1]) + "); off again -> " + miMusicThemes[3] + " (left the fight theme "
+                        + (miMusicThemes[3] != miMusicThemes[2]) + ")");
+                    break;
+            }
+
+            miMusicStep++;
         }
 
         // -coop-healother (both; the client with -coop-tele 1,0, the host with -coop-face): 6 s after both stand in one world
