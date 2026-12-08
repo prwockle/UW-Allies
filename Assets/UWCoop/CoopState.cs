@@ -6,20 +6,36 @@ namespace UWCoop
 {
     // World state a game changes in place, which the world sync's object lists do not carry from client to host (or, for
     // terrain, locks and flags, at all): tiles moved by levers and triggers, switches, eight-position levers and locks,
-    // quest flags and game variables.
+    // quest flags and game variables. The second game keeps its quests, variables and X clocks in the player record
+    // (PLAYER.DAT), so there the record's world bytes are compared instead.
     //
     // Both machines do the same: each sends what changed on it since the last state both agreed on, and applies what the
-    // other sends. The agreed state starts as the world a joining player received, for every level.
+    // other sends. The agreed state starts as the world a joining player received, for every level. Only the time of
+    // day (the second game's X clock 0, which each machine's own clock steps) goes one way: the host's stands.
     public sealed class CoopState
     {
         private const float Seconds = 0.25f;
 
         private const int LockObjectId = 0x10F;
         private const int LeverObjectId = 0x161;
+        private const int SwitchPictureId = 0x162;
         private const int SwitchClass = 0x170;
         private const int ClassMask = 0x1F0;
         private const int PressedBit = 8;
         private const int FirstStaticIndex = 256;
+
+        // The second game's player record: what of it is the world's, as (first byte, last byte, bits). The rest is the
+        // character's own (vitals, skills, inventory, place, the pits, the map scrap, the automap kept for the Void).
+        private static readonly int[][] RecordShared =
+        {
+            new[] { UWPlayerRecordUw2.MoonstonesOffset, UWPlayerRecordUw2.MoonstonesOffset + UWPlayerRecordUw2.MoonstoneCount - 1, 0xFF },
+            new[] { 0x61, 0x61, 0x08 },                                                                // Armageddon was cast
+            new[] { UWPlayerRecordUw2.QuestsOffset, UWPlayerRecordUw2.QuestBytesF6Offset, 0xFF },       // quests, quest bytes, bF6
+            new[] { UWPlayerRecordUw2.VariablesOffset, UWPlayerRecordUw2.VariablesOffset + 0x1FF, 0xFF }, // 256 variables
+            new[] { UWPlayerRecordUw2.XClocksOffset + 1, UWPlayerRecordUw2.XClocksOffset + 15, 0xFF }  // X clocks 1-15
+        };
+
+        private const int DayClockOffset = UWPlayerRecordUw2.XClocksOffset;
 
         private sealed class LevelState
         {
@@ -34,6 +50,10 @@ namespace UWCoop
         private bool mbBaseline;
         private float mfNext;
 
+        // Second game: the record's bytes as both last agreed; the host's time of day (client, -1 until it came).
+        private byte[] myRecord;
+        private int miHostDay = -1;
+
         public int Sent { get; private set; }
 
         public int Applied { get; private set; }
@@ -42,6 +62,35 @@ namespace UWCoop
         {
             mbBaseline = false;
             mOLevels.Clear();
+            myRecord = null;
+            miHostDay = -1;
+        }
+
+        // The second game's running player record, null in the first game.
+        private static byte[] fRecord()
+        {
+            UWPlayerFile lOFile = CoopGame.IsUw2 && UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+            return lOFile != null ? lOFile.Record : null;
+        }
+
+        // The bits of a record byte that belong to the world, 0 for the character's own.
+        private static int fSharedBits(int piAt)
+        {
+            foreach (int[] liRange in RecordShared)
+            {
+                if (piAt >= liRange[0] && piAt <= liRange[1])
+                    return liRange[2];
+            }
+
+            return 0;
+        }
+
+        // Sends what changed at once (before something that depends on it, such as a conversation's end).
+        public void SendNow(CoopSession pOSession, UWLevelLoader pOLoader)
+        {
+            mfNext = 0f;
+            Tick(pOSession, pOLoader);
         }
 
         // What both have now.
@@ -79,6 +128,10 @@ namespace UWCoop
             for (int liAt = 0; liAt < miVariables.Length; liAt++)
                 miVariables[liAt] = UWGameVariables.Get(liAt);
 
+            byte[] lyRecord = fRecord();
+
+            myRecord = lyRecord != null ? (byte[])lyRecord.Clone() : null;
+            miHostDay = -1;
             mbBaseline = true;
         }
 
@@ -139,6 +192,13 @@ namespace UWCoop
 
             mOChanges.Clear();
 
+            if (CoopGame.IsUw2)
+            {
+                fTickRecord(pOSession, liLevel);
+
+                return;
+            }
+
             for (int liAt = 0; liAt < miQuests.Length; liAt++)
             {
                 int liNow = UWQuestFlags.Get(liAt);
@@ -167,6 +227,103 @@ namespace UWCoop
             fSend(pOSession, CoopProtocol.StateKind.Variables, liLevel);
         }
 
+        // Second game: the record's world bytes that changed here; the time of day from the host only (a client puts the
+        // host's back when its own clock stepped it).
+        private void fTickRecord(CoopSession pOSession, int piLevel)
+        {
+            byte[] lyNow = fRecord();
+
+            if (lyNow == null)
+                return;
+
+            if (myRecord == null || myRecord.Length != lyNow.Length)
+            {
+                myRecord = (byte[])lyNow.Clone();
+
+                return;
+            }
+
+            foreach (int[] liRange in RecordShared)
+            {
+                for (int liAt = liRange[0]; liAt <= liRange[1]; liAt++)
+                {
+                    // Only the bits that changed go (value | changed << 8): four quests share a byte, and the other player
+                    // may have changed one of the others at the same moment.
+                    int liChanged = (lyNow[liAt] ^ myRecord[liAt]) & liRange[2];
+
+                    if (liChanged == 0)
+                        continue;
+
+                    myRecord[liAt] = (byte)((myRecord[liAt] & ~liChanged) | (lyNow[liAt] & liChanged));
+                    mOChanges.Add(new KeyValuePair<ushort, ulong>((ushort)liAt, (ulong)((lyNow[liAt] & liChanged) | (liChanged << 8))));
+                }
+            }
+
+            if (pOSession.IsHost)
+            {
+                if (lyNow[DayClockOffset] != myRecord[DayClockOffset])
+                {
+                    myRecord[DayClockOffset] = lyNow[DayClockOffset];
+                    mOChanges.Add(new KeyValuePair<ushort, ulong>(DayClockOffset, lyNow[DayClockOffset]));
+                }
+            }
+            else if (miHostDay >= 0 && lyNow[DayClockOffset] != miHostDay)
+            {
+                lyNow[DayClockOffset] = (byte)miHostDay;
+            }
+
+            fSend(pOSession, CoopProtocol.StateKind.Record, piLevel);
+        }
+
+        private void fApplyRecord(CoopSession pOSession, List<KeyValuePair<ushort, ulong>> pOChanges)
+        {
+            byte[] lyRecord = fRecord();
+
+            if (lyRecord == null || myRecord == null || myRecord.Length != lyRecord.Length)
+                return;
+
+            System.Text.StringBuilder lOSeen = new System.Text.StringBuilder();
+            int liDone = 0;
+
+            foreach (KeyValuePair<ushort, ulong> lOChange in pOChanges)
+            {
+                int liAt = lOChange.Key;
+                int liValue = (int)(lOChange.Value & 0xFF);
+
+                if (liAt >= lyRecord.Length)
+                    continue;
+
+                if (liAt == DayClockOffset)
+                {
+                    if (pOSession.IsHost)
+                        continue;
+
+                    miHostDay = liValue;
+                    myRecord[liAt] = (byte)liValue;
+                    lyRecord[liAt] = (byte)liValue;
+
+                    continue;
+                }
+
+                int liBits = fSharedBits(liAt) & (int)((lOChange.Value >> 8) & 0xFF);
+
+                if (liBits == 0)
+                    continue;
+
+                myRecord[liAt] = (byte)((myRecord[liAt] & ~liBits) | (liValue & liBits));
+                lyRecord[liAt] = (byte)((lyRecord[liAt] & ~liBits) | (liValue & liBits));
+                liDone++;
+
+                if (liDone <= 8)
+                    lOSeen.Append(" 0x").Append(liAt.ToString("X3")).Append('=').Append(liValue);
+            }
+
+            Applied += liDone;
+
+            if (liDone > 0)
+                Debug.Log("[Coop] record bytes changed by " + pOSession.PeerName + ": " + liDone + lOSeen + (liDone > 8 ? " ..." : string.Empty));
+        }
+
         // Client: the host's world sync just wrote this object; what it is now is agreed, not news.
         public void SetByHost(UWLevelLoader pOLoader, int piIndex)
         {
@@ -184,6 +341,13 @@ namespace UWCoop
                 return;
 
             int liDone = 0;
+
+            if (peKind == CoopProtocol.StateKind.Record)
+            {
+                fApplyRecord(pOSession, pOChanges);
+
+                return;
+            }
 
             if (peKind == CoopProtocol.StateKind.Quests || peKind == CoopProtocol.StateKind.Variables)
             {
@@ -286,7 +450,8 @@ namespace UWCoop
 
         private static bool fIsKept(UWObject pOObject)
         {
-            return pOObject != null && (pOObject.ID == LockObjectId || pOObject.ID == LeverObjectId || (pOObject.ID & ClassMask) == SwitchClass);
+            return pOObject != null && (pOObject.ID == LockObjectId || pOObject.ID == LeverObjectId || pOObject.ID == SwitchPictureId
+                || (pOObject.ID & ClassMask) == SwitchClass);
         }
 
         private static ulong fPackThing(UWObject pOObject)

@@ -42,6 +42,12 @@ namespace UWCoop
     //   -coop-door-client          with -coop-door: the client opens it instead
     //   -coop-slots                the client carries a thing, the host puts a torch down under the freed number
     //   -coop-lever                the client uses a lever and a switch, then the host two others; both log the level
+    //   -coop-quests               each player sets quest flags and variables of its own (second game: an X clock too)
+    //                              and both log all of them
+    //   -coop-talk                 the client talks to the nearest creature with a conversation, gives it a torch as a
+    //                              trade would and ends the talk; the host logs that creature
+    //   -coop-travel               second game: the host goes through the blackrock gem's first facet (the Prison Tower)
+    //                              the way its trip does; the client must follow and know the world as visited
     //   -coop-levels               10 s in the host changes to level 2 (the client must follow by itself); at 35 s the client
     //                              goes back to level 1 (the host must follow)
     //   -coop-items                both go next to the nearest loose item; the client takes it out of the world and
@@ -97,6 +103,9 @@ namespace UWCoop
         public bool Door;
         public bool DoorByClient;
         public bool Lever;
+        public bool Quests;
+        public bool Talk;
+        public bool Travel;
         public bool Slots;
         public bool Items;
         public bool Pace;
@@ -112,7 +121,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -196,6 +205,9 @@ namespace UWCoop
             lOOptions.Door = fHas(pyArgs, "-coop-door");
             lOOptions.DoorByClient = fHas(pyArgs, "-coop-door-client");
             lOOptions.Lever = fHas(pyArgs, "-coop-lever");
+            lOOptions.Quests = fHas(pyArgs, "-coop-quests");
+            lOOptions.Talk = fHas(pyArgs, "-coop-talk");
+            lOOptions.Travel = fHas(pyArgs, "-coop-travel");
             lOOptions.Slots = fHas(pyArgs, "-coop-slots");
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");

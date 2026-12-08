@@ -103,6 +103,9 @@ namespace UWCoop
                 fNoteScenario(mOSession.Loader);
                 fThrowScenario(mOSession.Loader);
                 fLeverScenario(mOSession.Loader);
+                fQuestScenario();
+                fTalkScenario(mOSession.Loader);
+                fTravelScenario(mOSession.Loader);
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
                 fPace();
@@ -1331,29 +1334,39 @@ namespace UWCoop
         private int miThrows;
         private float mfNextThrow;
 
-        // -coop-notes: each writes a note on page 1 (the host at 12 s, the client at 15 s), the host erases the client's at
-        // 20 s, both log the page at 24 s and open the map.
+        // -coop-notes: counted from when both are in one world, each writes a note on page 1 (the host at 4 s, the client at
+        // 7 s), the host erases the client's once it has come (or at 14 s), both log the page at 18 s and open the map. The
+        // second game's page holds its own notes too.
+        private float mfNoteSince = -1f;
+
         private void fNoteScenario(UWLevelLoader pOLoader)
         {
             if (!mOOptions.Notes || !mOSession.HelloOk || !mOSession.PartnerInWorld || !mOSession.Join.InWorld)
-                return;
+            {
+                mfNoteSince = -1f;
 
-            float lfSince = Time.unscaledTime - mOSession.InGameSince;
+                return;
+            }
+
+            if (mfNoteSince < 0f)
+                mfNoteSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfNoteSince;
             System.Collections.Generic.List<UWLevel.MapNote> lONotes = pOLoader.UWDataImporter.GetMapNotes(0);
 
-            if (miNoteStep == 0 && lfSince > (mOSession.IsHost ? 12f : 15f))
+            if (miNoteStep == 0 && lfSince > (mOSession.IsHost ? 4f : 7f))
             {
                 miNoteStep = 1;
                 lONotes.Add(new UWLevel.MapNote { Text = mOSession.IsHost ? "HOST WAS HERE" : "GUEST WAS HERE", X = 60, Y = mOSession.IsHost ? 150 : 130 });
                 Debug.Log("[Coop] scenario: wrote a map note");
             }
-            else if (miNoteStep == 1 && mOSession.IsHost && lfSince > 20f)
+            else if (miNoteStep == 1 && mOSession.IsHost && lfSince > 9f && (lONotes.Exists(pONote => pONote.Text == "GUEST WAS HERE") || lfSince > 14f))
             {
                 miNoteStep = 2;
                 Debug.Log("[Coop] scenario: host erases the client's note -> " + (lONotes.RemoveAll(pONote => pONote.Text == "GUEST WAS HERE") > 0));
                 lONotes.Add(new UWLevel.MapNote { Text = "SECOND HOST NOTE", X = 60, Y = 110 });
             }
-            else if (miNoteStep >= 1 && miNoteStep < 3 && lfSince > 24f)
+            else if (miNoteStep >= 1 && miNoteStep < 3 && lfSince > 18f)
             {
                 miNoteStep = 3;
 
@@ -1364,7 +1377,7 @@ namespace UWCoop
 
                 Debug.Log("[Coop] scenario: map page 1 holds " + lOPage);
 
-                if (UWScene.GameUi != null)
+                if (UWScene.GameUi != null && !CoopGame.IsUw2)
                     Debug.Log("[Coop] scenario: map opened -> " + UWScene.GameUi.Map.ShowMap(0));
             }
         }
@@ -1390,8 +1403,9 @@ namespace UWCoop
 
             UWMissiles.AimFromDirection(lOToward.normalized, 0xF, out int liHeading, out int _);
 
+            IUWMissileHost lIShooter = CoopGame.IsUw2 ? (IUWMissileHost)UWAttackUw2.Current : UWScene.Interaction;
             bool lbFlies = lOMissiles.LaunchFromPlayer(lOTorch, lOTorch.ID, liHeading, 6, 0xF, UWAttackResolution.NoMissileDamage, UWDamageTypes.Missile, -1,
-                UWScene.Interaction, 0x28) != null;
+                lIShooter, 0x28) != null;
 
             Debug.Log("[Coop] scenario: throw " + miThrows + " toward the other player -> " + lbFlies);
         }
@@ -1451,7 +1465,7 @@ namespace UWCoop
                 }
 
                 int liNumber = lOLevel.Masterlist.IndexOf(mOSlotItem);
-                bool lbTaken = pOLoader.WorldEdit.Remove(mOSlotItem) && UWScene.Inventory.TryAddToBackpack(mOSlotItem);
+                bool lbTaken = pOLoader.WorldEdit.Remove(mOSlotItem) && fTryCarry(mOSlotItem);
 
                 Debug.Log("[Coop] scenario: carrying kind 0x" + mOSlotItem.ID.ToString("X2") + " number " + liNumber + " -> " + lbTaken);
             }
@@ -1460,7 +1474,8 @@ namespace UWCoop
                 miSlotStep = 2;
 
                 if (mOSession.IsHost)
-                    Debug.Log("[Coop] scenario: host puts a torch down -> " + pOLoader.SpawnObjectById(UWObjectIds.Torch, 32, 3, UWWorldEdit.Arrival.PutDown));
+                    Debug.Log("[Coop] scenario: host puts a torch down -> " + pOLoader.SpawnObjectById(UWObjectIds.Torch, CoopGame.StartTileX, CoopGame.StartTileY + 1,
+                        UWWorldEdit.Arrival.PutDown));
             }
             else if (miSlotStep == 2 && lfSince > 18f)
             {
@@ -1468,7 +1483,7 @@ namespace UWCoop
 
                 System.Text.StringBuilder lOTorches = new System.Text.StringBuilder();
 
-                foreach (UWObject lOObject in lOLevel.GetTile(32, 3).ObjectsInTile)
+                foreach (UWObject lOObject in lOLevel.GetTile(CoopGame.StartTileX, CoopGame.StartTileY + 1).ObjectsInTile)
                 {
                     if (lOObject != null && lOObject.ID == UWObjectIds.Torch)
                         lOTorches.Append(' ').Append(lOLevel.Masterlist.IndexOf(lOObject));
@@ -1478,7 +1493,7 @@ namespace UWCoop
 
                 if (!mOSession.IsHost && mOSlotItem != null)
                 {
-                    bool lbCarried = System.Array.IndexOf(UWScene.Inventory.Backpack, mOSlotItem) >= 0;
+                    bool lbCarried = fBackpack() != null && System.Array.IndexOf(fBackpack(), mOSlotItem) >= 0;
                     bool lbLying = false;
 
                     foreach (UWTile lOTile in lOLevel.TileData)
@@ -1490,7 +1505,7 @@ namespace UWCoop
                     lsMine = "kind 0x" + mOSlotItem.ID.ToString("X2") + " carried " + lbCarried + ", lying " + lbLying + ", number " + mOSlotItem.SlotIndex;
                 }
 
-                Debug.Log("[Coop] scenario: torches on (32,3) numbered" + lOTorches + "; my thing: " + lsMine);
+                Debug.Log("[Coop] scenario: torches on (" + CoopGame.StartTileX + "," + (CoopGame.StartTileY + 1) + ") numbered" + lOTorches + "; my thing: " + lsMine);
             }
         }
 
@@ -1566,7 +1581,7 @@ namespace UWCoop
             }
 
             string lsBefore = "kind 0x" + pOObject.ID.ToString("X2") + " flags " + pOObject.Flags;
-            bool lbFired = UWTriggerSystem.TryFireSwitch(pOObject, pOLoader, UWScene.Interaction);
+            bool lbFired = CoopGame.IsUw2 ? UWTriggerSystem.UseWallControlUw2(pOObject, pOLoader) : UWTriggerSystem.TryFireSwitch(pOObject, pOLoader, UWScene.Interaction);
 
             Debug.Log("[Coop] scenario: this player uses " + psWhat + " on tile (" + pOObject.TileX + "," + pOObject.TileY + "): " + lsBefore
                 + " -> kind 0x" + pOObject.ID.ToString("X2") + " flags " + pOObject.Flags + ", fired " + lbFired);
@@ -1594,7 +1609,7 @@ namespace UWCoop
                     if (lOObject == null)
                         continue;
 
-                    if (lOObject.ID == 0x161 || (lOObject.ID & 0x1F0) == 0x170)
+                    if (lOObject.ID == 0x161 || lOObject.ID == 0x162 || (lOObject.ID & 0x1F0) == 0x170)
                         llThings = (llThings * 31) + (lOObject.ID * 100) + lOObject.Flags;
 
                     if (lOObject.ID >= UWObjectIds.FirstOpenDoor && lOObject.ID < 0x150)
@@ -1604,11 +1619,303 @@ namespace UWCoop
 
             long llFlags = 0;
 
-            for (int liAt = 0; liAt < UWPlayerData.GameVariableCount; liAt++)
-                llFlags = (llFlags * 31) + UWGameVariables.Get(liAt);
+            if (CoopGame.IsUw2)
+            {
+                // The second game's quests and variables in the record.
+                for (int liAt = UWPlayerRecordUw2.QuestsOffset; liAt < UWPlayerRecordUw2.VariablesOffset + 0x200; liAt++)
+                    llFlags = (llFlags * 31) + fRecordUw2.Record[liAt];
+            }
+            else
+            {
+                for (int liAt = 0; liAt < UWPlayerData.GameVariableCount; liAt++)
+                    llFlags = (llFlags * 31) + UWGameVariables.Get(liAt);
+            }
 
             return "tiles " + llTiles + ", levers and switches " + llThings + ", open doors " + liOpenDoors + ", variables " + llFlags;
         }
+
+        // ------------------------------------------------------------------ quests, conversations, travel
+
+        private int miQuestStep;
+        private float mfQuestSince = -1f;
+
+        // -coop-quests: 8 s after both are in one world the host sets quest 5 and variable 10 = 7 (second game: X clock 3 =
+        // 4 too), the client quest 6 and variable 12 = 5 at the same moment - in the second game quests 4 to 7 share one byte,
+        // so both changes must stay. At 16 s both log all of them.
+        private void fQuestScenario()
+        {
+            if (!mOOptions.Quests || miQuestStep >= 2)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfQuestSince = -1f;
+
+                return;
+            }
+
+            if (mfQuestSince < 0f)
+                mfQuestSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfQuestSince;
+
+            if (miQuestStep == 0 && lfSince > 8f)
+            {
+                miQuestStep = 1;
+
+                if (mOSession.IsHost)
+                {
+                    fSetQuest(5, 1);
+                    fSetVariable(10, 7);
+
+                    if (CoopGame.IsUw2)
+                        UWPlayerRecordUw2.SetXClock(fRecordUw2, 3, 4);
+                }
+                else
+                {
+                    fSetQuest(6, 1);
+                    fSetVariable(12, 5);
+                }
+
+                Debug.Log("[Coop] scenario: this player sets " + (mOSession.IsHost ? "quest 5, variable 10 = 7" + (CoopGame.IsUw2 ? ", X clock 3 = 4" : string.Empty)
+                    : "quest 6, variable 12 = 5"));
+            }
+            else if (miQuestStep == 1 && lfSince > 16f)
+            {
+                miQuestStep = 2;
+                Debug.Log("[Coop] scenario: quests 5=" + fQuest(5) + " 6=" + fQuest(6) + ", variables 10=" + fVariable(10) + " 12=" + fVariable(12)
+                    + (CoopGame.IsUw2 ? ", X clock 3=" + UWPlayerRecordUw2.XClock(fRecordUw2, 3) + ", time of day " + UWPlayerRecordUw2.XClock(fRecordUw2, 0) : string.Empty));
+            }
+        }
+
+        private int miTalkStep;
+        private int miTalkApplied;
+        private float mfTalkSince = -1f;
+        private float mfTalkAt;
+        private UWNpc mOTalkPartner;
+
+        // -coop-talk: 8 s after both are in one world the client talks to the nearest creature that has a conversation (the
+        // game's own talk); 4 s later it gives it a torch the way a trade does and ends the talk. Both log that creature and
+        // a hash of the conversation's memory once it is over (the host when the news came).
+        private void fTalkScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Talk || miTalkStep >= 3 || pOLoader == null || pOLoader.CurrentLevel == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfTalkSince = -1f;
+
+                return;
+            }
+
+            if (mfTalkSince < 0f)
+                mfTalkSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfTalkSince;
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (mOSession.IsHost)
+            {
+                // 2 s after each conversation the client reports (the client may skip some that end at once).
+                if (mOSession.Talk.Applied != miTalkApplied)
+                {
+                    miTalkApplied = mOSession.Talk.Applied;
+                    miTalkStep = 1;
+                    mfTalkAt = Time.unscaledTime;
+                }
+                else if (miTalkStep == 1 && Time.unscaledTime - mfTalkAt > 2f)
+                {
+                    miTalkStep = 0;
+                    fLogTalk(pOLoader, mOSession.Talk.LastSlot, mOSession.Talk.LastCreature);
+                }
+
+                return;
+            }
+
+            if (miTalkStep == 0 && lfSince > 8f && Time.unscaledTime - mfTalkAt > 1f)
+            {
+                miTalkStep = 1;
+                mfTalkAt = Time.unscaledTime;
+                mOTalkPartner = null;
+
+                float lfBest = float.MaxValue;
+
+                foreach (UWCritter lOCritter in UWCritter.Active)
+                {
+                    UWNpc lONpc = lOCritter != null && lOCritter.Record != null ? lOCritter.Record.Npc : null;
+
+                    if (lONpc == null || lONpc.NPCwhoami == 0 || lONpc.NPCwhoami >= 0xF0 || lONpc.NPCAttitude == 0 || mOTalkTried.Contains(lONpc)
+                        || pOLoader.UWDataImporter.Conversations == null || pOLoader.UWDataImporter.Conversations.GetConversation(lONpc.NPCwhoami) == null)
+                        continue;
+
+                    float lfFar = Vector3.Distance(lOCritter.transform.position, mOSession.LocalFeet);
+
+                    if (lfFar < lfBest)
+                    {
+                        lfBest = lfFar;
+                        mOTalkPartner = lONpc;
+                    }
+                }
+
+                if (mOTalkPartner == null || mOTalkTried.Count >= 8)
+                {
+                    Debug.Log("[Coop] scenario: nobody to talk to on this level");
+                    miTalkStep = 3;
+
+                    return;
+                }
+
+                mOTalkTried.Add(mOTalkPartner);
+
+                int liSentBefore = mOSession.Talk.Sent;
+
+                if (CoopGame.IsUw2)
+                {
+                    if (UWGameScreenUw2.Current != null && pOLoader.TryGetEntity(mOTalkPartner, out UWEntityInfo lOEntity))
+                        UWGameScreenUw2.Current.TalkTo(lOEntity);
+                }
+                else if (UWScene.Interaction != null)
+                {
+                    UWScene.Interaction.TryTalkToNpcData(mOTalkPartner);
+                }
+
+                Debug.Log("[Coop] scenario: the client talks to creature " + lOLevel.Masterlist.IndexOf(mOTalkPartner) + " (whoami " + mOTalkPartner.NPCwhoami + ", "
+                    + lfBest.ToString("F1") + " away) -> " + (CoopGame.IsTalking ? "talking" : "no conversation"));
+
+                // A script that says its piece and ends without waiting for an answer (already sent): nothing to trade
+                // in, so the next one.
+                if (mOSession.Talk.Sent != liSentBefore || !CoopGame.IsTalking)
+                {
+                    Debug.Log("[Coop] scenario: that conversation ended by itself at once; the next creature");
+                    fCloseTalk();
+                    miTalkStep = 0;
+                }
+            }
+            else if (miTalkStep == 1 && Time.unscaledTime - mfTalkAt > 4f)
+            {
+                miTalkStep = 2;
+                mfTalkAt = Time.unscaledTime;
+
+                // As a trade's npc_inv_add: a new thing at the head of the partner's chain, with a number of its own.
+                UWObject lOTorch = UWObjectFactory.Create(UWObjectIds.Torch, pOLoader.UWDataImporter);
+
+                mOTalkPartner.EnsureContentsLoaded(lOLevel.Masterlist);
+
+                if (lOTorch != null && mOTalkPartner.Contents != null)
+                {
+                    lOTorch.WasSpawned = true;
+                    lOTorch.SlotIndex = lOLevel.TakeStaticSlot();
+                    lOTorch.Link = 0;
+                    mOTalkPartner.Contents.Insert(0, lOTorch);
+                }
+
+                bool lbWas = CoopGame.IsTalking;
+
+                fCloseTalk();
+                Debug.Log("[Coop] scenario: the client gave a torch and ended the talk (was talking " + lbWas + ", now " + CoopGame.IsTalking + ")");
+            }
+            else if (miTalkStep == 2 && Time.unscaledTime - mfTalkAt > 4f)
+            {
+                miTalkStep = 3;
+                fLogTalk(pOLoader, mOSession.Talk.LastSlot, lOLevel.Masterlist.IndexOf(mOTalkPartner));
+            }
+        }
+
+        private readonly HashSet<UWNpc> mOTalkTried = new HashSet<UWNpc>();
+
+        // The conversation screen shuts the way the game shuts it (the session aborts, which ends it).
+        private static void fCloseTalk()
+        {
+            if (CoopGame.IsUw2)
+            {
+                System.Reflection.MethodInfo lOClose = typeof(UWConversationScreenUw2).GetMethod("fClose",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+                if (UWConversationScreenUw2.Current != null && lOClose != null && UWConversationScreenUw2.IsOpen)
+                    lOClose.Invoke(UWConversationScreenUw2.Current, null);
+            }
+            else if (UWScene.ConversationController != null && UWConversationController.IsAnyOpen)
+            {
+                UWScene.ConversationController.Close();
+            }
+        }
+
+        private static void fLogTalk(UWLevelLoader pOLoader, int piSlot, int piCreature)
+        {
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+            UWNpc lONpc = piCreature > 1 && piCreature < lOLevel.Masterlist.Count ? lOLevel.Masterlist[piCreature] as UWNpc : null;
+            int[] liWords = piSlot >= 0 && pOLoader.UWDataImporter.ConversationGlobals != null ? pOLoader.UWDataImporter.ConversationGlobals.GetWords(piSlot) : null;
+            uint luHash = 2166136261;
+
+            if (liWords != null)
+            {
+                foreach (int liWord in liWords)
+                    luHash = (luHash ^ (uint)liWord) * 16777619;
+            }
+
+            Debug.Log("[Coop] scenario: talk: creature " + piCreature + ": " + (lONpc != null ? CoopTalk.Describe(lONpc) : "not here")
+                + "; memory of conversation " + piSlot + " " + (liWords != null ? liWords.Length + " words, hash " + luHash.ToString("x8") : "none"));
+        }
+
+        private int miTravelStep;
+        private float mfTravelSince = -1f;
+
+        // -coop-travel (second game): 10 s after both are in one world the host takes the blackrock gem's first facet as the
+        // gem's trip does (black_gem_trip: the world marked visited, then the teleport to the Prison Tower's first level).
+        // The client follows by itself; 6 s after both stand there both log the level and the worlds visited.
+        private void fTravelScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Travel || miTravelStep >= 2 || !CoopGame.IsUw2 || pOLoader == null || fRecordUw2 == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfTravelSince = -1f;
+
+                return;
+            }
+
+            if (mfTravelSince < 0f)
+                mfTravelSince = Time.unscaledTime;
+
+            const int PrisonTowerIndex = 8;
+
+            if (miTravelStep == 0 && mOSession.IsHost && Time.unscaledTime - mfTravelSince > 10f)
+            {
+                miTravelStep = 1;
+                fRecordUw2.Record[UWPlayerRecordUw2.WorldsVisitedOffset] |= 1;
+
+                UWWorld lOWorld = UWWorld.Of(pOLoader);
+
+                if (lOWorld != null)
+                    lOWorld.TeleportSecondGame(UWTeleportUw2.FromWord(PrisonTowerIndex + 1, 0x21, 0x20, 0x38));
+
+                Debug.Log("[Coop] scenario: the host takes the gem to the Prison Tower");
+
+                return;
+            }
+
+            if (pOLoader.CurrentLevelIndex != PrisonTowerIndex || !mOSession.HasRemote || mOSession.Remote.Level != PrisonTowerIndex)
+            {
+                mfTravelBoth = -1f;
+
+                return;
+            }
+
+            if (mfTravelBoth < 0f)
+            {
+                mfTravelBoth = Time.unscaledTime;
+            }
+            else if (Time.unscaledTime - mfTravelBoth > 6f)
+            {
+                miTravelStep = 2;
+                Debug.Log("[Coop] scenario: travel: on level " + (pOLoader.CurrentLevelIndex + 1) + " with the other player, the Prison Tower visited "
+                    + ((fRecordUw2.Record[UWPlayerRecordUw2.WorldsVisitedOffset] & 1) != 0));
+            }
+        }
+
+        private float mfTravelBoth = -1f;
 
         // -coop-down: 12 s in, this player's hit points drop to zero the way a conversation can set them (the game's Died
         // event, the same path as a killing blow).

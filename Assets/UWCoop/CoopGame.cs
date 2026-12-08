@@ -176,5 +176,33 @@ namespace UWCoop
                 return UWScene.GameUi != null && UWScene.GameUi.Map != null && UWScene.GameUi.Map.IsMapVisible;
             }
         }
+
+        // A conversation is open on this machine.
+        public static bool IsTalking => IsUw2 ? UWConversationScreenUw2.IsOpen : UWConversationController.IsAnyOpen;
+
+        // The open map draws its notes again (a private step of each game's map screen).
+        public static void RefreshMapNotes()
+        {
+            object lOMap = null;
+            string lsStep;
+
+            if (IsUw2)
+            {
+                lOMap = Object.FindAnyObjectByType<UWMapScreenUw2>();
+                lsStep = "fShowNotes";
+            }
+            else
+            {
+                lOMap = UWScene.GameUi != null ? UWScene.GameUi.Map : null;
+                lsStep = "fRefreshMapNotes";
+            }
+
+            System.Reflection.MethodInfo lORefresh = lOMap != null
+                ? lOMap.GetType().GetMethod(lsStep, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                : null;
+
+            if (lORefresh != null)
+                lORefresh.Invoke(lOMap, null);
+        }
     }
 }

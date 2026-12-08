@@ -2,8 +2,8 @@
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
 `coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
-to upstream release v0.30.2. Co-op is built out for Ultima Underworld I; for Ultima Underworld II only the first part
-works (see "Ultima Underworld II"). Everything in "State" below is about the first game unless that section says so.
+to upstream release v0.30.2. Co-op is built out for Ultima Underworld I and, with a few gaps, Ultima Underworld II (see
+"Ultima Underworld II"). Everything in "State" below is about the first game unless that section says so.
 
 ## State
 
@@ -34,11 +34,14 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Map notes | one set for both: what either writes or erases appears on the other's map, also while it is open (`CoopNotes`). Explored map areas stay each player's own (seeing a tile first gives exploration experience); a joining player starts with the host's map |
 | Things in flight | each machine sends where its thrown objects, arrows, spell bolts and creature missiles are (20 a second); the other draws them with the game's projectile pictures, which hit and leave nothing. The object that comes to rest arrives by the world sync (`CoopFlights`) |
 | Object numbers | the game numbers new objects in the level's slots, where carried things live too; when a new object of the host's takes the number of something the client carries, the carried thing moves to a free one (`CoopWorld`) |
+| Conversations | each player talks on their own machine, to their own copy of the creature. When the talk ends, the other machine gets what it changed: the conversation's memory, what it wrote into the creature (attitude, goal, talked-to, hit points, home, ally) and what the creature carries after a trade; the quest flags and variables go with the world state just before (`CoopTalk`). Creatures leave a player in a conversation alone |
 
 Not done yet: traps that use themselves up (the change to the trap itself stays on the machine that set it off, so the
 other player may set it off again), changes inside a container the client carries, creatures made while playing
-(summons, spawns; one made by the client's trap is dropped again), area and summon spells aimed at the client's player, conversations at the same
-time, sleeping.
+(summons, spawns; one made by the client's trap is dropped again), area and summon spells aimed at the client's player, sleeping.
+In a conversation: the host's creature goes on with its business while the second player talks to it, two players
+talking to one creature at once both send their result (the last to end wins), and containers the creature is given
+in a trade arrive without what is inside them.
 
 ## Saving and joining
 
@@ -101,23 +104,25 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
-`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
+`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-quests`, `-coop-talk`, `-coop-travel`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
 `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`, `-coop-look SPEC` (a look for
 the run instead of the saved one, e.g. `0x70,reds=FF2828/60,tall`; nothing is saved), `-coop-lookmenu` (the appearance
 screen is driven through its pages and shot).
 
-Wire protocol version 13 (the greeting carries which of the two games is being played; poses count only when both
+Wire protocol version 14 (the greeting carries which of the two games is being played; poses count only when both
 play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
-host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
+host's world, bit 3: in a conversation). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
-place); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
-client woke in jail; `Look` (19 bytes: figure, four tints, size) is how the sender wants to be seen.
+place; in the second game the record's shared bytes, each as its value and a mask of the bits that changed); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
+client woke in jail; `Look` (19 bytes: figure, four tints, size) is how the sender wants to be seen; `Talked` (both
+ways) is a finished conversation: its memory, and what it left in its partner (attitude, goal, target, hit points,
+home, talked-to, ally, hunger, where the script sent it, and its things as 8-byte object records).
 
 ## Ultima Underworld II
 
-`-coop-game uw2` in both windows. The first part works, checked by two-window runs (`tools/run_all.ps1 -Uw2`):
+`-coop-game uw2` in both windows. Checked by two-window runs (`tools/run_all.ps1 -Uw2`):
 
 | | |
 |---|---|
@@ -136,12 +141,18 @@ client woke in jail; `Look` (19 bytes: figure, four tints, size) is how the send
 | Death | if nobody revives in time the game's own death follows: killed by the castle's people on level 1 the player wakes in the jail (the host's world calms the guards and moves Lord British to the cell), below level 8 the blackrock gem wakes the player on level 5 and the other follows, otherwise the end |
 | Timer triggers | only the host runs them, near either player (floors that rise and fall, moving things) |
 | Appearance | the same screen on this game's creation book (its lit buttons swapped in, as its creation does); any of its creatures with walking pictures |
+| Quests and variables | live, from the record in `PLAYER.DAT`: quests (bit by bit, four to a byte), quest bytes, variables, moonstones, the Armageddon bit and X clocks 1 to 15 go to the other the moment either player changes them; changes to different bits of one byte at the same moment both stay. The time of day (X clock 0) is the host's (`CoopState`) |
+| Map notes | one set, as in the first game; the page keeps the game's own notes |
+| Levers and switches | as in the first game (this game's wall switches); both use one, the levels must match |
+| Thrown things | drawn in flight on the other side, as in the first game |
+| Travel between worlds | when one takes the blackrock gem to another world, the other follows to the same level and knows that world as visited (checked with the Prison Tower) |
+| Schedules | only the host runs where the characters go at which hour (`SCD.ARK`); the client's copies follow the creature feed |
+| Conversations | as in the first game; the second game's scripts may also send their partner elsewhere (`teleport_talker`): the host moves it there, and then runs the schedules, as the game does after every conversation. Some castle folk only say one thing and end the talk at once |
 
 Not there yet:
 
-- Not synced or not checked: quest flags and variables **changed while both play** (this game keeps them in
-  `PLAYER.DAT`'s record; they travel only with a join), map notes, levers and switches, thrown things, travel between
-  worlds, character schedules, conversations.
+- The game clock itself and sleeping stay each player's own; the other conversation limits of the first game (see
+  "State") hold here too.
 
 ## Design
 
@@ -193,17 +204,21 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 14. `UWCritterAtlasBuilder.cs`: `Build` and `BuildUw2` take an optional recolour (main palette slot to slot) that
    `fCreatePiece` applies to every pixel before its colour is looked up (about 6 lines).
 15. `UWScreenUi.cs` `IsScreenMenuOpen`: also true while `UWCoopHooks.ScreenOpen` (the appearance screen; 2 lines).
-16. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+16. `UWDataImport/UWData/UWConversationSession.cs`: keeps its slot (`Slot`, 3 lines) and calls
+   `UWCoopHooks.ConversationEnded` once a conversation is over, after the write-back and the trade's end, in `Advance`
+   and `Abort` (1 line each).
+17. `UWScheduleHostUw2.cs` `fCanRun` (second game): a client in the host's world runs no schedules
+   (`UWCoopHooks.WorldRunsElsewhere`, 1 line).
+18. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step, the main menu's second-game creation step and the character creation screens' private steps
    (`CoopTest`).
 
 ## Testing
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended (`-Uw2` plays
-the second game; `players`, `walk`, `creature`, `kill`, `fight`, `slay`, `door`, `clientdoor`, `items`, `levels`,
-`down`, `downhost`, `downlost`, `join` and `saveload` have a second-game form, and two are the second game's own:
-`downgem` (down for good below level 8: the blackrock gem wakes the player on level 5) and `downjail` (killed by the
-castle's people: the jail), with
+the second game; every scenario `run_all.ps1` runs has a second-game form, and three are the second game's own:
+`downgem` (down for good below level 8: the blackrock gem wakes the player on level 5), `downjail` (killed by the
+castle's people: the jail) and `travel`, with
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
@@ -212,7 +227,11 @@ revives: the game's death follows), `join` (a late joiner keeps character and it
 both ways), `clientdoor` (the second player opens a door), `lever` (both use levers and switches; the two levels must
 match), `slots` (a new host object takes the number of a thing the second player carries), `looks` (the host comes with
 a look of its own; the client drives the appearance screen through its pages, shot as `client_look1.png` to `_look4`,
-and the host must draw it in the chosen look; both games). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
+and the host must draw it in the chosen look; both games), `quests` (both set quest flags and variables at the same
+moment, in the second game bits of one byte; both must end with all of them), `talk` (the client talks to the nearest
+creature with a conversation, gives it a torch and ends the talk; the host's creature and the conversation's memory
+must match), `travel` (second game: the host takes the blackrock gem to the Prison Tower, the client follows and knows
+that world as visited). `fight` sends the second player into a giant spider's reach: its own blows and missiles must arrive. Every test copy has its own save folder (`-HostFemale` / `-ClientFemale` choose a woman, `-XpKiller` the killer-only experience); logs and screenshots of the game's own picture land in `build/run`. The starting corridor is dark,
 so the figure is faint in a plain screenshot; brighten the crop to judge it. `tools/run_sheet.ps1` writes a contact
 sheet of every creature's standing and walking pictures. Checks that must stay at 0 differences: the per-creature and per-bucket hash checks the client
 logs (`creature check`, `world check`). `tools/run_all.ps1` runs them all in turn (about 25 minutes) and prints one
@@ -251,6 +270,10 @@ Lessons that cost a run each:
 - While the host reads the map the world runs on; its conversations and menus still hold it for both.
 - The second game's timer triggers raise and lower floors and move things on many levels, and fire only near the
   player: run on both machines they fight each other through the tile feed. Only the host runs them, near either player.
+- The second game keeps four quests to a byte: copying a changed byte whole undoes the other player's change to a
+  neighbouring quest made at the same moment. Send the bits that changed, with their mask.
+- A conversation can end in the frame it opens (the script says its piece and stops) while its screen still shows the
+  text: the session's end, not the screen, is the conversation's end.
 - A player who arrives on a level before the host does can already change it (the gem's blood stain is placed in the
   same frame as the arrival): the object list is hooked as soon as it is made, and changes are held until the host's
   feed for that level comes.

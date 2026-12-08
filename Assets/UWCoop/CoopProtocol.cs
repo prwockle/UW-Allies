@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 13;
+        public const ushort Version = 14;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -46,6 +46,7 @@ namespace UWCoop
             DoorUse = 23,
             Jailed = 24,
             Look = 25,
+            Talked = 26,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -91,6 +92,9 @@ namespace UWCoop
 
             // Bit 2: this player is playing in the host's world (the host always; a joining player once it has it).
             public bool InWorld => (Flags & 4) != 0;
+
+            // Bit 3: this player is in a conversation; creatures leave them be meanwhile.
+            public bool Talking => (Flags & 8) != 0;
         }
 
         // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
@@ -488,7 +492,10 @@ namespace UWCoop
             Tiles = 0,
             Things = 1,
             Quests = 2,
-            Variables = 3
+            Variables = 3,
+
+            // Second game: a byte of the player record that belongs to the world (quests, variables, X clocks), by offset.
+            Record = 4
         }
 
         private const int StatesPerFrame = 350;
@@ -538,7 +545,7 @@ namespace UWCoop
             peKind = (StateKind)lyKind;
             pyLevel = lyLevel;
 
-            return lbOk && lyKind <= (byte)StateKind.Variables;
+            return lbOk && lyKind <= (byte)StateKind.Record;
         }
 
         // Client to host: this player's game opened or shut a door (by its master index).
@@ -580,6 +587,129 @@ namespace UWCoop
         public static byte[] EncodeJailed()
         {
             return fBuild(Msg.Jailed, w => { });
+        }
+
+        // Both ways: what a conversation that just ended on the sender's machine changed - the conversation's memory and,
+        // with a partner, what it wrote into the partner and what the partner carries now (CoopTalk).
+        public sealed class Talked
+        {
+            public const int MaxMemory = 1000;
+            public const int MaxContents = 60;
+
+            public byte Level;
+            public ushort Slot;
+            public ushort[] Memory;
+
+            // The partner by its mobile index; 0: a conversation without one (a talking door).
+            public ushort Npc;
+            public byte Attitude;
+            public byte Goal;
+            public byte GTarg;
+            public byte HitPoints;
+            public byte HomeX;
+            public byte HomeY;
+            public bool TalkedTo;
+            public bool Ally;
+            public bool Hungry;
+            public bool LootSpawned;
+            public bool Teleports;
+            public byte TeleportX;
+            public byte TeleportY;
+
+            // The partner's things (top of the chain first), each in the original's 8-byte object record; null: not sent.
+            public List<byte[]> Contents;
+        }
+
+        public static byte[] EncodeTalked(Talked pOTalked)
+        {
+            return fBuild(Msg.Talked, w =>
+            {
+                w.Write(pOTalked.Level);
+                w.Write(pOTalked.Slot);
+
+                int liWords = pOTalked.Memory != null ? Math.Min(pOTalked.Memory.Length, Talked.MaxMemory) : 0;
+
+                w.Write((ushort)liWords);
+
+                for (int liAt = 0; liAt < liWords; liAt++)
+                    w.Write(pOTalked.Memory[liAt]);
+
+                w.Write(pOTalked.Npc);
+
+                if (pOTalked.Npc == 0)
+                    return;
+
+                w.Write(pOTalked.Attitude);
+                w.Write(pOTalked.Goal);
+                w.Write(pOTalked.GTarg);
+                w.Write(pOTalked.HitPoints);
+                w.Write(pOTalked.HomeX);
+                w.Write(pOTalked.HomeY);
+                w.Write((byte)((pOTalked.TalkedTo ? 1 : 0) | (pOTalked.Ally ? 2 : 0) | (pOTalked.Hungry ? 4 : 0) | (pOTalked.LootSpawned ? 8 : 0)
+                    | (pOTalked.Teleports ? 16 : 0)));
+                w.Write(pOTalked.TeleportX);
+                w.Write(pOTalked.TeleportY);
+
+                int liThings = pOTalked.Contents != null ? Math.Min(pOTalked.Contents.Count, Talked.MaxContents) : -1;
+
+                w.Write((short)liThings);
+
+                for (int liAt = 0; liAt < liThings; liAt++)
+                    w.Write(pOTalked.Contents[liAt], 0, 8);
+            });
+        }
+
+        public static bool TryDecodeTalked(byte[] pyPayload, out Talked pOTalked)
+        {
+            Talked lOTalked = new Talked();
+            bool lbOk = fRead(pyPayload, Msg.Talked, r =>
+            {
+                lOTalked.Level = r.ReadByte();
+                lOTalked.Slot = r.ReadUInt16();
+
+                int liWords = r.ReadUInt16();
+
+                lOTalked.Memory = new ushort[liWords];
+
+                for (int liAt = 0; liAt < liWords; liAt++)
+                    lOTalked.Memory[liAt] = r.ReadUInt16();
+
+                lOTalked.Npc = r.ReadUInt16();
+
+                if (lOTalked.Npc == 0)
+                    return;
+
+                lOTalked.Attitude = r.ReadByte();
+                lOTalked.Goal = r.ReadByte();
+                lOTalked.GTarg = r.ReadByte();
+                lOTalked.HitPoints = r.ReadByte();
+                lOTalked.HomeX = r.ReadByte();
+                lOTalked.HomeY = r.ReadByte();
+
+                byte lyBits = r.ReadByte();
+
+                lOTalked.TalkedTo = (lyBits & 1) != 0;
+                lOTalked.Ally = (lyBits & 2) != 0;
+                lOTalked.Hungry = (lyBits & 4) != 0;
+                lOTalked.LootSpawned = (lyBits & 8) != 0;
+                lOTalked.Teleports = (lyBits & 16) != 0;
+                lOTalked.TeleportX = r.ReadByte();
+                lOTalked.TeleportY = r.ReadByte();
+
+                int liThings = r.ReadInt16();
+
+                if (liThings < 0)
+                    return;
+
+                lOTalked.Contents = new List<byte[]>();
+
+                for (int liAt = 0; liAt < liThings; liAt++)
+                    lOTalked.Contents.Add(r.ReadBytes(8));
+            });
+
+            pOTalked = lbOk ? lOTalked : null;
+
+            return lbOk;
         }
 
         // Both ways: how the sender wants to be seen (CoopLook).

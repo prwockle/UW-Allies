@@ -172,6 +172,7 @@ namespace UWDataImport.UWData
 			mONpc = pONpc;
 			mIHost = pIHost;
 			mOGame = pOGame;
+			Slot = piSlot; // Co-op: which conversation's memory changed
 
 			mOConversation = pOData != null && pOData.Conversations != null
 				? pOData.Conversations.GetConversation(piSlot)
@@ -233,6 +234,9 @@ namespace UWDataImport.UWData
 
 		/// <summary>The memory of this conversation, see UWConversationGlobals.</summary>
 		private int[] miMemoryWords;
+
+		/// <summary>Co-op: the conversation slot.</summary>
+		public int Slot { get; }
 
 		/// <summary>Texts that only come into being during the conversation (identify_inv describes an item),
 		/// under numbers above all blocks.</summary>
@@ -324,6 +328,8 @@ namespace UWDataImport.UWData
 
 			if (Trade != null)
 				Trade.EndConversation();
+
+			UWCoopHooks.ConversationEnded?.Invoke(this); // Co-op
 		}
 
 		/// <summary>The conversation waits for typed text (babl_ask) - such as a
@@ -383,6 +389,8 @@ namespace UWDataImport.UWData
 
 			if (Trade != null)
 				Trade.EndConversation();
+
+			UWCoopHooks.ConversationEnded?.Invoke(this); // Co-op
 		}
 
 		public void Say(string psText)

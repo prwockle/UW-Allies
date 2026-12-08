@@ -41,7 +41,7 @@ namespace UWCoop
         private static bool fActive(CoopSession pOSession)
         {
             return pOSession != null && pOSession.IsHost && pOSession.HelloOk && pOSession.PartnerInWorld && pOSession.InGame && pOSession.Loader != null
-                && pOSession.Remote.Level == pOSession.Loader.CurrentLevelIndex && pOSession.Remote.HitPoints > 0;
+                && pOSession.Remote.Level == pOSession.Loader.CurrentLevelIndex && pOSession.Remote.HitPoints > 0 && !pOSession.Remote.Talking;
         }
 
         // Host side: whether this creature's player is the client's.

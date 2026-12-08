@@ -49,6 +49,8 @@ namespace UWCoop
 
         public CoopState State { get; } = new CoopState();
 
+        public CoopTalk Talk { get; } = new CoopTalk();
+
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
 
@@ -180,6 +182,7 @@ namespace UWCoop
                 }
             };
             UWCoopHooks.WorldRunsElsewhere = () => CreaturesArePuppets;
+            Talk.Install();
             UWCoopHooks.OtherPlayerTile = () => Instance != null ? Instance.fOtherPlayerTile() : null;
             UWCoopHooks.WorldEditMade = pOEdit =>
             {
@@ -230,6 +233,7 @@ namespace UWCoop
             mOLookScreen.Destroy();
             UWCoopHooks.PlayerJailed = null;
             UWCoopHooks.WorldRunsElsewhere = null;
+            Talk.Uninstall();
             UWCoopHooks.OtherPlayerTile = null;
             UWCoopHooks.WorldEditMade = null;
             UWCoopHooks.GameSaved = null;
@@ -579,6 +583,12 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Talked:
+                        if (HelloOk && InGame && CoopProtocol.TryDecodeTalked(lyMessage, out CoopProtocol.Talked lOTalked))
+                            Talk.Apply(this, Loader, lOTalked);
+
+                        break;
+
                     case CoopProtocol.Msg.Look:
                         if (HelloOk && CoopProtocol.TryDecodeLook(lyMessage, out CoopLook lOLook) && !fSameLook(lOLook, RemoteLook))
                         {
@@ -703,7 +713,7 @@ namespace UWCoop
                 pOPose.HitPoints = (ushort)Mathf.Clamp(lOVitals.CurrentHP, 0, ushort.MaxValue);
                 pOPose.MaxHitPoints = (ushort)Mathf.Clamp(lOVitals.MaxHP, 0, ushort.MaxValue);
                 pOPose.WeaponDrawn = CoopGame.WeaponDrawn;
-                pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0));
+                pOPose.Flags = (byte)((CoopGame.IsFemale ? 1 : 0) | (Down.IsDown ? 2 : 0) | (Join.InWorld ? 4 : 0) | (CoopGame.IsTalking ? 8 : 0));
             }
 
             LocalFeet = lOFeet;

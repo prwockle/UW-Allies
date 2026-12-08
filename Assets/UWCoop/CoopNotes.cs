@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UWDataImport.UWData;
 
@@ -247,18 +246,10 @@ namespace UWCoop
             return CoopGame.IsMapOpen;
         }
 
-        // The open map draws its notes again (a private step of the game's map screen).
+        // The open map draws its notes again.
         private static void fRefreshMap()
         {
-            UWGameUI lOUi = UWScene.GameUi;
-
-            if (lOUi == null || lOUi.Map == null)
-                return;
-
-            MethodInfo lORefresh = typeof(UWHudMap).GetMethod("fRefreshMapNotes", BindingFlags.Instance | BindingFlags.NonPublic);
-
-            if (lORefresh != null)
-                lORefresh.Invoke(lOUi.Map, null);
+            CoopGame.RefreshMapNotes();
         }
     }
 }

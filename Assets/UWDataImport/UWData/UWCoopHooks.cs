@@ -38,8 +38,11 @@ namespace UWDataImport.UWData
 		public static Action PlayerJailed;
 
 		// This machine shows another machine's world (a client in the host's level): what runs the world by itself, the
-		// second game's timer triggers, runs there and not here.
+		// second game's timer triggers and its characters' schedules, runs there and not here.
 		public static Func<bool> WorldRunsElsewhere;
+
+		// A conversation ended and wrote back what it changed (memory, partner, trade): the other machine has to know.
+		public static Action<UWConversationSession> ConversationEnded;
 
 		// The other player's square on this level, null when there is none: a second place the second game's timer
 		// triggers count as near.
