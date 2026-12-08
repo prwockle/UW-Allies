@@ -29,6 +29,11 @@ namespace UWCoop
     //   -coop-fight                with -coop-creature: nearest hostile creature; the host stays, the client goes
     //                              next to it and hits it a few times
     //   -coop-down                 this player's hit points drop to zero 12 s in (goes down)
+    //   -coop-jail                 second game, with -coop-down: first note one of the castle's people as the last to hit
+    //                              (the death that follows is the jail)
+    //   -coop-level N              the host goes to level N at the start (the client follows); creature and down
+    //                              scenarios begin once both are there
+    //   -coop-swing                second game, with -coop-fight: real swings through the game's own attack code
     //   -coop-autorevive           as if the revive key were held whenever the other player is down and near
     //   -coop-slay                with -coop-fight: the client's third blow kills it (experience goes to the client)
     //   -coop-fight-host           the same with the roles swapped: the host goes, the client stays (control run)
@@ -87,6 +92,9 @@ namespace UWCoop
         public bool Items;
         public bool Pace;
         public bool Levels;
+        public int Level;
+        public bool Swing;
+        public bool Jail;
         public int Burst = 1;
         public string SheetPath;
         public string ShotPath;
@@ -176,6 +184,11 @@ namespace UWCoop
             lOOptions.Items = fHas(pyArgs, "-coop-items");
             lOOptions.Pace = fHas(pyArgs, "-coop-pace");
             lOOptions.Levels = fHas(pyArgs, "-coop-levels");
+            lOOptions.Swing = fHas(pyArgs, "-coop-swing");
+            lOOptions.Jail = fHas(pyArgs, "-coop-jail");
+
+            if (int.TryParse(fValue(pyArgs, "-coop-level"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liLevel) && liLevel > 0)
+                lOOptions.Level = liLevel;
 
             if (int.TryParse(fValue(pyArgs, "-coop-burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liBurst) && liBurst > 1)
                 lOOptions.Burst = Math.Min(liBurst, 20);

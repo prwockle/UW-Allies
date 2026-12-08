@@ -26,6 +26,24 @@ namespace UWDataImport.UWData
 		// it over (the player goes down and can be revived by the other one instead).
 		public static Func<bool> PlayerDown;
 
+		// Whether the player is down now. The second game's own panel asks (its clicks and keys do not go by the input
+		// holds): somebody lying on the floor neither uses their things nor casts.
+		public static Func<bool> IsPlayerDown;
+
+		// The second game put this machine's player in jail; what that did to the world has to happen on the host too.
+		public static Action PlayerJailed;
+
+		// This machine shows another machine's world (a client in the host's level): what runs the world by itself, the
+		// second game's timer triggers, runs there and not here.
+		public static Func<bool> WorldRunsElsewhere;
+
+		// The other player's square on this level, null when there is none: a second place the second game's timer
+		// triggers count as near.
+		public static Func<UWTilePos?> OtherPlayerTile;
+
+		// The level loader made the object lists' edit object of a new level build, before anything is placed through it.
+		public static Action<UWWorldEdit> WorldEditMade;
+
 		// The game was saved into a slot (slot 1-4, the name typed).
 		public static Action<int, string> GameSaved;
 

@@ -77,16 +77,17 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
 `-coop-creature`, `-coop-kill`, `-coop-fight`, `-coop-slay`, `-coop-fight-host`, `-coop-door`, `-coop-items`,
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
-`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`,
-`-coop-quit S`.
+`-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
+`-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`.
 
-Wire protocol version 11 (the greeting carries which of the two games is being played; poses count only when both
+Wire protocol version 12 (the greeting carries which of the two games is being played; poses count only when both
 play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, and a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world). `Revive` (no payload) tells a downed player they were revived. `WorldRequest`, `WorldPack` (pieces of a
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
-place); `DoorUse` tells the host what the client did to a door.
+place); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
+client woke in jail.
 
 ## Ultima Underworld II
 
@@ -103,15 +104,17 @@ place); `DoorUse` tells the host what the client did to a door.
 | A creature killed in the host's world | removed in the client's, its remains arrive |
 | Level changes | followed both ways |
 | Saving and joining | a late joiner keeps character, experience and backpack and gets the host's world, place, quest flags and variables; after the host saves and loads, the client follows |
+| Combat | the second player's swings go through this game's own attack (hit check, criticals) and land on the host's creature; a creature's blows at the second player are resolved on that player's machine; checked on level 3, which has hostile creatures |
+| Experience | a kill by either player gives both their experience |
+| Down and revival | at 0 hit points a player goes down while the other is alive and can be revived; the panel is held, the menu and the file keys stay |
+| Death | if nobody revives in time the game's own death follows: killed by the castle's people on level 1 the player wakes in the jail (the host's world calms the guards and moves Lord British to the cell), below level 8 the blackrock gem wakes the player on level 5 and the other follows, otherwise the end |
+| Timer triggers | only the host runs them, near either player (floors that rise and fall, moving things) |
 
 Not there yet:
 
-- **Death and revival** are not hooked into this game's death: a player who dies gets the game's own death.
-- **Combat between creatures and the second player, and experience for kills,** use the shared hooks but are not
-  checked: no creature near the start is hostile, and the combat scenarios need one.
 - Not synced or not checked: quest flags and variables **changed while both play** (this game keeps them in
   `PLAYER.DAT`'s record; they travel only with a join), map notes, levers and switches, thrown things, travel between
-  worlds, character schedules.
+  worlds, character schedules, conversations.
 
 ## Design
 
@@ -142,22 +145,32 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    (the fields and method, the no-brain branch of `Update`, the view direction, and it stays out of the list of
    pictures the pointer picks by). In the second game's branch, `fApplyUw2` does not switch such a picture's renderer
    back on: whether it shows is the co-op layer's say (2 lines).
-8. `UWDeath.cs`: before it starts a death it asks `UWCoopHooks.PlayerDown`; `CoopDieNow()` starts the death the game
-   would have had when the downed state ends without a revival (about 10 lines).
+8. `UWDeath.cs` and `UWDeathUw2.cs`: before a death starts, `UWCoopHooks.PlayerDown` is asked (in the second game not
+   when it would only be a waking from the Void); `CoopDieNow()` starts the death the game would have had when the downed
+   state ends without a revival (about 10 lines each). `UWDeathUw2.cs` also calls `UWCoopHooks.PlayerJailed` at the end
+   of its jail (3 lines). `UWGameScreenUw2.cs` `Update`: while `UWCoopHooks.IsPlayerDown`, the panel's clicks and keys
+   are left out; the menu and the file shortcuts stay (about 9 lines).
 9. `UWSavegameWriter.cs` `Save` and `UWWorldViewUw2.cs` `Save`: `UWCoopHooks.GameSaved` after a save into a slot
    (about 5 lines each). The save into any folder (the world to send) is the port's own `SaveTo` of either.
 10. `UWHudMap.cs`: the open map does not hold the world's clock while two are in it (2 lines).
 11. `UWSettings.cs` `SavegameRoot`: the second game's slots of a copy with `-coop-saves`
    (`UWCoopHooks.SecondGameSavegameRoot`, 3 lines; the first game's go through the port's `SavegameFolder`).
-12. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
+12. `UWMotionHost.cs` `fTickTimersUw2` (second game): a client in the host's world runs no timer triggers
+   (`UWCoopHooks.WorldRunsElsewhere`); the host counts the other player's square as a second place to be near while the
+   eye does not roam (`UWCoopHooks.OtherPlayerTile`, about 8 lines).
+13. `UWLevelLoader.cs` `WorldEdit`: `UWCoopHooks.WorldEditMade` the moment a level's object list is made, before anything
+   is placed through it (2 lines).
+14. Reflection, no file touched: the level loader's two private billboard materials (`CoopAvatar`), the intro's
    private finish step, the main menu's second-game creation step and the character creation screens' private steps
    (`CoopTest`).
 
 ## Testing
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended (`-Uw2` plays
-the second game; so far only `players`, `walk`, `creature`, `kill`, `door`, `clientdoor`, `items`, `levels`, `join` and
-`saveload` have a second-game form), with
+the second game; `players`, `walk`, `creature`, `kill`, `fight`, `slay`, `door`, `clientdoor`, `items`, `levels`,
+`down`, `downhost`, `downlost`, `join` and `saveload` have a second-game form, and two are the second game's own:
+`downgem` (down for good below level 8: the blackrock gem wakes the player on level 5) and `downjail` (killed by the
+castle's people: the jail), with
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
 `items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
@@ -201,3 +214,8 @@ Lessons that cost a run each:
 - The other player has no body in the host's world: anything the port decides by a physics or box probe (a creature's
   swing) must be asked of the co-op layer before the probe. A test that hands a blow over by hand does not show that.
 - While the host reads the map the world runs on; its conversations and menus still hold it for both.
+- The second game's timer triggers raise and lower floors and move things on many levels, and fire only near the
+  player: run on both machines they fight each other through the tile feed. Only the host runs them, near either player.
+- A player who arrives on a level before the host does can already change it (the gem's blood stain is placed in the
+  same frame as the arrival): the object list is hooked as soon as it is made, and changes are held until the host's
+  feed for that level comes.

@@ -4067,6 +4067,16 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         if (fOptionShortcuts())
             return;
 
+        // Co-op: a player who is down has the menu and the file shortcuts above, and nothing else of the panel.
+        if (UWCoopHooks.IsPlayerDown != null && UWCoopHooks.IsPlayerDown())
+        {
+            mbInventoryPress = false;
+            fSlide();
+            fUpdatePointer();
+
+            return;
+        }
+
         if (!IsClassicScheme)
         {
             fModernKeys();

@@ -151,6 +151,9 @@ public class UWLevelLoader : MonoBehaviour
 
                 if (mOWorldView != null)
                     mOWorldView.Attach(mOWorldEdit);
+
+                // Co-op: told before anything is placed through it.
+                UWCoopHooks.WorldEditMade?.Invoke(mOWorldEdit);
             }
 
             return mOWorldEdit;

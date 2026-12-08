@@ -116,6 +116,108 @@ namespace UWCoop
             }
         }
 
+        // -coop-level N: the host goes to level N a few seconds in (the client follows by itself); true once both have been
+        // there for a moment.
+        private bool mbLevelGone;
+        private float mfOnLevelSince = -1f;
+
+        private bool fOnTestLevel(UWLevelLoader pOLoader)
+        {
+            if (mOOptions.Level <= 0)
+                return true;
+
+            int liIndex = mOOptions.Level - 1;
+
+            if (mOSession.IsHost && !mbLevelGone && Time.unscaledTime - mOSession.InGameSince > 5f && mOSession.HasRemote
+                && mOSession.Remote.Level == pOLoader.CurrentLevelIndex)
+            {
+                mbLevelGone = true;
+
+                if (pOLoader.CurrentLevelIndex != liIndex)
+                {
+                    if (fOpenTile(pOLoader, liIndex, out int liX, out int liY))
+                    {
+                        Debug.Log("[Coop] scenario: the host goes to level " + mOOptions.Level + ", tile (" + liX + "," + liY + ")");
+                        pOLoader.TravelTo(liIndex, liX, liY);
+                    }
+                    else
+                    {
+                        Debug.Log("[Coop] scenario: no open tile found on level " + mOOptions.Level);
+                    }
+                }
+            }
+
+            if (pOLoader.CurrentLevelIndex != liIndex || !mOSession.HasRemote || mOSession.Remote.Level != liIndex)
+            {
+                mfOnLevelSince = -1f;
+
+                return false;
+            }
+
+            if (mfOnLevelSince < 0f)
+                mfOnLevelSince = Time.unscaledTime;
+
+            return Time.unscaledTime - mfOnLevelSince > 3f;
+        }
+
+        // -coop-swing: real blows of the second game's own attack: a full slash waiting and its hit frame (UWAttackUw2.fStrike),
+        // so the whole way from the weapon to the host's creature is walked, hit roll included. Steps closer first.
+        private int miSwings;
+        private int miSwingSteps;
+        private float mfNextSwing;
+
+        private void fSwing(UWCritter pOTarget)
+        {
+            if (!mOOptions.Swing || !CoopGame.IsUw2 || miHits < 1 || miSwings >= 12 || Time.unscaledTime < mfNextSwing || UWWorldViewUw2.Current == null
+                || UWVitalsUw2.Current == null || UWScene.Player == null || (CoopGame.Vitals != null && CoopGame.Vitals.CurrentHP <= 0))
+                return;
+
+            mfNextSwing = Time.unscaledTime + 1.2f;
+
+            Vector3 lOBody = pOTarget.transform.position;
+            float lfTiles = Vector2.Distance(new Vector2(mOSession.LocalFeet.x, mOSession.LocalFeet.z), new Vector2(lOBody.x, lOBody.z)) / UWWorldScale.TileSize;
+            UWPlayerMovement lOMovement = UWScene.Player.GetComponent<UWPlayerMovement>();
+
+            fFace(lOBody + Vector3.up * 12f, "creature " + miTargetIndex + " for a swing");
+
+            if (lfTiles > 0.8f && miSwingSteps < 3 && lOMovement != null && lOMovement.TryEasyMovement(UWEasyMovement.CommandStepForward))
+            {
+                miSwingSteps++;
+                mfNextSwing = Time.unscaledTime + 0.5f;
+
+                return;
+            }
+
+            miSwingSteps = 0;
+
+            UWAttackUw2 lOAttack = UWWorldViewUw2.Current.GetComponent<UWAttackUw2>();
+            FieldInfo lOStateField = typeof(UWAttackUw2).GetField("mOState", BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo lOStrike = typeof(UWAttackUw2).GetMethod("fStrike", BindingFlags.Instance | BindingFlags.NonPublic);
+            UWPlayerAttackState lOState = lOAttack != null && lOStateField != null ? lOStateField.GetValue(lOAttack) as UWPlayerAttackState : null;
+
+            if (lOState == null || lOStrike == null)
+            {
+                miSwings = int.MaxValue;
+                Debug.LogWarning("[Coop] scenario: the second game's attack code is not as expected, no swings");
+
+                return;
+            }
+
+            if (UnderworldRevisited.UWSettings.Instance != null)
+                UnderworldRevisited.UWSettings.Instance.LogAttacks = true;
+
+            lOState.SetKind(AttackTypes.Slash);
+            lOState.Begin(UWCombat.FullCharge);
+            lOState.StepCharge(0f, 0.1f);
+            lOState.StepCharge(0.15f, 0.1f);
+            lOState.Release(true);
+            lOState.TakePendingBlow();
+            miSwings++;
+            Debug.Log("[Coop] scenario: swing " + miSwings + " at creature " + miTargetIndex + " from " + lfTiles.ToString("F1") + " tiles (charge " + lOState.PendingCharge.ToString("F1") + ")");
+            lOStrike.Invoke(lOAttack, new object[] { UWVitalsUw2.Current });
+            lOState.Reset();
+        }
+
         // Logs this window's player hit points and the target creature's whenever they change.
         private bool mbSheetDone;
 
@@ -198,7 +300,7 @@ namespace UWCoop
         // Fight, host side: it stays put, so it only watches the hostile creature the client has come next to.
         private void fPickWatch()
         {
-            if (!mOOptions.Fight || !StaysPut || miWatchIndex >= 0 || !mOSession.HasRemote)
+            if (!mOOptions.Fight || !StaysPut || miWatchIndex >= 0 || !mOSession.HasRemote || (mOOptions.Level > 0 && mfOnLevelSince < 0f))
                 return;
 
             Vector2 lORemote = new Vector2(mOSession.Remote.X, mOSession.Remote.Z);
@@ -346,6 +448,9 @@ namespace UWCoop
         {
             // The client moves about only once it is in the host's world (joining puts it beside the host).
             if (!mOSession.HelloOk || Time.unscaledTime - mOSession.InGameSince < 3f || (!mOSession.IsHost && !mOSession.Join.InWorld))
+                return;
+
+            if (!fOnTestLevel(pOLoader))
                 return;
 
             if (mOOptions.Levels)
@@ -801,6 +906,9 @@ namespace UWCoop
                 Debug.Log("[Coop] scenario: closing in on creature " + miTargetIndex + " at tile (" + lOBeside.X + "," + lOBeside.Y + ")");
                 pOLoader.TeleportTo(pOLoader.CurrentLevelIndex, lOBeside.X, lOBeside.Y);
             }
+
+            if (mOOptions.Fight && mbFaced && !mbShotDone && Time.unscaledTime - mfFirstFaceAt > 6f)
+                fSwing(lOTarget);
 
             // Fight: after a few seconds the client hits it now and then, the way its own attack would (a player's blow
             // through the world's damage routing).
@@ -1425,17 +1533,43 @@ namespace UWCoop
         private void fDownSelf()
         {
             if (!mOOptions.DownSelf || mbDownDone || !mOSession.HelloOk || !mOSession.PartnerInWorld || !mOSession.Join.InWorld || Time.unscaledTime - mOSession.InGameSince < 12f
-                || (mOOptions.HasTele && !mbApproached))
+                || (mOOptions.HasTele && !mbApproached) || (mOOptions.Level > 0 && !fOnTestLevel(mOSession.Loader)))
                 return;
 
-            UWCharacter lOPlayer = UWScene.Character;
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
 
-            if (lOPlayer == null || lOPlayer.Vitals == null)
+            if (lOVitals == null)
                 return;
 
             mbDownDone = true;
-            Debug.Log("[Coop] scenario: this player's hit points go to 0 (were " + lOPlayer.Vitals.CurrentHP + ")");
-            lOPlayer.Vitals.ApplyConversationValues(lOPlayer.Vitals.Hunger, 0, lOPlayer.Vitals.CurrentMana, lOPlayer.Vitals.Poison);
+
+            if (mOOptions.Jail)
+                fNameACastleKiller(mOSession.Loader);
+
+            Debug.Log("[Coop] scenario: this player's hit points go to 0 (were " + lOVitals.CurrentHP + ")");
+            lOVitals.ApplyConversationValues(lOVitals.Hunger, 0, lOVitals.CurrentMana, lOVitals.Poison);
+        }
+
+        // -coop-jail: one of the castle's people on this level written down as the last to hit this player, as his blow would.
+        private static void fNameACastleKiller(UWLevelLoader pOLoader)
+        {
+            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            for (int liSlot = 2; lOFile != null && liSlot < 256 && liSlot < lOLevel.Masterlist.Count; liSlot++)
+            {
+                if (lOLevel.Masterlist[liSlot] is UWNpc lONpc && UWDeathRulesUw2.JailsKiller(pOLoader.CurrentLevelIndex + 1, lONpc)
+                    && new UWCritterRecord(lONpc).HitPoints > 0)
+                {
+                    UWDeathRulesUw2.SetPlayerLastHit(lOFile, liSlot);
+                    Debug.Log("[Coop] scenario: the last to hit this player was creature " + liSlot + " ('"
+                        + UWText.ObjectName(pOLoader.UWDataImporter, lONpc.ID) + "', who " + lONpc.NPCwhoami + ")");
+
+                    return;
+                }
+            }
+
+            Debug.Log("[Coop] scenario: none of the castle's people on this level");
         }
 
         // Walks about with the game's own easy-movement steps (half a tile, a 45-degree turn): two steps forward, four

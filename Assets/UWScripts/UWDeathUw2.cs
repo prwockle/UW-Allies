@@ -21,6 +21,15 @@ public sealed class UWDeathUw2 : MonoBehaviour
 
     private bool mbPending;
 
+    // Co-op: the downed state ended without a revival; the death the game would have had comes now.
+    private bool mbCoopRelease;
+
+    public void CoopDieNow()
+    {
+        mbCoopRelease = true;
+        mbPending = true;
+    }
+
     private void OnDestroy()
     {
         IsDying = false;
@@ -60,6 +69,9 @@ public sealed class UWDeathUw2 : MonoBehaviour
         // Healed in the meantime.
         if (mOVitals.CurrentHP <= 0)
             fDie();
+
+        // Co-op: a release is for this death only.
+        mbCoopRelease = false;
     }
 
     private void fDie()
@@ -68,6 +80,11 @@ public sealed class UWDeathUw2 : MonoBehaviour
         UWGameSession lOSession = UWGameSession.Current;
 
         if (lOLoader == null || lOSession == null)
+            return;
+
+        // Co-op: with the other player alive this one goes down and can be revived; the death (or the jail) comes when
+        // that fails. Waking from the Void is no death.
+        if (!mbCoopRelease && !UWPlayerRecordUw2.IsInVoid(lOSession.PlayerFileUw2) && UWCoopHooks.PlayerDown != null && UWCoopHooks.PlayerDown())
             return;
 
         int liLevel = lOLoader.CurrentLevelIndex + 1;
@@ -220,6 +237,10 @@ public sealed class UWDeathUw2 : MonoBehaviour
 
         // put_player_in_jail's set_new_music(10) (WORLDEV.C:2291; UW2 plan phase 5 part B).
         UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
+
+        // Co-op: the host's world has to hear of it.
+        if (UWCoopHooks.PlayerJailed != null)
+            UWCoopHooks.PlayerJailed();
     }
 
     /// <summary>real_death(1) (UWEDIT.C:417): the final death's cutscene 0x103 in the view's window (CS403, the skulls;

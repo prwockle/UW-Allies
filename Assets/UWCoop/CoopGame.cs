@@ -127,6 +127,25 @@ namespace UWCoop
                 UWScene.Interaction.IsCombatModeActive = false;
         }
 
+        // The death the game would have had comes now (the downed state ended without a revival).
+        public static void DieNow(UWLevelLoader pOLoader)
+        {
+            if (IsUw2)
+            {
+                UWDeathUw2 lOSecond = UWWorldViewUw2.Current != null ? UWWorldViewUw2.Current.GetComponent<UWDeathUw2>() : null;
+
+                if (lOSecond != null)
+                    lOSecond.CoopDieNow();
+
+                return;
+            }
+
+            UWDeath lOFirst = pOLoader != null ? pOLoader.GetComponent<UWDeath>() : null;
+
+            if (lOFirst != null)
+                lOFirst.CoopDieNow();
+        }
+
         // The map is open over the view.
         public static bool IsMapOpen
         {

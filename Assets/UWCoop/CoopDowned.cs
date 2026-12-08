@@ -11,6 +11,7 @@ namespace UWCoop
     //   - the time runs out (-coop-downed, 60 s),
     //   - the other player is down too (or already dead), or
     //   - the other player is gone for a few seconds.
+    // In the second game that death is the jail, the blackrock gem or the end (UWDeathUw2).
     public sealed class CoopDowned
     {
         private const string InputHold = "coop downed";
@@ -179,10 +180,7 @@ namespace UWCoop
             fEnd();
             Debug.Log("[Coop] down for good: " + lsReason + " - the game's death follows");
 
-            UWDeath lODeath = pOLoader != null ? pOLoader.GetComponent<UWDeath>() : null;
-
-            if (lODeath != null)
-                lODeath.CoopDieNow();
+            CoopGame.DieNow(pOLoader);
         }
 
         private void fTickReviver(CoopSession pOSession, UWLevelLoader pOLoader)

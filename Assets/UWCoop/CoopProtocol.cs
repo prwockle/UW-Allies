@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 11;
+        public const ushort Version = 12;
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -44,6 +44,7 @@ namespace UWCoop
             Flights = 21,
             State = 22,
             DoorUse = 23,
+            Jailed = 24,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -572,6 +573,12 @@ namespace UWCoop
         public static byte[] EncodeRevive()
         {
             return fBuild(Msg.Revive, w => { });
+        }
+
+        // Second game, client to host: this player was put in jail.
+        public static byte[] EncodeJailed()
+        {
+            return fBuild(Msg.Jailed, w => { });
         }
 
         public static byte[] EncodeKillReward(KillReward pOReward)

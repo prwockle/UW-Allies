@@ -261,7 +261,55 @@ namespace UWCoop
             int liBefore = lOVitals.CurrentHP;
 
             lOCritter.Actor.StrikePlayerHere(pOStrike.Attack, pOStrike.Charge, pOStrike.Flank, pOStrike.Ninth);
-            Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOVitals.CurrentHP);
+
+            // The creature's own note of the blow (hit or miss, the score against the defence), as the F1 panel shows it.
+            var lOView = new UWDebugCreature();
+
+            lOCritter.FillDebug(lOView);
+            Debug.Log("[Coop] struck by creature " + pOStrike.Creature + ": hit points " + liBefore + " -> " + lOVitals.CurrentHP
+                + (string.IsNullOrEmpty(lOView.LastEvent) ? "" : " (" + lOView.LastEvent + ")"));
+        }
+
+        // Host side, second game: the castle's people killed the other player, who woke in the cell on their machine. The
+        // world is the host's, so put_player_in_jail's world part happens here too: the guards calmed (and quest 112),
+        // Lord British outside the cell, the cell's trigger. The host's clock does not jump.
+        public static void OnPartnerJailed(CoopSession pOSession)
+        {
+            UWLevelLoader lOLoader = pOSession.Loader;
+            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+
+            if (!CoopGame.IsUw2 || lOLoader == null || lOLoader.CurrentLevel == null || lOFile == null
+                || lOLoader.CurrentLevelIndex != UWDeathRulesUw2.JailLevel - 1)
+            {
+                Debug.Log("[Coop] " + pOSession.PeerName + " is in jail, but this world is not on the jail's level: nothing done here");
+
+                return;
+            }
+
+            UWLevel lOLevel = lOLoader.CurrentLevel;
+            UWObjectClassProperties lOProperties = lOLoader.UWDataImporter.ObjectClassProperties;
+            UWWorld lOWorld = UWWorld.Of(lOLoader);
+
+            UWDeathRulesUw2.CalmTheGuards(lOLevel, lOProperties, lOFile);
+
+            UWNpc lOBritish = UWDeathRulesUw2.FindBritish(lOLevel);
+
+            if (lOBritish != null && lOWorld != null)
+            {
+                bool lbFlier = lOProperties != null && lOProperties.TryGetCritter(lOBritish.ID, out UWObjectClassProperties.Critter lORow) && lORow.IsFlier;
+
+                UWConversationRulesUw2.TeleportCritter(lOWorld, lOBritish, UWDeathRulesUw2.BritishTileX, UWDeathRulesUw2.BritishTileY, lbFlier);
+                UWDeathRulesUw2.SendBritishHome(lOBritish);
+            }
+
+            IUWScheduleHost lOHost = UWScheduleHostUw2.ForTraps(lOLoader);
+
+            if (lOHost != null && lOHost.Traps != null)
+                UWTrapRulesUw2.FireTriggerAt(UWDeathRulesUw2.JailTriggerX, UWDeathRulesUw2.JailTriggerY, lOHost.Traps);
+
+            CoopGame.Say(pOSession.PeerName + " is in jail.");
+            Debug.Log("[Coop] " + pOSession.PeerName + " is in jail: the guards are calmed here, quest " + UWDeathRulesUw2.JailedQuest + " = "
+                + UWPlayerRecordUw2.GetQuest(lOFile, UWDeathRulesUw2.JailedQuest) + ", Lord British " + (lOBritish != null ? "moved to the cell" : "not on the level"));
         }
 
         // Host side: the client's blow on a creature.

@@ -154,6 +154,22 @@ namespace UWCoop
             mfStartedAt = Time.unscaledTime;
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
+            UWCoopHooks.IsPlayerDown = () => Instance != null && Instance.Down.IsDown;
+            UWCoopHooks.PlayerJailed = () =>
+            {
+                if (Instance != null && !Instance.IsHost && Instance.HelloOk)
+                {
+                    Instance.Net.Send(CoopProtocol.EncodeJailed());
+                    Debug.Log("[Coop] this player is in jail: the host's world is told");
+                }
+            };
+            UWCoopHooks.WorldRunsElsewhere = () => CreaturesArePuppets;
+            UWCoopHooks.OtherPlayerTile = () => Instance != null ? Instance.fOtherPlayerTile() : null;
+            UWCoopHooks.WorldEditMade = pOEdit =>
+            {
+                if (Instance != null)
+                    Instance.World.AttachTo(pOEdit);
+            };
 
             // -coop-saves: save slots of this copy's own (two copies on one PC otherwise share the game's four slots).
             if (!string.IsNullOrEmpty(Options.SavesFolder) && UnderworldRevisited.UWSettings.Instance != null)
@@ -193,6 +209,11 @@ namespace UWCoop
 
             CoopCombat.Uninstall();
             UWCoopHooks.PlayerDown = null;
+            UWCoopHooks.IsPlayerDown = null;
+            UWCoopHooks.PlayerJailed = null;
+            UWCoopHooks.WorldRunsElsewhere = null;
+            UWCoopHooks.OtherPlayerTile = null;
+            UWCoopHooks.WorldEditMade = null;
             UWCoopHooks.GameSaved = null;
             UWCoopHooks.SecondGameSavegameRoot = null;
             Down.Reset();
@@ -528,6 +549,12 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Jailed:
+                        if (IsHost && HelloOk && InGame)
+                            CoopCombat.OnPartnerJailed(this);
+
+                        break;
+
                     case CoopProtocol.Msg.Bye:
                         Debug.Log("[Coop] the other player said bye");
                         break;
@@ -556,6 +583,15 @@ namespace UWCoop
 
             if (!lbAgain)
                 mOPendingChat.Enqueue("* " + PeerName + " joined.");
+        }
+
+        // Host: the client's square when the client stands in this world on this level.
+        private UWTilePos? fOtherPlayerTile()
+        {
+            if (!IsHost || !HelloOk || !PartnerInWorld || !HasRemote || !InGame || Loader == null || Remote.Level != Loader.CurrentLevelIndex)
+                return null;
+
+            return UWTileQueries.WorldToTile(Remote.X, Remote.Z);
         }
 
         // Client: a blow on one of the host's creatures goes to the host instead of landing on the puppet.
@@ -729,6 +765,7 @@ namespace UWCoop
             miLocalLevelSeen = -1;
             miAvatarBuiltLevel = -1;
             World.LevelChanged();
+            World.ClearHeld();
             Creatures.LevelChanged();
             Levels.Reset();
             Notes.Forget();
@@ -825,6 +862,14 @@ namespace UWCoop
             if (!CoopProtocol.TryDecodeWorldCheck(pyMessage, out byte lyLevel, out uint luTick, mOWorldChunks) || lyLevel != Loader.CurrentLevelIndex)
                 return;
 
+            // What this player did here before the host came is not in the host's lists yet: no fair comparison.
+            if (World.HeldHere > 0)
+            {
+                Debug.Log("[Coop] world check (tick " + luTick + ") left out: " + World.HeldHere + " changes made here are not with the host yet");
+
+                return;
+            }
+
             string lsReport = World.Check(Loader, mOWorldChunks, out bool lbDiffers);
 
             if (lbDiffers || World.Checked <= 2 || World.Checked % 10 == 0)
@@ -867,22 +912,29 @@ namespace UWCoop
                 Debug.Log("[Coop] creature check #" + Creatures.Checked + " (tick " + luTick + "): " + lsReport);
         }
 
-        // Client: what its own game does to the world (pickups, drops, throws, doors) goes to the host.
+        // Client: what its own game does to the world (pickups, drops, throws, doors) goes to the host; what it does on a
+        // level before the host's feed is there too waits for it.
         private void fForwardWorld(UWLevelLoader pOLoader)
         {
-            bool lbForward = !IsHost && mbPuppets && InGame && pOLoader != null;
+            bool lbListen = !IsHost && InGame && Join.InWorld && pOLoader != null;
+            bool lbForward = lbListen && mbPuppets && pOLoader.CurrentLevelIndex == miPuppetLevel;
 
-            World.Forwarding = lbForward;
+            World.Listening = lbListen;
+            World.SetForwarding(lbForward, lbForward ? pOLoader.CurrentLevelIndex : -1);
+
+            if (lbListen)
+                World.Attach(pOLoader, Net);
+            else
+                World.Detach();
 
             if (lbForward)
             {
-                World.Attach(pOLoader, Net);
+                World.SendHeld();
                 World.Tick();
                 Doors.ClientTick(Net, pOLoader);
             }
             else
             {
-                World.Detach();
                 Doors.Forget();
             }
         }

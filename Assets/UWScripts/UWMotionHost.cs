@@ -531,10 +531,20 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, 
         if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.TimeIsFrozen)
             return;
 
+        // Co-op: the host's timers run for both players; what they change comes here with the host's feeds.
+        if (UWCoopHooks.WorldRunsElsewhere != null && UWCoopHooks.WorldRunsElsewhere())
+            return;
+
         UWWorld lOWorld = UWWorld.Of(mOLoader);
         UWTilePos lOPlayer = lOWorld != null ? lOWorld.Player.FloorSpot.Tile : UWSpot.Nowhere.Tile;
         Camera lOEye = UWRoamingSight.IsAnyRunning ? UWViewpoint.Current : null;
         UWTilePos lOEyeTile = lOEye != null ? UWTileQueries.WorldToTile(lOEye.transform.position.x, lOEye.transform.position.z) : UWSpot.Nowhere.Tile;
+
+        // Co-op: the other player is the second place to be near while the eye does not roam.
+        UWTilePos? lOOther = !lOEyeTile.IsOnMap && UWCoopHooks.OtherPlayerTile != null ? UWCoopHooks.OtherPlayerTile() : null;
+
+        if (lOOther.HasValue)
+            lOEyeTile = lOOther.Value;
 
         Mobile.TimerTick = UWTriggerSystem.TickTimersUw2(Mobile.TimerTick, System.Math.Min(liFrames, 8), lOPlayer, lOEyeTile, mOLoader);
     }

@@ -42,7 +42,36 @@ namespace UWCoop
         private bool mbApplying;
         private readonly List<UWObject> mOLocalPlaced = new List<UWObject>();
 
-        public bool Forwarding { get; set; }
+        // Client: what its game did on a level before the host was there too (the moment after a change of level, waking
+        // at the blackrock gem); sent when the host's feed for that level comes.
+        private struct Held
+        {
+            public int Level;
+            public UWObject Object;
+            public bool Placed;
+            public ushort Id;
+        }
+
+        private const int MostHeld = 64;
+        private readonly List<Held> mOHeld = new List<Held>();
+        private int miForwardLevel = -1;
+
+        // Client: in the host's world; its own changes are watched (held or sent).
+        public bool Listening { get; set; }
+
+        // Client: the host's feed is for the level this player is on (the level given), so changes go to the host at once.
+        public bool Forwarding { get; private set; }
+
+        public void SetForwarding(bool pbForwarding, int piLevel)
+        {
+            Forwarding = pbForwarding;
+            miForwardLevel = pbForwarding ? piLevel : -1;
+        }
+
+        private bool fHostHere => Forwarding && mOLoader != null && mOLoader.CurrentLevelIndex == miForwardLevel;
+
+        // Client: changes held for the level this player is on.
+        public int HeldHere => mOLoader == null ? 0 : mOHeld.FindAll(h => h.Level == mOLoader.CurrentLevelIndex).Count;
 
         public int TakenSent { get; private set; }
 
@@ -293,16 +322,21 @@ namespace UWCoop
         // Keeps the handlers on the current level's edit object (a level build makes a new one).
         public void Attach(UWLevelLoader pOLoader, CoopNet pONet)
         {
-            UWWorldEdit lOEdit = pOLoader.WorldEdit;
-
             mOLoader = pOLoader;
             mONet = pONet;
 
-            if (ReferenceEquals(lOEdit, mOEdit))
+            AttachTo(pOLoader.WorldEdit);
+        }
+
+        // Also straight from the loader when it makes a new edit object (UWCoopHooks.WorldEditMade): what the game places
+        // in the same frame as a change of level is seen too.
+        public void AttachTo(UWWorldEdit pOEdit)
+        {
+            if (!Listening || ReferenceEquals(pOEdit, mOEdit))
                 return;
 
-            Detach();
-            mOEdit = lOEdit;
+            fUnhook();
+            mOEdit = pOEdit;
 
             if (mOEdit != null)
             {
@@ -313,6 +347,13 @@ namespace UWCoop
 
         public void Detach()
         {
+            fUnhook();
+            mOLocalPlaced.Clear();
+            mOHeld.Clear();
+        }
+
+        private void fUnhook()
+        {
             if (mOEdit != null)
             {
                 mOEdit.ObjectPlaced -= fOnLocalPlaced;
@@ -320,13 +361,18 @@ namespace UWCoop
             }
 
             mOEdit = null;
-            mOLocalPlaced.Clear();
+        }
+
+        // Another game: nothing held belongs to it.
+        public void ClearHeld()
+        {
+            mOHeld.Clear();
         }
 
         // The client's game took an object out of the world (a pickup, a swapped door): the host takes it out too.
         private void fOnLocalRemoved(UWObject pOObject)
         {
-            if (!Forwarding || mbApplying || mONet == null || mOLoader == null || mOLoader.CurrentLevel == null || pOObject == null)
+            if (!Listening || mbApplying || mONet == null || mOLoader == null || mOLoader.CurrentLevel == null || pOObject == null || pOObject is UWNpc)
                 return;
 
             ushort lyId;
@@ -344,18 +390,87 @@ namespace UWCoop
                 return;
             }
 
+            if (!fHostHere)
+            {
+                // Put down and taken again before the host came: nothing to tell.
+                int liPut = mOHeld.FindIndex(h => h.Placed && ReferenceEquals(h.Object, pOObject));
+
+                if (liPut >= 0)
+                    mOHeld.RemoveAt(liPut);
+                else
+                    fHold(new Held { Level = mOLoader.CurrentLevelIndex, Object = pOObject, Placed = false, Id = lyId });
+
+                return;
+            }
+
+            fSendTaken(lyId, pOObject);
+        }
+
+        private void fSendTaken(ushort pyId, UWObject pOObject)
+        {
             TakenSent++;
-            mONet.Send(CoopProtocol.EncodeTaken((byte)mOLoader.CurrentLevelIndex, lyId));
-            Debug.Log("[Coop] this player took object " + lyId + " (kind 0x" + pOObject.ID.ToString("X2") + ") out of the world - told the host");
+            mONet.Send(CoopProtocol.EncodeTaken((byte)mOLoader.CurrentLevelIndex, pyId));
+            Debug.Log("[Coop] this player took object " + pyId + " (kind 0x" + pOObject.ID.ToString("X2") + ") out of the world - told the host");
+        }
+
+        private void fHold(Held pOHeld)
+        {
+            if (mOHeld.Count >= MostHeld)
+                return;
+
+            mOHeld.Add(pOHeld);
+            Debug.Log("[Coop] this player " + (pOHeld.Placed ? "put" : "took") + " object 0x" + pOHeld.Object.ID.ToString("X2") + " on level " + (pOHeld.Level + 1)
+                + " before the host was there: held until it is");
+        }
+
+        // Client: the host's feed is for this level now; what was held for it goes to the host.
+        public void SendHeld()
+        {
+            if (mOHeld.Count == 0 || !fHostHere || mOLoader.CurrentLevel == null)
+                return;
+
+            int liSent = 0;
+
+            foreach (Held lOHeld in mOHeld)
+            {
+                if (lOHeld.Level != mOLoader.CurrentLevelIndex)
+                    continue;
+
+                if (!lOHeld.Placed)
+                {
+                    fSendTaken(lOHeld.Id, lOHeld.Object);
+                    liSent++;
+                }
+                else if (fInTile(mOLoader.CurrentLevel, lOHeld.Object))
+                {
+                    fSendPlaced(lOHeld.Object, lOHeld.Object.TileX, lOHeld.Object.TileY);
+                    liSent++;
+                }
+            }
+
+            Debug.Log("[Coop] " + liSent + " of " + mOHeld.Count + " held changes sent now that the host is on level " + (mOLoader.CurrentLevelIndex + 1));
+            mOHeld.Clear();
         }
 
         // The client's game put an object into the world (a drop, a throw landing, a swapped door): the host puts it in, and
         // this copy goes away so the world holds only the host's (it comes back with the next world feed).
         private void fOnLocalPlaced(UWObject pOObject, int piTileX, int piTileY)
         {
-            if (!Forwarding || mbApplying || mONet == null || mOLoader == null || pOObject == null || pOObject is UWNpc)
+            if (!Listening || mbApplying || mONet == null || mOLoader == null || pOObject == null || pOObject is UWNpc)
                 return;
 
+            if (!fHostHere)
+            {
+                fHold(new Held { Level = mOLoader.CurrentLevelIndex, Object = pOObject, Placed = true });
+
+                return;
+            }
+
+            fSendPlaced(pOObject, piTileX, piTileY);
+        }
+
+        private void fSendPlaced(UWObject pOObject, int piTileX, int piTileY)
+        {
             byte[] lyRecord = new byte[UWObjectRecordCodec.RecordSize];
 
             UWObjectRecordCodec.Write(lyRecord, 0, pOObject, pOObject.ID, 0, pOObject.Quantity);
