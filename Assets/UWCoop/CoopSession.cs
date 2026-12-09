@@ -122,6 +122,15 @@ namespace UWCoop
 
         public CoopAvatar Avatar { get; private set; }
 
+        // The proximity voice chat (created in Start; it does nothing until asked for or a voice arrives).
+        public CoopVoice Voice { get; private set; }
+
+        // A line in the chat window that no player said.
+        public void Notice(string psText)
+        {
+            mOPendingChat.Enqueue("* " + psText);
+        }
+
         // How this player wants the other to see them (kept per character, CoopLook), and how the other wants to be
         // seen (their Look message; null until one came: the usual figure).
         public CoopLook LocalLook { get; private set; } = new CoopLook();
@@ -204,12 +213,20 @@ namespace UWCoop
         private void Start()
         {
             mfStartedAt = Time.unscaledTime;
+            Voice = new CoopVoice(this);
 
             // The Japanese PlayStation disc's pieces for the first game's music (-coop-ps1-music), rendered in the background.
             if (CoopPs1Music.Wanted)
                 CoopPs1Music.Start();
 
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
+
+            // The player's swing, shot or cast goes to the other player (their figure of this player plays it).
+            UWCoopHooks.PlayerSwing = piKind =>
+            {
+                if (Instance != null && Instance.HelloOk && Instance.InGame)
+                    Instance.Net.Send(CoopProtocol.EncodeSwing((byte)piKind));
+            };
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
             UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
             UWCoopHooks.ScreenOpen = () => Instance != null && (Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
@@ -292,6 +309,10 @@ namespace UWCoop
             UWCoopHooks.SecondGameSavegameRoot = null;
             Down.Reset();
             mOHud.Destroy();
+
+            if (Voice != null)
+                Voice.Stop();
+
             Net.Stop();
         }
 
@@ -315,6 +336,9 @@ namespace UWCoop
 
             fPump();
             fGreetAgain();
+
+            if (Voice != null)
+                Voice.Tick();
 
             // No poses for a while: menu, loading screen or intro. Their old spot must not stay drawn.
             if (HasRemote && Time.unscaledTime - mfRemoteLastRx > RemoteQuietSeconds)
@@ -665,6 +689,18 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Voice:
+                        if (HelloOk && SameGame && Voice != null)
+                            Voice.OnMessage(lyMessage);
+
+                        break;
+
+                    case CoopProtocol.Msg.Swing:
+                        if (HelloOk && InGame && SameGame && CoopProtocol.TryDecodeSwing(lyMessage, out byte lySwing) && Avatar != null)
+                            Avatar.Swing(lySwing);
+
+                        break;
+
                     case CoopProtocol.Msg.Heal:
                         if (HelloOk && SameGame && CoopProtocol.TryDecodeHeal(lyMessage, out int liHealed, out bool lbHealedFully))
                             HealOther.OnMessage(this, liHealed, lbHealedFully);
@@ -826,8 +862,34 @@ namespace UWCoop
                     Bring.Ask(this);
                     break;
 
+                case "/mic":
+                    Voice.ToggleMic();
+                    break;
+
+                case "/mute":
+                    Voice.Muted = true;
+                    mOPendingChat.Enqueue("* " + lsPeer + " is muted.");
+                    break;
+
+                case "/unmute":
+                    Voice.Muted = false;
+                    mOPendingChat.Enqueue("* " + lsPeer + " is not muted.");
+                    break;
+
+                case "/voice":
+                    mOPendingChat.Enqueue("* " + Voice.Describe());
+                    break;
+
                 default:
-                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here)");
+                    if (psCommand.StartsWith("/volume ") && int.TryParse(psCommand.Substring(8).Trim(), out int liVolume))
+                    {
+                        Voice.Volume = Mathf.Clamp(liVolume, 0, 100);
+                        mOPendingChat.Enqueue("* " + lsPeer + "'s voice is at volume " + Voice.Volume + ".");
+
+                        break;
+                    }
+
+                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here), /mic, /mute, /unmute, /volume 0-100, /voice");
                     break;
             }
         }
@@ -1434,6 +1496,7 @@ namespace UWCoop
                             mOPartner.Pose = Remote;
                             mOPartner.Here = HasRemote;
                             mOPartner.SameLevel = Loader != null && Remote.Level == Loader.CurrentLevelIndex;
+                            mOPartner.Speaking = Voice != null && Voice.OtherSpeaking;
                             mOPartner.Look = RemoteLook;
                             mOParty.Add(mOPartner);
                         }

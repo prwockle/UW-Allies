@@ -17,6 +17,8 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Race | the character creation asks for it after the sex: Human, Dwarf (the mountain folk: the first game's mountainmen: strength +3, dexterity -2, intelligence -1, the mountainman's figure and face, a lower eye; in the second game ported from the first game's files; see "Mountain folk"), Goblin or Trilkhai (a warning to answer Yes or No first; see "Goblins and Trilkhai") |
 | Portrait | any face of the game as the player's own (first game 65, second game 103: the creation's ten, the named characters', the creature kinds'), chosen in a scrollable grid from the character creation's Portrait button or the appearance screen's; drawn where the game draws the player's face (the conversations) and in the other player's party panel (see "Appearance") |
 | Chat | Y opens a line, Enter sends; lines go into the game's message scroll |
+| Swings | the other player's swing (slash, bash, stab), arrow or bolt and spell is drawn on their figure: the creature art's attack frames in the first game, the NPC attack and cast sequences in the second (see "Attack animation and voice") |
+| Voice | proximity voice chat over the same connection: the microphone (key V, or `-coop-voice`; `-coop-voice-ptt` for push-to-talk on B) is Opus-coded, and the other player hears it from where their figure stands, quieter with distance, dulled by walls, with a dungeon echo (see "Attack animation and voice") |
 | Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
 | Creature death | puppet removed on the client; remains and loot arrive as world objects |
 | World objects | items, corpses, drops, doors changing kind: host's tile lists mirrored by diff (5 Hz) |
@@ -208,8 +210,15 @@ and is read where it lies; nothing of it is copied into the repository or the bu
   into 16-bit stereo WAV files in `PS1Music/UW1/NN.wav` of the user folder, once, in a background thread (log line "the PlayStation disc's music: N of 9
   pieces"). The nine long sequences are the PC game's pieces arranged anew (pitch content 0.89-0.999 against the PC pieces, lengths within a second):
   25 -> 02, 26 -> 03, 27 -> 04, 28 -> 06, 29 -> 10, 30 -> 11, 31 -> 05, 32 -> 07, 33 -> 15. `UWAudioMixer.PlayPiece` asks `CoopPs1Music.Find(piece)` before the
-  port's recordings folder; where the disc has no version the port's music plays as ever. The first game only; the CD's tracks 2 and 3 (two long
-  pieces) and the shorter pieces (the other sequences) are not used yet. Not heard by the author: the quality of the rendering is for the user's ear.
+  port's recordings folder; where the disc has no version the port's music plays as ever. The first game only. Not heard by the author: the quality of the
+  rendering is for the user's ear, and the match of the sequences 31 (to UW05) and 32 (to UW07) rests on length and the three combat loops only (their
+  pitch content shows no match, the others' does).
+  **Extras** (per user 2026-12-09, "Yes, add them"): the sequences 36 (a slow piece of one instrument, 61 s) and 39 (a full piece with a loop, 47 s)
+  and the CD's audio tracks (`CoopPs1.AudioTracks`: the `.cue` beside the data track gives each track's file and where its sound begins, INDEX 01 after the
+  three seconds' pause; track 2 runs 184 s, track 3 142 s, track 4 is silence and left out) are written as `s36.wav`, `s39.wav`, `cd2.wav`, `cd3.wav`. They have
+  no PC namesake, so they join the level themes: whenever the game asks for a level's piece (themes 2-4, UW02-UW04, which the port picks at random when a piece
+  ends) `CoopPs1Music.Find` chooses at random among the disc's UW02-UW04 and the four extras, never the piece that played last. Not used: the sequences 34,
+  35, 37 and 38 (three to seven seconds: jingles). Log lines: "music: UWnn plays the disc's FILE" at each pick.
 
 ## Mountain folk
 
@@ -322,18 +331,50 @@ Not there yet:
 - The game clock runs on each machine between shared nights; the other conversation limits of the first game (see
   "State") hold here too.
 
+## Attack animation and voice
+
+**Attack animation** (per user 2026-12-08: "I don't animate on the partner's screen when I swing my weapon"). Core hooks, all `UWCoopHooks.PlayerSwing`
+(an `Action<int>`; 0 slash, 1 bash, 2 stab, 3 missile, 4 spell): `UWPlayerAttackState.Release` (a wound-up swing let go: the kind from the attack
+type), `UWMissileWorld.LaunchFromPlayer` (a thrown or shot missile; the spell-projectile hit point 0x3F counts as a spell) and `UWSpellCasting` (a spell
+cast from runes or from an object). `CoopSession` sends it as `Msg.Swing` (34, protocol 24) while both are in one game; the receiver gives it to
+`CoopAvatar.Swing(kind)`, which plays that attack once (0.55 s at 8 frames a second) over the walking and standing pictures: in the first game the
+creature animation slot `SlotAttackSlash/Bash/Thrust`, `AnimMissile` or `AnimSpell`; in the second game the NPC record's sequence 3-5 (attacks) or 6
+(cast). Test: `swing` (the client begins all five kinds 2.5 s apart; the host shoots the figure 0.25 s after each, `host_swing1-5.png`).
+
+**Proximity voice chat** (deferred by user 2026-12-08, built 2026-12-09 with DFU Allies' `CoopVoiceChat` as the model: mic capture, Opus, a voice
+stream over the game's connection, a positional speaker at the other player, an indicator, push-to-talk).
+
+- Capture (`CoopVoice`): Unity's `Microphone`, 16 kHz mono, frames of 20 ms. Off until asked for: `-coop-voice` (on from the start) or the key V (toggles; a
+  line in the chat window says which). `-coop-voice-ptt` makes it push-to-talk on `-coop-voicepushkey` (B); otherwise a frame is sent while its loudness is
+  over the threshold (`-coop-voice-sens 0-100`, 70) and for 0.4 s after. `-coop-voice-device NAME` picks a microphone by a part of its name.
+- Codec: Opus (the `UnityOpus` package of Adrenak - the one DFU Allies uses - embedded in `Packages/com.adrenak.unityopus`, MIT, with the Opus library
+  inside; Windows 64-bit only, the package has no Linux library, so there voice chat says "not available on this system" and stays off), VoIP mode, 24 kbit/s,
+  about 60 bytes a frame, 50 frames a second at most, as `Msg.Voice` (35, protocol 25) over the co-op connection (TCP with no delay; a stall catches up by
+  dropping what is more than a third of a second old).
+- Playback: a streamed `AudioClip` on a 2D `AudioSource` of its own (no listener needed), its volume and pan set every frame from the other player's pose:
+  full within 2 tiles, falling off in a square curve to nothing at 20 tiles (`-coop-voice-range`), panned by which side of the view they stand on, each solid
+  tile of the straight line between the two halving it (down to a sixteenth) and closing a low-pass filter (3.5 kHz for one wall, 1.2 kHz at most), the
+  stone corridor reverb on (`-coop-voice-noecho` for none). On another level the other player is not heard. Before both are in the world (menus, creation) it
+  is as loud as it comes. The other player is heard whatever the own microphone does. `-coop-voice-volume 0-100`.
+- Controls: the key V (`-coop-voicekey`) or the chat's `/mic` toggles the microphone; `/mute` and `/unmute` silence the other player; `/volume 0-100`;
+  `/voice` says where things stand. The other player's party box shows the state word "speaking" in green while their voice is heard (`CoopPartyMember.Speaking`).
+  Hand play: `play_coop.ps1 -Voice` (microphone on from the start) or `-PushToTalk` (B held), in either or both windows; two windows on one PC share one
+  microphone and speaker, so use headphones.
+- Test: `voice` (`-coop-voicetest`: a 440 Hz tone is each player's voice through the real Opus, connection, decoder and stream, the client 2 squares east of the
+  host). Each logs frames sent and received, the loudest sample (the tone's 0.33), that the stream plays and how many samples reached the output, the gain
+  the distance and the walls gave, the gain curve's values, and the solid tiles on a 12-tile line in the four directions of the real level (that counts walls).
+  Not tested, for want of a microphone and ears: capture from a real device, how it sounds. Credits: Opus (Xiph.Org, BSD), UnityOpus (Adrenak, MIT), UniVoice
+  and UniMic (Adrenak, MIT), the model of DFU Allies' voice chat.
+
 ## Roadmap
 
-Decided, not built yet:
+Done: attack animation sync and proximity voice chat (see above). Open:
 
-- **Attack animation sync** (per user 2026-12-08: "I noticed I don't animate on the partner's screen when I swing my
-  weapon ... next thing for the roadmap"). The figures have them: the first game's creature animations hold bash, slash
-  and thrust attacks (`UWCritterAnimations.SlotAttackBash`/`Slash`/`Thrust`; also ranged and magic) - the player's
-  three kinds of swing - and the second game's art its attack sequences. The other player's figure (`CoopAvatar`)
-  walks and stands only; a swing (its start, and which kind) would go over the wire and play the figure's matching
-  attack frames once, a spell its magic attack.
-- **Proximity voice chat** (deferred by user 2026-12-08). The port is a Unity game, so DFU Allies' way of doing it
-  should mostly carry over.
+- **Upstream v0.31.x** (tags v0.31.0, v0.31.1, v0.31.2 are newer than the merged v0.30.2): not fetched or merged yet; the user's approval comes first. 33 files that
+  v0.31.x changes are ones the co-op layer also touches, and v0.31.2's change to the order of the original's frame and to the player's place and heading
+  is likely to meet the player, eye, death and inventory hooks.
+- **Voice acting and ambient audio** (viability assessed 2026-12-09 in `COOP-AUDIO.md`: both viable, about a day of engine work each, the
+  cost is in making the sound; nothing built).
 
 ## Design
 
@@ -443,6 +484,11 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    20 lines); `UWModernSessionUw1.cs` and `UWModernSessionUw2.cs` (`FigureBody`, the armour's sex, none over a figure,
    about 10 lines each); `UWModernPanel.cs` (the figure in the body's place, 12 lines); `UWGameScreenUw2.cs`
    (`fShowBody`, the armour's sex, about 30 lines); both creation screens (the left page's body, 3 lines each).
+34. The swing (`UWCoopHooks.PlayerSwing`): `UWPlayerAttackState.Release`, `UWMissileWorld.LaunchFromPlayer` and `UWSpellCasting` (`CastRunes`,
+   `CastFromObject`) each call it once (3 lines in all, 1-2 lines each); `CoopAvatar` and `CoopSession` do the rest.
+35. The disc's music: `UWScripts/UWAudioMixer.cs` `PlayPiece` asks `CoopPs1Music.Find` before the recordings folder (1 line).
+36. Voice: `Packages/com.adrenak.unityopus` (embedded package, copied unchanged from DFU Allies' project) and `Packages/manifest.json` need nothing else; no core
+   file is touched.
 
 The mods beside the co-op (the warm light, the game font menus) have their own touch points, in `MODS.md`.
 
@@ -492,7 +538,8 @@ mountainman on the left page; in the game it logs its view and that the paperdol
 and shoots it; both games). `races` (the host answers Goblin, the client Trilkhai, each after the warning (shots `_warning`, `_race`, `_creation`);
 in the game the rules are checked and logged - armour, weapon, speed, jump, bite, talk, the figures and faces offered - and the fight stance shot
 as `_hands.png`: green hands for the goblin, none for the Trilkhai; both games). `ps1` (as `portraits` with the disc: the last face and the last body are the
-disc's; the host must draw them) and `ps1music` (the host renders the disc's nine pieces; the files are looked at afterwards) need the disc.
+disc's; the host must draw them) and `ps1music` (the host renders the disc's nine pieces and the extras; the files are looked at afterwards) need the disc.
+`swing` and `voice` (see "Attack animation and voice").
 
 Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
 (`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`). v0.30.2 cost three

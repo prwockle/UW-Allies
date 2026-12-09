@@ -24,9 +24,15 @@ namespace UWCoop
         private const int Uw2Standing = 0;
         private const int Uw2Walking = 1;
         private const int Uw2Dying = 7;
+        private const int Uw2FirstAttack = 3;
+        private const int Uw2Cast = 6;
         private const int Uw2RecordBytes = 19;
 
         private const float WalkFramesPerSecond = 4f;
+
+        // A swing plays its pictures at this pace for this long (the creatures' own attack pictures: a few to a slot).
+        private const float SwingFramesPerSecond = 8f;
+        private const float SwingSeconds = 0.55f;
         private const float StartWalkSpeed = 12f;
         private const float StopWalkSeconds = 0.25f;
 
@@ -50,6 +56,8 @@ namespace UWCoop
         private bool mbStepToggle;
         private bool mbDowned;
         private float mfDownedAt;
+        private float mfSwingAt = -100f;
+        private int miSwingKind;
         private UWNpc mORecordUw2;
         private UWCritterArtUw2 mOArtUw2;
         private int miMapUw2;
@@ -66,6 +74,23 @@ namespace UWCoop
         public bool HasPicture { get; private set; }
 
         public bool IsWalking => mbWalking;
+
+        // The other player's swings, shots and casts seen (the tests count them).
+        public int SwingsSeen { get; private set; }
+
+        public bool IsSwinging => Time.unscaledTime - mfSwingAt < SwingSeconds;
+
+        // The other player began a swing (0 slash, 1 bash, 2 stab, 3 missile launched, 4 spell cast): the figure plays the attack
+        // pictures once.
+        public void Swing(int piKind)
+        {
+            if (mbDowned)
+                return;
+
+            mfSwingAt = Time.unscaledTime;
+            miSwingKind = piKind;
+            SwingsSeen++;
+        }
 
         // How many steps were sounded, for the logs.
         public int StepsSounded { get; private set; }
@@ -303,7 +328,7 @@ namespace UWCoop
         // What the figure is doing right now, for the logs.
         public string Motion()
         {
-            return (mbDowned ? "down" : mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
+            return (mbDowned ? "down" : IsSwinging ? "swinging (kind " + miSwingKind + ")" : mbWalking ? "walking" : "standing") + ", facing " + UWHeadings.DegreesToEighth(mfYaw) + "/8 (yaw " + mfYaw.ToString("F0")
                 + "), frame " + (mbWalking ? (Mathf.FloorToInt(mfWalkClock * WalkFramesPerSecond) & 3).ToString() : "0") + ", " + StepsSounded + " steps sounded";
         }
 
@@ -361,6 +386,13 @@ namespace UWCoop
                 return;
             }
 
+            if (IsSwinging)
+            {
+                fShow(fSwingAnimation(), Mathf.FloorToInt((Time.unscaledTime - mfSwingAt) * SwingFramesPerSecond));
+
+                return;
+            }
+
             if (lfSpeed > StartWalkSpeed)
             {
                 mbWalking = true;
@@ -395,6 +427,24 @@ namespace UWCoop
             }
         }
 
+        // The first game's animation slot of the swing: the bash, slash and thrust pages 1-3, the missile page 5, the spell page 0x0D.
+        private int fSwingAnimation()
+        {
+            switch (miSwingKind)
+            {
+                case 0:
+                    return UWCritterAnimations.SlotAttackSlash;
+                case 2:
+                    return UWCritterAnimations.SlotAttackThrust;
+                case 3:
+                    return UWCritterBrain.AnimMissile;
+                case 4:
+                    return UWCritterBrain.AnimSpell;
+                default:
+                    return UWCritterAnimations.SlotAttackBash;
+            }
+        }
+
         // The creature's own numbering: facing in eighths, 0 north and clockwise; the first game's animation 0x20
         // standing, 0x2C walking, 0x0C dying. The frame counts on: walking comes round, dying stays on its last.
         private void fShow(int piAnimation, int piFrame)
@@ -411,8 +461,17 @@ namespace UWCoop
             }
 
             int liSequence = piAnimation == UWCritterBrain.AnimWalking ? Uw2Walking : piAnimation == UWCritterBrain.AnimDying ? Uw2Dying : Uw2Standing;
+            bool lbOnce = liSequence == Uw2Dying;
+
+            if (IsSwinging && !mbDowned && piAnimation != UWCritterBrain.AnimStanding && piAnimation != UWCritterBrain.AnimWalking)
+            {
+                // The second game's attack sequences 3-5 (a bash, a slash, a thrust or a shot) and 6 (a cast), played once.
+                liSequence = miSwingKind == 4 ? Uw2Cast : Uw2FirstAttack + (miSwingKind == 0 ? 1 : miSwingKind == 2 ? 2 : 0);
+                lbOnce = true;
+            }
+
             int liLength = Mathf.Clamp(mOArtUw2.SequenceLength(miMapUw2, liSequence), 1, 16);
-            int liFrame = liSequence == Uw2Dying ? Mathf.Min(piFrame, liLength - 1) : piFrame % liLength;
+            int liFrame = lbOnce ? Mathf.Min(piFrame, liLength - 1) : piFrame % liLength;
             byte[] lyRecord = mORecordUw2.RawNpcBytes;
 
             mORecordUw2.Heading = (ushort)liFacing;

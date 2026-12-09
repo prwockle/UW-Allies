@@ -72,16 +72,78 @@ namespace UWCoop
         // Asked for by -coop-ps1-music.
         public static bool Wanted;
 
+        // The sequences that are no piece of the first game's list and are long enough to stand on their own (36: a slow piece of one
+        // instrument, 61 s; 39: a full piece with a loop, 47 s), by the names of their files. The short ones (34, 35, 37, 38: three to
+        // seven seconds each) are jingles and left out.
+        private static readonly int[] ExtraSequences = { 36, 39 };
+        private static readonly string[] ExtraNames = { "s36", "s39" };
+
+        // The pieces the game asks for as "a level's piece" (the themes 2-4: UW02-UW04, which the port picks at random whenever a
+        // piece ends) - the extras and the CD's tracks take their turns among them.
+        private static readonly string[] LevelPieces = { "02", "03", "04" };
+
+        private static readonly System.Random mORandom = new System.Random();
+        private static string msLastLevelPiece;
+
         // The file of a first-game piece ("02" for UW02.XMI) rendered from the disc, null where the music is not asked for, the
-        // second game runs or the piece is not (yet) there.
+        // second game runs or the piece is not (yet) there. A level's piece (02-04) is any of those and the extras (the sequences
+        // 36 and 39, the CD's tracks), never the one that played last.
         public static string Find(string psPiece)
         {
             if (!Wanted || msFolder == null || CoopGame.IsUw2 || string.IsNullOrEmpty(psPiece))
                 return null;
 
-            string lsFile = Path.Combine(msFolder, psPiece + ".wav");
+            string lsFile = Array.IndexOf(LevelPieces, psPiece) >= 0 ? fLevelPiece() : Path.Combine(msFolder, psPiece + ".wav");
 
-            return File.Exists(lsFile) ? lsFile : null;
+            if (lsFile == null || !File.Exists(lsFile))
+                return null;
+
+            Picks++;
+            Debug.Log("[Coop] music: UW" + psPiece + " plays the disc's " + Path.GetFileName(lsFile));
+
+            return lsFile;
+        }
+
+        // How many times a piece of the disc was chosen (the tests count them).
+        public static int Picks;
+
+        private static string fLevelPiece()
+        {
+            List<string> lOPool = new List<string>();
+
+            foreach (string lsName in LevelPieces)
+                fAddIfThere(lOPool, Path.Combine(msFolder, lsName + ".wav"));
+
+            foreach (string lsName in ExtraNames)
+                fAddIfThere(lOPool, Path.Combine(msFolder, lsName + ".wav"));
+
+            try
+            {
+                foreach (string lsTrack in Directory.GetFiles(msFolder, "cd*.wav"))
+                {
+                    if (lsTrack.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                        fAddIfThere(lOPool, lsTrack);
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            if (lOPool.Count == 0)
+                return null;
+
+            if (lOPool.Count > 1 && msLastLevelPiece != null)
+                lOPool.Remove(msLastLevelPiece);
+
+            msLastLevelPiece = lOPool[mORandom.Next(lOPool.Count)];
+
+            return msLastLevelPiece;
+        }
+
+        private static void fAddIfThere(List<string> pOPool, string psFile)
+        {
+            if (File.Exists(psFile) && new FileInfo(psFile).Length > 1000)
+                pOPool.Add(psFile);
         }
 
         private static Thread msOThread;
@@ -94,7 +156,7 @@ namespace UWCoop
 
         public static int PiecesReady => miDone;
 
-        public static int PieceCount => PieceOf.Length;
+        public static int PieceCount => PieceOf.Length + ExtraNames.Length;
 
         public static bool Running => mbRunning;
 
@@ -133,9 +195,13 @@ namespace UWCoop
                 System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
                 int liRendered = 0;
 
-                for (int liPiece = 0; liPiece < PieceOf.Length; liPiece++)
+                // The sequences: the nine that are a piece of the first game's list, then the extras.
+                for (int liPiece = 0; liPiece < PieceOf.Length + ExtraNames.Length; liPiece++)
                 {
-                    string lsFile = Path.Combine(psFolder, PieceOf[liPiece] + ".wav");
+                    bool lbExtra = liPiece >= PieceOf.Length;
+                    string lsName = lbExtra ? ExtraNames[liPiece - PieceOf.Length] : PieceOf[liPiece];
+                    int liSequence = lbExtra ? ExtraSequences[liPiece - PieceOf.Length] : SequenceOf[liPiece];
+                    string lsFile = Path.Combine(psFolder, lsName + ".wav");
 
                     if (File.Exists(lsFile) && new FileInfo(lsFile).Length > 1000)
                     {
@@ -150,7 +216,7 @@ namespace UWCoop
                     if (lOBank == null)
                         break;
 
-                    float[][] lfAudio = fRenderSequence(lyArchive, lOBank, SequenceOf[liPiece]);
+                    float[][] lfAudio = fRenderSequence(lyArchive, lOBank, liSequence);
 
                     if (lfAudio == null)
                         continue;
@@ -159,16 +225,34 @@ namespace UWCoop
                     string lsTemp = lsFile + ".part";
 
                     fWriteWave(lsTemp, lfAudio[0], lfAudio[1]);
-
-                    if (File.Exists(lsFile))
-                        File.Delete(lsFile);
-
-                    File.Move(lsTemp, lsFile);
+                    fPublish(lsTemp, lsFile);
                     miDone++;
                     liRendered++;
                 }
 
-                Debug.Log("[Coop] the PlayStation disc's music: " + miDone + " of " + PieceOf.Length + " pieces in " + psFolder + " (" + liRendered + " rendered now in "
+                // The CD's audio tracks (the long recorded pieces; a silent one is left out).
+                foreach (CoopPs1.AudioTrack lOTrack in CoopPs1.AudioTracks())
+                {
+                    string lsFile = Path.Combine(psFolder, "cd" + lOTrack.Number + ".wav");
+
+                    if (File.Exists(lsFile) && new FileInfo(lsFile).Length > 1000)
+                    {
+                        miDone++;
+
+                        continue;
+                    }
+
+                    string lsTemp = lsFile + ".part";
+
+                    if (!fWriteTrack(lOTrack, lsTemp))
+                        continue;
+
+                    fPublish(lsTemp, lsFile);
+                    miDone++;
+                    liRendered++;
+                }
+
+                Debug.Log("[Coop] the PlayStation disc's music: " + miDone + " pieces in " + psFolder + " (" + liRendered + " made now in "
                     + (lOWatch.ElapsedMilliseconds / 1000) + " s)");
             }
             catch (Exception lOProblem)
@@ -179,6 +263,81 @@ namespace UWCoop
             {
                 mbRunning = false;
             }
+        }
+
+        private static void fPublish(string psTemp, string psFile)
+        {
+            if (File.Exists(psFile))
+                File.Delete(psFile);
+
+            File.Move(psTemp, psFile);
+        }
+
+        // A CD audio track as a WAV file: its sound from the end of the pause to the last sound (and half a second more); false for a
+        // track of silence.
+        private static bool fWriteTrack(CoopPs1.AudioTrack pOTrack, string psTemp)
+        {
+            if (pOTrack.Length <= 0 || pOTrack.Length > 400L * 1000 * 1000)
+                return false;
+
+            byte[] lyData = new byte[pOTrack.Length];
+            int liRead = 0;
+
+            using (FileStream lOIn = new FileStream(pOTrack.Source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                lOIn.Seek(pOTrack.Offset, SeekOrigin.Begin);
+
+                while (liRead < lyData.Length)
+                {
+                    int liGot = lOIn.Read(lyData, liRead, lyData.Length - liRead);
+
+                    if (liGot <= 0)
+                        break;
+
+                    liRead += liGot;
+                }
+            }
+
+            int liLength = liRead / 4 * 4;
+            int liLast = -1;
+            int liLoud = 0;
+
+            for (int liAt = 0; liAt + 1 < liLength; liAt += 2)
+            {
+                int liSample = (short)(lyData[liAt] | (lyData[liAt + 1] << 8));
+
+                if (liSample > 16 || liSample < -16)
+                {
+                    liLast = liAt;
+                    liLoud++;
+                }
+            }
+
+            if (liLoud < 1000)
+                return false;
+
+            // Half a second of what follows the last sound, no more.
+            liLength = Math.Min(liLength, ((liLast + 88200) / 4) * 4);
+
+            using (FileStream lOFile = new FileStream(psTemp, FileMode.Create, FileAccess.Write))
+            using (BinaryWriter lOWriter = new BinaryWriter(lOFile))
+            {
+                lOWriter.Write(new[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F' });
+                lOWriter.Write(36 + liLength);
+                lOWriter.Write(new[] { (byte)'W', (byte)'A', (byte)'V', (byte)'E', (byte)'f', (byte)'m', (byte)'t', (byte)' ' });
+                lOWriter.Write(16);
+                lOWriter.Write((short)1);
+                lOWriter.Write((short)2);
+                lOWriter.Write(Rate);
+                lOWriter.Write(Rate * 4);
+                lOWriter.Write((short)4);
+                lOWriter.Write((short)16);
+                lOWriter.Write(new[] { (byte)'d', (byte)'a', (byte)'t', (byte)'a' });
+                lOWriter.Write(liLength);
+                lOWriter.Write(lyData, 0, liLength);
+            }
+
+            return true;
         }
 
         // ------------------------------------------------------------------ the bank

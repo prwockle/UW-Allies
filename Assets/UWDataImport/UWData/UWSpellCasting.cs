@@ -379,6 +379,7 @@ namespace UWDataImport.UWData
 			}
 
 			lIMagic.PlayCastSound(pIHost, lOSpell);
+			UWCoopHooks.PlayerSwing?.Invoke(4); // Co-op: the other player sees the cast
 
 			// A spell that took is one the character knows (GitHub issue 19; the first game's help).
 			if (lOSession.Game.Game == UWGame.Uw1)
@@ -409,6 +410,7 @@ namespace UWDataImport.UWData
 				return false;
 
 			ApplyEffect(UWRunicMagic.AllSpells[piSpellIndex], true, pIHost);
+			UWCoopHooks.PlayerSwing?.Invoke(4); // Co-op: the other player sees the cast
 
 			if (pbFireImmediately)
 				pIHost.FirePendingSpell();

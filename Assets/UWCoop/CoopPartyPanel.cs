@@ -21,6 +21,9 @@ namespace UWCoop
         // On this player's level.
         public bool SameLevel;
 
+        // Their voice is being heard (proximity voice chat, CoopVoice).
+        public bool Speaking;
+
         // Their look as it came (null before it came): a portrait chosen from all the game's faces shows in place of
         // the body's face.
         public CoopLook Look;
@@ -374,6 +377,13 @@ namespace UWCoop
 
             if (lOPose.Talking)
                 return "talking";
+
+            if (pOMember.Speaking)
+            {
+                pOColour = CoopHud.Green;
+
+                return "speaking";
+            }
 
             if (lOPose.Invisible)
                 return "invisible";

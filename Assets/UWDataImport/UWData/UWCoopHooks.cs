@@ -97,6 +97,10 @@ namespace UWDataImport.UWData
 
 		// What the bite adds to a blow without a weapon (UWPlayerAttack.ResolveMelee).
 		public static Func<int> UnarmedBonus;
+
+		/// <summary>The player's swing, shot or cast began (CoopAvatar draws it on the other player's screen): 0 a slash, 1 a bash,
+		/// 2 a stab, 3 a missile launched, 4 a spell cast.</summary>
+		public static Action<int> PlayerSwing;
 	}
 
 	// Co-op: a night two players sleep at once. The host's night runs first and writes down here what it was; the other

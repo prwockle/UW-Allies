@@ -154,6 +154,9 @@ namespace UWDataImport.UWData
 			if (mIHost.ObjectMotion == null)
 				return null;
 
+			// Co-op: the other player sees a throw, a shot or a spell's missile leave.
+			UWCoopHooks.PlayerSwing?.Invoke(piHp == 0x3F ? 4 : 3);
+
 			UWCommonObjectProperties.Entry lOPlayer = fEntry(UWObjectMechanics.AdventurerObjectId);
 
 			UWMobileObjectMotion.Launcher lOLauncher = new UWMobileObjectMotion.Launcher

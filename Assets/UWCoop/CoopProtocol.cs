@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 23; // 20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai
+        public const ushort Version = 25; // 20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -54,6 +54,8 @@ namespace UWCoop
             Wipe = 31,
             Rules = 32,
             Heal = 33,
+            Swing = 34,
+            Voice = 35,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -817,6 +819,52 @@ namespace UWCoop
             pbFull = lbFull;
 
             return lbOk;
+        }
+
+        // Either way, the sender's swing, shot or cast began (CoopAvatar plays the figure's attack): 0 a slash, 1 a bash, 2 a stab, 3 a missile
+        // launched, 4 a spell cast.
+        public static byte[] EncodeSwing(byte pyKind)
+        {
+            return fBuild(Msg.Swing, w => w.Write(pyKind));
+        }
+
+        public static bool TryDecodeSwing(byte[] pyPayload, out byte pyKind)
+        {
+            byte lyKind = 0;
+            bool lbOk = fRead(pyPayload, Msg.Swing, r => lyKind = r.ReadByte());
+
+            pyKind = lyKind;
+
+            return lbOk && lyKind <= 4;
+        }
+
+        // Either way, a frame of the sender's voice (CoopVoice): a sequence number and 20 ms of Opus (16 kHz, mono).
+        public static byte[] EncodeVoice(ushort puSequence, byte[] pyOpus, int piLength)
+        {
+            return fBuild(Msg.Voice, w =>
+            {
+                w.Write(puSequence);
+                w.Write((ushort)piLength);
+                w.Write(pyOpus, 0, piLength);
+            });
+        }
+
+        public static bool TryDecodeVoice(byte[] pyPayload, out ushort puSequence, out byte[] pyOpus)
+        {
+            ushort luSequence = 0;
+            byte[] lyOpus = null;
+            bool lbOk = fRead(pyPayload, Msg.Voice, r =>
+            {
+                luSequence = r.ReadUInt16();
+                int liLength = r.ReadUInt16();
+
+                lyOpus = liLength > 0 && liLength <= 1275 ? r.ReadBytes(liLength) : null;
+            });
+
+            puSequence = luSequence;
+            pyOpus = lyOpus;
+
+            return lbOk && lyOpus != null && lyOpus.Length > 0;
         }
 
         // Host to client, the whole party down (CoopWipe): back to the co-op save in this slot (both load their own), or the

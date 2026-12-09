@@ -124,6 +124,9 @@ namespace UWCoop
                 fWarmScenario(mOSession.Loader);
                 fEffectsScenario();
                 fMusicScenario();
+                fPs1MusicScenario();
+                fSwingScenario();
+                fVoiceScenario();
                 fPortraitScenario(mOSession.Loader);
                 fDwarfScenario();
                 fRaceScenario();
@@ -3118,6 +3121,160 @@ namespace UWCoop
             }
 
             miMusicStep++;
+        }
+
+        // -coop-swingsync (both; the host with -coop-face): 10 s after both stand in one world the client begins a slash, a bash, a stab, a shot
+        // and a cast, one every 2.5 s, through the game's own hook (UWCoopHooks.PlayerSwing, as the weapon's release, a launched missile
+        // and a spell call it); the host takes a shot 0.25 s after each arrives and logs what its figure of the client is doing.
+        private int miSwingStep;
+        private int miSwingSeen;
+        private float mfSwingSince = -1f;
+        private float mfSwingAt;
+        private float mfSwingShotAt = -1f;
+
+        private void fSwingScenario()
+        {
+            if (!mOOptions.SwingSync || miSwingStep >= 5)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfSwingSince = -1f;
+
+                return;
+            }
+
+            if (mfSwingSince < 0f)
+                mfSwingSince = Time.unscaledTime;
+
+            float lfNow = Time.unscaledTime;
+
+            if (!mOSession.IsHost)
+            {
+                if (lfNow - mfSwingSince > 10f && lfNow - mfSwingAt > 2.5f)
+                {
+                    UWCoopHooks.PlayerSwing?.Invoke(miSwingStep);
+                    Debug.Log("[Coop] scenario: swing: sent kind " + miSwingStep);
+                    mfSwingAt = lfNow;
+                    miSwingStep++;
+
+                    if (miSwingStep == 5)
+                        Debug.Log("[Coop] scenario: swing: sent 5");
+                }
+
+                return;
+            }
+
+            CoopAvatar lOAvatar = mOSession.Avatar;
+
+            if (lOAvatar == null)
+                return;
+
+            if (lOAvatar.SwingsSeen > miSwingSeen && mfSwingShotAt < 0f)
+            {
+                miSwingSeen = lOAvatar.SwingsSeen;
+                mfSwingShotAt = lfNow + 0.25f;
+            }
+
+            if (mfSwingShotAt >= 0f && lfNow >= mfSwingShotAt)
+            {
+                mfSwingShotAt = -1f;
+                Debug.Log("[Coop] scenario: swing: " + miSwingSeen + " seen, the figure is " + lOAvatar.Describe());
+                fNamedShot("swing" + miSwingSeen);
+
+                if (miSwingSeen >= 5)
+                {
+                    miSwingStep = 5;
+                    Debug.Log("[Coop] scenario: swing: done, " + lOAvatar.SwingsSeen + " swings seen");
+                }
+            }
+        }
+
+        // -coop-voicetest (both; the client with -coop-tele 2,0): a 440 Hz tone is each player's voice (the real Opus coding, connection, decoder and
+        // stream); 12 s after both stand in one world, and again 8 s later, each logs what it has heard: frames, the loudest sample, the
+        // gain the distance and the walls gave, and the gain curve's own values.
+        private int miVoiceStep;
+        private float mfVoiceSince = -1f;
+
+        private void fVoiceScenario()
+        {
+            if (!mOOptions.VoiceTest || miVoiceStep >= 2 || mOSession.Voice == null)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
+            {
+                mfVoiceSince = -1f;
+
+                return;
+            }
+
+            if (mfVoiceSince < 0f)
+                mfVoiceSince = Time.unscaledTime;
+
+            if (Time.unscaledTime - mfVoiceSince < 12f + (miVoiceStep * 8f))
+                return;
+
+            CoopVoice lOVoice = mOSession.Voice;
+
+            Debug.Log("[Coop] scenario: voice: " + (miVoiceStep + 1) + ": ready " + lOVoice.Ready + ", sent " + lOVoice.Sent + ", received " + lOVoice.Received + ", loudest "
+                + lOVoice.LoudestHeard.ToString("F2") + ", other speaking " + lOVoice.OtherSpeaking + "; the other is " + lOVoice.LastDistance.ToString("F1") + " tiles away through "
+                + lOVoice.LastWalls + " walls, gain " + lOVoice.LastGain.ToString("F2") + "; the curve: 2 tiles " + CoopVoice.GainAt(2f, 2f, 20f).ToString("F2") + ", 8 tiles "
+                + CoopVoice.GainAt(8f, 2f, 20f).ToString("F2") + ", 14 tiles " + CoopVoice.GainAt(14f, 2f, 20f).ToString("F2") + ", 20 tiles " + CoopVoice.GainAt(20f, 2f, 20f).ToString("F2"));
+
+            Debug.Log("[Coop] scenario: voice: " + (miVoiceStep + 1) + ": the stream " + (lOVoice.StreamPlaying ? "plays" : "does not play") + ", " + lOVoice.Played + " samples to the output");
+
+            // The wall count on the level's own tiles: from here to a point 12 tiles off in each of the four directions.
+            Camera lOCamera = Camera.main;
+
+            if (lOCamera != null && mOSession.Loader != null)
+            {
+                Vector3 lOHere = lOCamera.transform.position;
+                float lfStep = 12f * UWWorldScale.TileSize;
+                string lsWalls = string.Empty;
+
+                foreach (Vector3 lODirection in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+                    lsWalls += " " + CoopVoice.WallsBetween(mOSession.Loader, lOHere, lOHere + (lODirection * lfStep));
+
+                Debug.Log("[Coop] scenario: voice: " + (miVoiceStep + 1) + ": solid tiles on a 12-tile line east, west, north, south:" + lsWalls);
+            }
+
+            if (miVoiceStep == 1)
+                Debug.Log("[Coop] scenario: voice: done, received " + lOVoice.Received + " frames, loudest " + lOVoice.LoudestHeard.ToString("F2"));
+
+            miVoiceStep++;
+        }
+
+        // -coop-ps1-music (the host): once the disc's pieces are written, the music director is asked for the level themes (2, 3 and 4),
+        // the armed and fanfare themes and the three combat themes, one every 4 s; CoopPs1Music logs every piece it hands the mixer,
+        // the mixer's state is logged after each, and the last line counts the picks of the disc's music.
+        private int miPs1MusicStep;
+        private float mfPs1MusicAt = -100f;
+        private static readonly int[] Ps1MusicThemes = { 2, 2, 2, 3, 4, 3, 4, 8, 9, 5, 6, 7 };
+
+        private void fPs1MusicScenario()
+        {
+            if (!CoopPs1Music.Wanted || !mOSession.IsHost || miPs1MusicStep > Ps1MusicThemes.Length || !mOSession.Join.InWorld || CoopPs1Music.Running
+                || CoopPs1Music.PiecesReady == 0)
+                return;
+
+            UWDataImport.UWData.IUWMusicDirector lIMusic = UWAudioService.Music;
+            UWAudioMixer lOMixer = UWAudioMixer.Instance;
+            float lfNow = Time.unscaledTime;
+
+            if (lIMusic == null || lOMixer == null || lfNow - mfPs1MusicAt < 4f)
+                return;
+
+            if (miPs1MusicStep > 0)
+                Debug.Log("[Coop] scenario: ps1 music: asked theme " + Ps1MusicThemes[miPs1MusicStep - 1] + ", now theme " + lIMusic.CurrentTheme + ", mixer ready " + lOMixer.IsReady
+                    + ", music playing " + lOMixer.IsMusicPlaying);
+
+            if (miPs1MusicStep < Ps1MusicThemes.Length)
+                lIMusic.Request(Ps1MusicThemes[miPs1MusicStep]);
+            else
+                Debug.Log("[Coop] scenario: ps1 music: done, " + CoopPs1Music.PiecesReady + " pieces, picks " + (CoopGame.IsUw2 ? "none (the second game keeps its own music)" : CoopPs1Music.Picks.ToString()));
+
+            mfPs1MusicAt = lfNow;
+            miPs1MusicStep++;
         }
 
         // -coop-healother (both; the client with -coop-tele 1,0, the host with -coop-face): 6 s after both stand in one world

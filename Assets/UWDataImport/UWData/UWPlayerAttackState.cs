@@ -147,6 +147,10 @@ namespace UWDataImport.UWData
 			PendingKind = Kind;
 			PendingNinth = Ninth;
 			BlowPending = pbWindupComplete;
+
+			// Co-op: the other player sees the swing.
+			if (pbWindupComplete)
+				UWCoopHooks.PlayerSwing?.Invoke(Kind == AttackTypes.Slash ? 0 : Kind == AttackTypes.Stab ? 2 : 1);
 		}
 
 		/// <summary>The hit frame has come: true once if a blow was waiting for it.</summary>

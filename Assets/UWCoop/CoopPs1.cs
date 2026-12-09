@@ -308,6 +308,139 @@ namespace UWCoop
             return lOImage;
         }
 
+        // ------------------------------------------------------------------ the CD's audio tracks
+
+        // An audio track of the disc: CD audio (16-bit stereo, 44100 Hz) in Source from Offset for Length bytes.
+        public sealed class AudioTrack
+        {
+            public int Number;
+            public string Source;
+            public long Offset;
+            public long Length;
+        }
+
+        private sealed class CueTrack
+        {
+            public int Number;
+            public bool Audio;
+            public string Source;
+            public long Index0 = -1;
+            public long Index1 = -1;
+        }
+
+        // The audio tracks as the .cue beside the data track lists them: where the sound begins (INDEX 01, after the pause) and where
+        // the track ends. The files are the cue's own names taken from the data track's folder only. Empty without a cue.
+        public static List<AudioTrack> AudioTracks()
+        {
+            List<AudioTrack> lOTracks = new List<AudioTrack>();
+
+            fLoad();
+
+            if (msFile == null || myArchive == null)
+                return lOTracks;
+
+            try
+            {
+                string lsFolder = System.IO.Path.GetDirectoryName(msFile) ?? string.Empty;
+                string lsName = System.IO.Path.GetFileName(msFile);
+                string[] lsCueLines = null;
+
+                foreach (string lsCue in Directory.GetFiles(lsFolder, "*.cue"))
+                {
+                    string[] lsLines = File.ReadAllLines(lsCue);
+
+                    foreach (string lsLine in lsLines)
+                    {
+                        if (lsLine.IndexOf(lsName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            lsCueLines = lsLines;
+
+                            break;
+                        }
+                    }
+
+                    if (lsCueLines != null)
+                        break;
+                }
+
+                if (lsCueLines == null)
+                    return lOTracks;
+
+                List<CueTrack> lOCue = new List<CueTrack>();
+                string lsSource = null;
+
+                foreach (string lsLine in lsCueLines)
+                {
+                    string lsTrimmed = lsLine.Trim();
+
+                    if (lsTrimmed.StartsWith("FILE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int liFrom = lsTrimmed.IndexOf('"');
+                        int liTo = lsTrimmed.LastIndexOf('"');
+
+                        lsSource = liFrom >= 0 && liTo > liFrom
+                            ? System.IO.Path.Combine(lsFolder, System.IO.Path.GetFileName(lsTrimmed.Substring(liFrom + 1, liTo - liFrom - 1))) : null;
+                    }
+                    else if (lsTrimmed.StartsWith("TRACK", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string[] lsParts = lsTrimmed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+                        if (lsParts.Length >= 3 && int.TryParse(lsParts[1], out int liNumber))
+                            lOCue.Add(new CueTrack { Number = liNumber, Audio = lsParts[2].Equals("AUDIO", StringComparison.OrdinalIgnoreCase), Source = lsSource });
+                    }
+                    else if (lsTrimmed.StartsWith("INDEX", StringComparison.OrdinalIgnoreCase) && lOCue.Count > 0)
+                    {
+                        string[] lsParts = lsTrimmed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+                        if (lsParts.Length < 3 || !int.TryParse(lsParts[1], out int liIndex))
+                            continue;
+
+                        string[] lsTime = lsParts[2].Split(':');
+
+                        if (lsTime.Length != 3 || !int.TryParse(lsTime[0], out int liMinutes) || !int.TryParse(lsTime[1], out int liSeconds) || !int.TryParse(lsTime[2], out int liFrames))
+                            continue;
+
+                        long liSector = (((liMinutes * 60L) + liSeconds) * 75L) + liFrames;
+
+                        if (liIndex == 0)
+                            lOCue[lOCue.Count - 1].Index0 = liSector;
+                        else if (liIndex == 1)
+                            lOCue[lOCue.Count - 1].Index1 = liSector;
+                    }
+                }
+
+                for (int liAt = 0; liAt < lOCue.Count; liAt++)
+                {
+                    CueTrack lOTrack = lOCue[liAt];
+
+                    if (!lOTrack.Audio || lOTrack.Index1 < 0 || lOTrack.Source == null || !File.Exists(lOTrack.Source))
+                        continue;
+
+                    long liEnd = new FileInfo(lOTrack.Source).Length / 2352;
+
+                    if (liAt + 1 < lOCue.Count && lOCue[liAt + 1].Source == lOTrack.Source)
+                        liEnd = lOCue[liAt + 1].Index0 >= 0 ? lOCue[liAt + 1].Index0 : lOCue[liAt + 1].Index1;
+
+                    if (liEnd <= lOTrack.Index1)
+                        continue;
+
+                    lOTracks.Add(new AudioTrack
+                    {
+                        Number = lOTrack.Number,
+                        Source = lOTrack.Source,
+                        Offset = lOTrack.Index1 * 2352,
+                        Length = (liEnd - lOTrack.Index1) * 2352
+                    });
+                }
+            }
+            catch (Exception lOProblem)
+            {
+                Debug.LogWarning("[Coop] the PlayStation disc's audio tracks could not be listed: " + lOProblem.Message);
+            }
+
+            return lOTracks;
+        }
+
         // ------------------------------------------------------------------ the disc
 
         private static string fFind()

@@ -23,6 +23,7 @@ namespace UWCoop
 
         public static readonly Color32 Yellow = new Color32(252, 224, 96, 255);
         public static readonly Color32 Coral = new Color32(252, 120, 96, 255);
+        public static readonly Color32 Green = new Color32(124, 224, 112, 255);
         public static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static readonly Color32 Shadow = new Color32(0, 0, 0, 255);
 

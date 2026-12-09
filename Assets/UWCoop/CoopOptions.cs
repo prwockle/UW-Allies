@@ -33,7 +33,8 @@ namespace UWCoop
     //   -coop-ps1 PATH             the Japanese PlayStation disc (a .cue, .bin or .iso, or a folder holding one; default: the
     //                              PS1 folder of the user folder): its faces and bodies are offered in the appearance screen
     //   -coop-ps1-music            with the disc: the first game's pieces 02-07, 10, 11 and 15 play as the disc's music (rendered
-    //                              once into the PS1Music folder of the user folder; the other pieces stay as they are)
+    //                              once into the PS1Music folder of the user folder; the other pieces stay as they are), and a
+    //                              level's piece may be one of the disc's extras (two more sequences, the CD's two long tracks)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -157,6 +158,25 @@ namespace UWCoop
         // -coop-healother (test): the client is hurt, the host casts a heal at it (CoopTest.fHealScenario).
         public bool HealOther;
 
+        // -coop-swingsync (test): the client begins every kind of swing, the host draws its figure's attack (CoopTest.fSwingScenario).
+        public bool SwingSync;
+
+        // Proximity voice chat (CoopVoice). -coop-voice: the microphone is on from the start (else the key V asks for it);
+        // -coop-voice-ptt: only while the push-to-talk key is held (-coop-voicepushkey, B); -coop-voice-sens 0-100 the input
+        // sensitivity (70); -coop-voice-volume 0-100 how loud the other player is (100); -coop-voice-range TILES how far a voice
+        // carries (20); -coop-voice-device NAME a part of the microphone's name; -coop-voice-noecho no dungeon echo;
+        // -coop-voicetest (test): a 440 Hz tone is the voice, the log says what arrived.
+        public bool Voice;
+        public bool VoiceTest;
+        public bool VoicePushToTalk;
+        public bool VoiceEcho = true;
+        public Key VoiceKey = Key.V;
+        public Key VoicePushKey = Key.B;
+        public int VoiceSensitivity = 70;
+        public int VoiceVolume = 100;
+        public float VoiceRange = 20f;
+        public string VoiceDevice;
+
         // -coop-bring-after SECONDS (test): with -coop-bring, how long after both stand in one world the host types /bring.
         public float BringAfter = 10f;
         public string Game;
@@ -221,7 +241,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -284,6 +304,27 @@ namespace UWCoop
             lOOptions.Goblin = fHas(pyArgs, "-coop-goblin");
             lOOptions.Trilkhai = fHas(pyArgs, "-coop-trilkhai");
             lOOptions.HealOther = fHas(pyArgs, "-coop-healother");
+            lOOptions.SwingSync = fHas(pyArgs, "-coop-swingsync");
+            lOOptions.Voice = fHas(pyArgs, "-coop-voice") || fHas(pyArgs, "-coop-voice-ptt");
+            lOOptions.VoiceTest = fHas(pyArgs, "-coop-voicetest");
+            lOOptions.VoicePushToTalk = fHas(pyArgs, "-coop-voice-ptt");
+            lOOptions.VoiceEcho = !fHas(pyArgs, "-coop-voice-noecho");
+            lOOptions.VoiceDevice = fValue(pyArgs, "-coop-voice-device");
+
+            if (Enum.TryParse(fValue(pyArgs, "-coop-voicekey"), true, out Key leVoiceKey))
+                lOOptions.VoiceKey = leVoiceKey;
+
+            if (Enum.TryParse(fValue(pyArgs, "-coop-voicepushkey"), true, out Key leVoicePushKey))
+                lOOptions.VoicePushKey = leVoicePushKey;
+
+            if (int.TryParse(fValue(pyArgs, "-coop-voice-sens"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liVoiceSens))
+                lOOptions.VoiceSensitivity = Math.Max(0, Math.Min(100, liVoiceSens));
+
+            if (int.TryParse(fValue(pyArgs, "-coop-voice-volume"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int liVoiceVolume))
+                lOOptions.VoiceVolume = Math.Max(0, Math.Min(100, liVoiceVolume));
+
+            if (float.TryParse(fValue(pyArgs, "-coop-voice-range"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfVoiceRange) && lfVoiceRange >= 3f)
+                lOOptions.VoiceRange = lfVoiceRange;
 
             if (float.TryParse(fValue(pyArgs, "-coop-bring-after"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfBringAfter) && lfBringAfter > 0f)
                 lOOptions.BringAfter = lfBringAfter;
