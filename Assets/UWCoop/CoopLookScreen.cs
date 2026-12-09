@@ -33,9 +33,10 @@ namespace UWCoop
         private const int RowCentre = 100;
         private const int FigureRows = 7;
 
-        // The main page's answers in order: Figure, Portrait, Size, the four fields, Done, Cancel.
+        // The main page's answers in order: Figure, Portrait, Size, the four fields, Body, Done, Cancel.
         private const int MainSize = 2;
         private const int MainFirstField = 3;
+        private const int MainBody = 7;
 
         private enum PageEnum { Main, Figure, Field, Size }
 
@@ -43,6 +44,20 @@ namespace UWCoop
         private readonly CoopPortraitGrid mOPortraits = new CoopPortraitGrid();
 
         public CoopPortraitGrid Portraits => mOPortraits;
+
+        // Body: the paperdoll's bodies (CoopBodies) in the same grid.
+        private readonly CoopPortraitGrid mOBodies = new CoopPortraitGrid();
+
+        public CoopPortraitGrid Bodies => mOBodies;
+
+        private void fOpenBodies()
+        {
+            mOBodies.OpenBodies(mOData, mbSecond, mOLook.Body, mOLook, CoopGame.IsFemale, pyBody =>
+            {
+                mOLook.Body = pyBody;
+                fShowPage(PageEnum.Main, MainBody);
+            });
+        }
 
         private void fOpenPortraits()
         {
@@ -201,6 +216,7 @@ namespace UWCoop
 
             IsOpen = false;
             mOPortraits.Close();
+            mOBodies.Close();
 
             if (mOCanvas != null)
                 mOCanvas.gameObject.SetActive(false);
@@ -223,6 +239,7 @@ namespace UWCoop
         {
             Close(false);
             mOPortraits.Destroy();
+            mOBodies.Destroy();
             fClearButtons();
             fDropAtlas();
 
@@ -256,6 +273,13 @@ namespace UWCoop
             if (mOPortraits.IsOpen)
             {
                 mOPortraits.Tick();
+
+                return;
+            }
+
+            if (mOBodies.IsOpen)
+            {
+                mOBodies.Tick();
 
                 return;
             }
@@ -366,7 +390,7 @@ namespace UWCoop
             switch (pePage)
             {
                 case PageEnum.Main:
-                    // Figure and Portrait, Size and the four colour fields, Done and Cancel in the last row.
+                    // Figure and Portrait, Size and the four colour fields, Body beside the last, Done and Cancel in the last row.
                     miColumns = 2;
                     fQuestion("Your appearance", 5);
                     fAnswer(0, "Figure", () => fShowPage(PageEnum.Figure, fFigureLit()));
@@ -384,6 +408,7 @@ namespace UWCoop
                         }, fTintSwatch(mOLook.Tints[liField]));
                     }
 
+                    fAnswer(MainBody, "Body", fOpenBodies);
                     fAnswer(8, "Done", () => Close(true));
                     fAnswer(9, "Cancel", () => Close(false));
                     break;
@@ -639,42 +664,71 @@ namespace UWCoop
         private void fBuildAtlas()
         {
             fDropAtlas();
+            mOAtlas = BuildFigureAtlas(mOData, mbSecond, mOLook, CoopGame.IsFemale, true, out mbForeignAtlas, out _);
+        }
 
-            bool lbChosen = mOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(mOData, mbSecond, mOLook.ObjectId);
-            int liObjectId = lbChosen ? mOLook.ObjectId : CoopLook.DefaultObjectId(mbSecond, CoopGame.IsFemale);
-            byte[] lyRecolour = CoopLook.Recolour(mOData.Palettes.GetPalette(0), mOLook.Tints);
+        // The look's figure's pictures (this screen's preview, CoopEye's measure): the chosen figure, else the usual one -
+        // the mountain folk's the mountainman, in the second game from the first game's files (pbForeign). pbTints: in
+        // the look's colours. Null where there are none; DropFigureAtlas frees it.
+        public static UWCritterAtlas BuildFigureAtlas(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale, bool pbTints,
+            out bool pbForeign, out int piObjectId)
+        {
+            pbForeign = false;
+            piObjectId = 0;
 
-            mbForeignAtlas = false;
+            if (pOData == null || pOLook == null)
+                return null;
+
+            bool lbChosen = pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(pOData, pbSecondGame, pOLook.ObjectId);
+            int liObjectId = lbChosen ? pOLook.ObjectId : CoopLook.DefaultObjectId(pbSecondGame, pbFemale);
+            byte[] lyRecolour = pbTints ? CoopLook.Recolour(pOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+
+            piObjectId = liObjectId;
 
             // The mountain folk's usual figure: the mountainman (the first game's files in the second game).
-            if (!lbChosen && CoopMountainFolk.IsMountainFolk(mOLook))
+            if (!lbChosen && CoopMountainFolk.IsMountainFolk(pOLook))
             {
-                mOAtlas = CoopMountainFolk.BuildAtlas(mOData, mbSecond, mOLook.Tints);
+                UWCritterAtlas lOMountain = CoopMountainFolk.BuildAtlas(pOData, pbSecondGame, pbTints ? pOLook.Tints : null);
 
-                if (mOAtlas != null)
+                if (lOMountain != null)
                 {
-                    mbForeignAtlas = mbSecond;
+                    pbForeign = pbSecondGame;
+                    piObjectId = CoopMountainFolk.ObjectId;
 
-                    return;
+                    return lOMountain;
                 }
             }
 
-            if (mbSecond)
+            if (pbSecondGame)
             {
-                UWCritterArtUw2 lOArt = mOData.GameData != null ? mOData.GameData.CritterArtUw2 : null;
+                UWCritterArtUw2 lOArt = pOData.GameData != null ? pOData.GameData.CritterArtUw2 : null;
                 int liType = liObjectId - UWCritterAnimations.NpcFirstObjectId;
                 int liMap = lOArt != null && lOArt.IsLoaded ? lOArt.MapOf(liType) : UWCritterArtUw2.NoMap;
 
                 if (liMap != UWCritterArtUw2.NoMap)
-                    mOAtlas = UWCritterAtlasBuilder.BuildUw2(mOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyRecolour);
+                    return UWCritterAtlasBuilder.BuildUw2(pOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyRecolour);
             }
-            else if (mOData.CritterAnimations != null && mOData.CritterAnimations.IsLoaded)
+            else if (pOData.CritterAnimations != null && pOData.CritterAnimations.IsLoaded)
             {
-                int liAnimation = mOData.CritterAnimations.GetAnimationForObject(liObjectId);
+                int liAnimation = pOData.CritterAnimations.GetAnimationForObject(liObjectId);
 
                 if (liAnimation >= 0)
-                    mOAtlas = UWCritterAtlasBuilder.Build(mOData, liAnimation, mOData.CritterAnimations.GetAuxPaletteForObject(liObjectId), FilterMode.Point, 0, lyRecolour);
+                    return UWCritterAtlasBuilder.Build(pOData, liAnimation, pOData.CritterAnimations.GetAuxPaletteForObject(liObjectId), FilterMode.Point, 0, lyRecolour);
             }
+
+            return null;
+        }
+
+        public static void DropFigureAtlas(UWCritterAtlas pOAtlas)
+        {
+            if (pOAtlas == null)
+                return;
+
+            if (pOAtlas.Texture != null)
+                Object.Destroy(pOAtlas.Texture);
+
+            if (pOAtlas.IndexTexture != null)
+                Object.Destroy(pOAtlas.IndexTexture);
         }
 
         private void fDropAtlas()
@@ -682,12 +736,7 @@ namespace UWCoop
             if (mOAtlas == null)
                 return;
 
-            if (mOAtlas.Texture != null)
-                Object.Destroy(mOAtlas.Texture);
-
-            if (mOAtlas.IndexTexture != null)
-                Object.Destroy(mOAtlas.IndexTexture);
-
+            DropFigureAtlas(mOAtlas);
             mOAtlas = null;
 
             if (mOFigure != null)

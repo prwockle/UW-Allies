@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UWDataImport;
@@ -6,48 +8,87 @@ using Object = UnityEngine.Object;
 
 namespace UWCoop
 {
-    // The character creation's Portrait button (per user 2026-12-08: "the portrait selection screen says 'Portrait' as a
-    // button, then when you click that it opens a big scrollable grid with face choices on it"). Beside the original's
-    // five faces - which still choose the body, as in the original - stands the book's button "Portrait", above it the
-    // face chosen in the grid (CoopPortraitGrid) in the creation's frame. The chosen face is kept with the character's
-    // look (CoopLook, by name) when the character is made, and from then on drawn where the game draws the player's
-    // face and in the other player's party panel. Nothing chosen: the body's face, as the original.
+    // The character creation's own buttons of co-op, in the book's button picture and the creation's font:
+    //   Portrait (per user 2026-12-08: "the portrait selection screen says 'Portrait' as a button, then when you click
+    //            that it opens a big scrollable grid with face choices on it"): beside the original's five faces - which
+    //            still choose the body, as in the original - with the face chosen in the grid (CoopPortraitGrid) above it
+    //            in the creation's frame, at the face's own size. The chosen face is kept with the character's look
+    //            (CoopLook, by name) when the character is made, and from then on drawn where the game draws the player's
+    //            face and in the other player's party panel. Nothing chosen: the body's face, as the original.
+    //   Body     under it (per user 2026-12-08: "a body button that lets you pick from all the paperdoll options"): the
+    //            body grid (CoopBodies), the choice shown on the left page at once and kept with the look.
+    //   Done     under that (per user 2026-12-08: "After you pick a portrait from the grid, there's no button to click that
+    //            confirms"): goes on with the lit face's body, as a click on that face does.
+    //   Back     at the right page's foot on every page but the first (per user 2026-12-08: "Add a 'Back' button to the
+    //            character generation screen"): one page back (UWCharacterGeneration.GoBack), as Escape now does.
     //
     // Both games' creation screens (UWCharacterCreationScreen, ...Uw2) call: Reset when the creation starts again,
-    // ShowButton / HideButton with the portrait question, TakesInput first thing in their Update, Keep at Yes.
+    // ShowButton / HideButton with the portrait question, ShowBack on every page, BackTakesInput first thing in their
+    // Update (the name's page too), TakesInput next, Keep at Yes.
     public static class CoopCreationPortrait
     {
         private const int ButtonWidth = 67;
         private const int ButtonHeight = 16;
-        private const int FrameSize = 35;
+        private const int ButtonStep = 20;
+        private const int SmallFrame = 35;
+        private const int FrameBorder = 3;
+        private const int BackWidth = 38;
+
+        private sealed class BookButton
+        {
+            public RawImage Image;
+            public RawImage Focus;
+            public Texture2D Plain;
+            public Texture2D Lit;
+            public Action Chosen;
+        }
 
         private static readonly CoopPortraitGrid msGrid = new CoopPortraitGrid();
+        private static readonly CoopPortraitGrid msBodyGrid = new CoopPortraitGrid();
+        private static byte msyBody;
+        private static bool msbFemale;
+        private static Action msOBodyChanged;
+        private static Texture2D msOLeftFigure;
+        private static string msLeftFigureKey;
         private static byte msySet;
         private static byte msyIndex;
         private static DataImport msOData;
         private static bool msbSecond;
-        private static RawImage msOButton, msOFocus, msOPreview, msOPreviewFace;
-        private static Texture2D msOPlain, msOLit, msOPreviewTexture;
+        private static RawImage msOPreview, msOPreviewFace;
+        private static Texture2D msOPreviewTexture, msOBigFrame;
         private static int msiRace;
+        private static readonly List<BookButton> msOButtons = new List<BookButton>();
+        private static BookButton msOBack;
+        private static Texture2D msOBackPlain, msOBackLit, msOBackPlainFrom, msOBackLitFrom;
 
         public static CoopPortraitGrid Grid => msGrid;
+        public static CoopPortraitGrid BodyGrid => msBodyGrid;
+        public static byte ChosenBody => msyBody;
 
         public static byte ChosenSet => msySet;
         public static byte ChosenIndex => msyIndex;
+
+        // For the tests: the buttons shown now.
+        public static bool BackShown => msOBack != null;
+        public static int ButtonsShown => msOButtons.Count;
 
         public static void Reset()
         {
             msySet = CoopPortraits.SetNone;
             msyIndex = 0;
             msGrid.Close();
+            msyBody = CoopBodies.Usual;
+            msBodyGrid.Close();
             fShowPreview();
         }
 
-        // pOFrame: the creation's 320x200 frame; the button at piLeft/piTop, the chosen face above it. pOLitOrFocus: the
-        // first game's focus frame laid over the button (pbFocusOver), the second game's lit button in its place.
-        // piRace: the creation's race (the mountain folk's usual face is the mountainman's, shown above the button).
+        // pOFrame: the creation's 320x200 frame; the Portrait button at piLeft/piTop, the chosen face above it, Done
+        // below. pOLitOrFocus: the first game's focus frame laid over a button (pbFocusOver), the second game's lit
+        // button in its place. piRace: the creation's race (the mountain folk's usual face is the mountainman's, shown
+        // above the button). pODone: what Done does (the screen's choice of the lit face).
         public static void ShowButton(RectTransform pOFrame, DataImport pOData, bool pbSecondGame, int piLeft, int piTop,
-            Texture2D pOPlain, Texture2D pOLitOrFocus, bool pbFocusOver, Texture2D pOPortraitFrame, UWFont pOFont, Color32 pOInk, int piRace)
+            Texture2D pOPlain, Texture2D pOLitOrFocus, bool pbFocusOver, Texture2D pOPortraitFrame, UWFont pOFont, Color32 pOInk, int piRace,
+            bool pbFemale, Action pODone, Action pOBodyChanged)
         {
             HideButton();
 
@@ -55,52 +96,120 @@ namespace UWCoop
                 return;
 
             msiRace = piRace;
+            msbFemale = pbFemale;
+            msOBodyChanged = pOBodyChanged;
 
             if (msOData != pOData || msbSecond != pbSecondGame)
+            {
                 msGrid.Destroy();
+                msBodyGrid.Destroy();
+                fDrop(ref msOLeftFigure);
+                msLeftFigureKey = null;
+
+                if (msOBigFrame != null)
+                    Object.Destroy(msOBigFrame);
+
+                msOBigFrame = null;
+            }
 
             msOData = pOData;
             msbSecond = pbSecondGame;
-            msOPlain = pOPlain;
-            msOLit = pbFocusOver ? null : pOLitOrFocus;
 
-            msOButton = UWUiKit.CreateRawImageAt(pOFrame, "Coop Portrait", piLeft, piTop);
-            UWScreenUi.SetTexture(msOButton, pOPlain);
+            msOButtons.Add(fButton(pOFrame, "Portrait", piLeft, piTop, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, Open));
+            msOButtons.Add(fButton(pOFrame, "Body", piLeft, piTop + ButtonStep, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, OpenBodies));
 
-            RawImage lOLabel = UWUiKit.CreateRawImageAt((RectTransform)msOButton.transform, "Portrait", 0, (ButtonHeight - pOFont.Height) / 2);
+            if (pODone != null)
+                msOButtons.Add(fButton(pOFrame, "Done", piLeft, piTop + (2 * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, pODone));
 
-            UWScreenUi.SetText(lOLabel, pOFont, "Portrait", pOInk, ButtonWidth, true);
+            // The chosen face at its own size, in the creation's frame (stretched by its edges round the second game's
+            // 64x70), centred above the Portrait button.
+            Texture2D lOFrame = pOPortraitFrame;
 
-            if (pbFocusOver && pOLitOrFocus != null)
+            if (pbSecondGame && pOPortraitFrame != null)
             {
-                msOFocus = UWUiKit.CreateRawImageAt((RectTransform)msOButton.transform, "Focus", 0, 0);
-                UWScreenUi.SetTexture(msOFocus, pOLitOrFocus);
-                msOFocus.enabled = false;
+                if (msOBigFrame == null)
+                    msOBigFrame = CoopPortraits.Stretch(pOPortraitFrame, CoopMountainFolk.SecondFaceWidth + (2 * FrameBorder) - 2,
+                        CoopMountainFolk.SecondFaceHeight + (2 * FrameBorder) - 2, FrameBorder, "Coop portrait chosen frame");
+
+                lOFrame = msOBigFrame;
             }
 
-            // The chosen face, in the creation's frame, centred above the button.
-            msOPreview = UWUiKit.CreateRawImageAt(pOFrame, "Coop Portrait Chosen", piLeft + ((ButtonWidth - FrameSize) / 2), piTop - FrameSize - 4);
-            UWScreenUi.SetTexture(msOPreview, pOPortraitFrame);
+            int liFrameWidth = lOFrame != null ? lOFrame.width : SmallFrame;
+            int liFrameHeight = lOFrame != null ? lOFrame.height : SmallFrame;
+
+            msOPreview = UWUiKit.CreateRawImageAt(pOFrame, "Coop Portrait Chosen", piLeft + ((ButtonWidth - liFrameWidth) / 2), Mathf.Max(2, piTop - liFrameHeight - 4));
+            UWScreenUi.SetTexture(msOPreview, lOFrame);
             msOPreviewFace = UWUiKit.CreateRawImageAt((RectTransform)msOPreview.transform, "Face", 0, 0);
             fShowPreview();
         }
 
         public static void HideButton()
         {
-            if (msOButton != null)
-                Object.Destroy(msOButton.gameObject);
+            foreach (BookButton lOButton in msOButtons)
+            {
+                if (lOButton.Image != null)
+                    Object.Destroy(lOButton.Image.gameObject);
+            }
+
+            msOButtons.Clear();
 
             if (msOPreview != null)
                 Object.Destroy(msOPreview.gameObject);
 
-            msOButton = null;
-            msOFocus = null;
             msOPreview = null;
             msOPreviewFace = null;
         }
 
-        // First thing in the creation's Update: true when the input was this one's - the grid is open, or the button
-        // was clicked (which opens the grid).
+        // Back, its right and bottom edges at piRight/piBottom: the book's button shortened to BackWidth by its edges, as
+        // the corner of the right page is free of answers in both games only that wide (the second game's eight classes
+        // reach row 189 in the middle column). Null pOBack: none, as on the first page and while the book shows "awakens".
+        public static void ShowBack(RectTransform pOFrame, int piRight, int piBottom, Texture2D pOPlain, Texture2D pOLitOrFocus, bool pbFocusOver,
+            UWFont pOFont, Color32 pOInk, Action pOBack)
+        {
+            HideBack();
+
+            if (pOFrame == null || pOPlain == null || pOFont == null || pOBack == null)
+                return;
+
+            if (msOBackPlainFrom != pOPlain || msOBackLitFrom != pOLitOrFocus || msOBackPlain == null)
+            {
+                fDrop(ref msOBackPlain);
+                fDrop(ref msOBackLit);
+                msOBackPlain = CoopPortraits.Stretch(pOPlain, BackWidth, pOPlain.height, FrameBorder, "Coop creation Back");
+                msOBackLit = pOLitOrFocus != null ? CoopPortraits.Stretch(pOLitOrFocus, BackWidth, pOLitOrFocus.height, FrameBorder, "Coop creation Back lit") : null;
+                msOBackPlainFrom = pOPlain;
+                msOBackLitFrom = pOLitOrFocus;
+            }
+
+            msOBack = fButton(pOFrame, "Back", piRight - BackWidth, piBottom - msOBackPlain.height, msOBackPlain, msOBackLit, pbFocusOver, pOFont, pOInk, pOBack);
+        }
+
+        private static void fDrop(ref Texture2D pOTexture)
+        {
+            if (pOTexture != null)
+                Object.Destroy(pOTexture);
+
+            pOTexture = null;
+        }
+
+        public static void HideBack()
+        {
+            if (msOBack != null && msOBack.Image != null)
+                Object.Destroy(msOBack.Image.gameObject);
+
+            msOBack = null;
+        }
+
+        // First thing in the creation's Update, the name's page too: true when Back was clicked (and went back).
+        public static bool BackTakesInput()
+        {
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null)
+                return false;
+
+            return fClicked(msOBack);
+        }
+
+        // Next in the creation's Update: true when the input was this one's - a grid is open, or a button was clicked.
         public static bool TakesInput()
         {
             if (msGrid.IsOpen)
@@ -110,22 +219,21 @@ namespace UWCoop
                 return true;
             }
 
-            if (msOButton == null || !msOButton.gameObject.activeInHierarchy)
-                return false;
+            if (msBodyGrid.IsOpen)
+            {
+                msBodyGrid.Tick();
 
-            bool lbOver = UWScreenUi.IsMouseOver(msOButton);
+                return true;
+            }
 
-            if (msOFocus != null)
-                msOFocus.enabled = lbOver;
-            else if (msOLit != null)
-                msOButton.texture = lbOver ? msOLit : msOPlain;
+            // (A button may close the page and with it the list.)
+            foreach (BookButton lOButton in msOButtons.ToArray())
+            {
+                if (fClicked(lOButton))
+                    return true;
+            }
 
-            if (!lbOver || !UWScreenUi.WasLeftClicked())
-                return false;
-
-            Open();
-
-            return true;
+            return false;
         }
 
         // The grid, at the face chosen now (also the test's way in).
@@ -142,8 +250,68 @@ namespace UWCoop
             });
         }
 
-        // Yes at the end of the creation: the chosen face and the race kept with the character's look. A look kept before
-        // under the same name loses an old choice the new character did not make.
+        // The body grid, at the body chosen now (also the test's way in); the figure's look the creation's race.
+        public static void OpenBodies()
+        {
+            if (msOData == null)
+                return;
+
+            msBodyGrid.OpenBodies(msOData, msbSecond, msyBody, fCreationLook(msiRace), msbFemale, pyBody =>
+            {
+                msyBody = pyBody;
+
+                if (msOBodyChanged != null)
+                    msOBodyChanged();
+            });
+        }
+
+        // The body shows on the left page from the portrait page on when one is chosen (the mountain folk's usual one the
+        // figure), not only after the portrait as the original's.
+        // (The left page is drawn before the portrait page's buttons: the race and the sex are the screen's, not ShowButton's.)
+        public static bool BodyChosen(int piRace)
+        {
+            return msyBody != CoopBodies.Usual || piRace == CoopLook.RaceMountainFolk;
+        }
+
+        // The left page's body: the creation's own picture pOPicture(piFirst + the BODIES.GR picture chosen) - the
+        // creation keeps its ten bodies in that order, the men's first - or the figure's picture in a box of pOUsual's
+        // size, its feet at the body's; pOUsual where nothing is chosen. piRace, pbFemale: the creation's now.
+        public static Texture2D LeftPageBody(DataImport pOData, bool pbSecondGame, int piRace, bool pbFemale, Func<int, Texture2D> pOPicture, int piFirst,
+            Texture2D pOUsual)
+        {
+            int liPicture = CoopBodies.PictureOf(msyBody);
+
+            if (liPicture >= 0 && pOPicture != null)
+                return pOPicture(piFirst + liPicture) ?? pOUsual;
+
+            CoopLook lOLook = fCreationLook(piRace);
+
+            if (!CoopBodies.WantsFigure(lOLook) || pOUsual == null || pOData == null)
+                return pOUsual;
+
+            string lsKey = msyBody + "/" + piRace + "/" + pbFemale + "/" + pbSecondGame + "/" + pOUsual.width + "x" + pOUsual.height;
+
+            if (msLeftFigureKey != lsKey)
+            {
+                fDrop(ref msOLeftFigure);
+                msOLeftFigure = CoopBodies.NewFigureTexture(pOData, pbSecondGame, lOLook, pbFemale, pOUsual.width, pOUsual.height);
+                msLeftFigureKey = lsKey;
+            }
+
+            return msOLeftFigure ?? pOUsual;
+        }
+
+        private static CoopLook fCreationLook(int piRace)
+        {
+            return new CoopLook
+            {
+                Race = piRace == CoopLook.RaceMountainFolk ? CoopLook.RaceMountainFolk : CoopLook.RaceHuman,
+                Body = msyBody
+            };
+        }
+
+        // Yes at the end of the creation: the chosen face, the body and the race kept with the character's look. A look
+        // kept before under the same name loses an old choice the new character did not make.
         public static void Keep(string psName, int piRace)
         {
             if (string.IsNullOrEmpty(psName))
@@ -152,15 +320,67 @@ namespace UWCoop
             CoopLook lOLook = CoopLook.Load(psName);
             byte lyRace = piRace == CoopLook.RaceMountainFolk ? CoopLook.RaceMountainFolk : CoopLook.RaceHuman;
 
-            if (lOLook.Race == lyRace && lOLook.PortraitSet == msySet && (msySet == CoopPortraits.SetNone || lOLook.PortraitIndex == msyIndex))
+            if (lOLook.Race == lyRace && lOLook.Body == msyBody && lOLook.PortraitSet == msySet
+                && (msySet == CoopPortraits.SetNone || lOLook.PortraitIndex == msyIndex))
                 return;
 
+            lOLook.Body = msyBody;
             lOLook.PortraitSet = msySet;
             lOLook.PortraitIndex = msyIndex;
             lOLook.Race = lyRace;
             CoopLook.Save(psName, lOLook);
             Debug.Log("[Coop] portraits: " + psName + " keeps " + CoopPortraits.SetName(msySet) + (msySet != CoopPortraits.SetNone ? " " + msyIndex : "")
-                + ", race " + CoopMountainFolk.RaceName(lyRace));
+                + ", body " + CoopBodies.Name(msyBody) + ", race " + CoopMountainFolk.RaceName(lyRace));
+        }
+
+        // ------------------------------------------------------------------ inside
+
+        private static BookButton fButton(RectTransform pOFrame, string psText, int piLeft, int piTop, Texture2D pOPlain, Texture2D pOLitOrFocus,
+            bool pbFocusOver, UWFont pOFont, Color32 pOInk, Action pOChosen)
+        {
+            BookButton lOButton = new BookButton
+            {
+                Image = UWUiKit.CreateRawImageAt(pOFrame, "Coop " + psText, piLeft, piTop),
+                Plain = pOPlain,
+                Lit = pbFocusOver ? null : pOLitOrFocus,
+                Chosen = pOChosen
+            };
+
+            UWScreenUi.SetTexture(lOButton.Image, pOPlain);
+
+            RawImage lOLabel = UWUiKit.CreateRawImageAt((RectTransform)lOButton.Image.transform, psText, 0, (ButtonHeight - pOFont.Height) / 2);
+
+            UWScreenUi.SetText(lOLabel, pOFont, psText, pOInk, pOPlain.width, true);
+
+            if (pbFocusOver && pOLitOrFocus != null)
+            {
+                lOButton.Focus = UWUiKit.CreateRawImageAt((RectTransform)lOButton.Image.transform, "Focus", 0, 0);
+                UWScreenUi.SetTexture(lOButton.Focus, pOLitOrFocus);
+                lOButton.Focus.enabled = false;
+            }
+
+            return lOButton;
+        }
+
+        // Lit under the pointer; a click runs it.
+        private static bool fClicked(BookButton pOButton)
+        {
+            if (pOButton.Image == null || !pOButton.Image.gameObject.activeInHierarchy)
+                return false;
+
+            bool lbOver = UWScreenUi.IsMouseOver(pOButton.Image);
+
+            if (pOButton.Focus != null)
+                pOButton.Focus.enabled = lbOver;
+            else if (pOButton.Lit != null)
+                pOButton.Image.texture = lbOver ? pOButton.Lit : pOButton.Plain;
+
+            if (!lbOver || !UWScreenUi.WasLeftClicked())
+                return false;
+
+            pOButton.Chosen();
+
+            return true;
         }
 
         private static void fShowPreview()
@@ -174,24 +394,20 @@ namespace UWCoop
                 return;
 
             if (msySet != CoopPortraits.SetNone && msOData != null)
-            {
-                UWTexture lOSource = msOData.Textures != null ? msOData.Textures.Find(CoopPortraits.TypeOf(msySet, msbSecond), msyIndex) : null;
-                bool lbHalf = lOSource != null && (lOSource.Width > FrameSize || lOSource.Height > FrameSize);
-
-                msOPreviewTexture = CoopPortraits.Picture(msOData, msbSecond, msySet, msyIndex, lbHalf);
-            }
+                msOPreviewTexture = CoopPortraits.Picture(msOData, msbSecond, msySet, msyIndex, false);
             else if (msiRace == CoopLook.RaceMountainFolk && msOData != null)
-            {
-                // The mountain folk's usual face (at the frame's size in the second game).
-                msOPreviewTexture = CoopMountainFolk.Face(msOData, msbSecond, msbSecond);
-            }
+                msOPreviewTexture = CoopMountainFolk.Face(msOData, msbSecond, false); // the mountain folk's usual face
 
             // No face chosen: no frame either (the body's face is the one the five buttons show).
             msOPreview.enabled = msOPreviewTexture != null;
             UWScreenUi.SetTexture(msOPreviewFace, msOPreviewTexture);
 
             if (msOPreviewTexture != null)
-                UWScreenUi.Place(msOPreviewFace, (FrameSize - msOPreviewTexture.width + 1) / 2, (FrameSize - msOPreviewTexture.height + 1) / 2);
+            {
+                Vector2 lOFrame = ((RectTransform)msOPreview.transform).sizeDelta;
+
+                UWScreenUi.Place(msOPreviewFace, ((int)lOFrame.x - msOPreviewTexture.width + 1) / 2, ((int)lOFrame.y - msOPreviewTexture.height + 1) / 2);
+            }
         }
     }
 }

@@ -617,9 +617,18 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         return mOUi.Classic.GetDragonSprite(piIndex);
     }
 
-    public int FigureBody => mOCharacter.CharIndex;
+    // Co-op: the body chosen in co-op (UWCoop.CoopBodies); the paperdoll follows it before its version is read.
+    public int FigureBody => UWCoop.CoopBodies.PictureFor(mOCharacter.CharIndex);
 
-    public int FigureVersion => mOCharacter.Paperdoll.LookVersion;
+    public int FigureVersion
+    {
+        get
+        {
+            mOCharacter.Paperdoll.Follow();
+
+            return mOCharacter.Paperdoll.LookVersion;
+        }
+    }
 
     public int FigureLegsDrop => mOCharacter.Paperdoll.LegsDrop;
 

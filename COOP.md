@@ -95,21 +95,54 @@ four colour fields and its size; the right page asks:
 - **Reds, Blues, Greens, Greys**: each field of the picture's colours (by hue; colours without saturation are the greys)
   turned towards one of eleven colours, two steps brighter or darker at a time; None leaves the field as it is. As in
   DFU Allies, skin and hair lie in the reds.
-- **Size**: short, average or tall (0.9, 1, 1.1).
+- **Size**: short, average or tall (0.85, 1, 1.15 since 2026-12-08; 0.9 and 1.1 were hard to see): the figure and the
+  view (see "The view" below).
 - **Portrait**: the portrait grid (`CoopPortraitGrid`, per user 2026-12-08): every distinct face of the game - HEADS.GR's
-  ten (the creation's), CHARHEAD.GR's named characters, the creature kinds' (GENHEAD.GR; the second game's GHED.GR) - a
-  picture met before or of one colour left out: 65 in the first game, 103 in the second. Eight a row in the creation's
-  face frames, four rows in sight, a bar at the right; the wheel, the bar, the arrows and Page Up/Down move it, a click or
-  Enter chooses, **Usual** goes back to the body's face, **Back** or Escape changes nothing. The second game's faces
-  (64x70) show at half size in the grid, whole where they are drawn. The character creation has the same grid behind a
-  **Portrait** button beside its five faces (which still choose the body); the face chosen there stands above the button
-  and is kept with the character's look when Yes makes the character (`CoopCreationPortrait`). In the second game the
-  five faces stand about 15 pixels further left to make room.
+  ten (the creation's), the mountain folk's (the first game's GENHEAD.GR mountainmen, right after the player's: in the
+  second game read from the first game's files and doubled to its size, per user "The dwarf portrait isn't in the list
+  of portraits"), CHARHEAD.GR's named characters, the creature kinds' (GENHEAD.GR; the second game's GHED.GR) - a
+  picture met before or of one colour left out. Every face at its own size (per user: "make the portraits show at exact
+  size even if it makes the grid scroll for longer"): the first game's eight a row in the creation's 35x35 frames, four
+  rows in sight; the second game's 64x70 four a row in that frame stretched by its edges, two rows in sight. A bar at the
+  right; the wheel, the bar, the arrows and Page Up/Down move it, a click or Enter chooses, **Usual** goes back to the
+  body's face, **Back** or Escape changes nothing. The character creation has the same grid behind a **Portrait** button
+  beside its five faces (which still choose the body), **Body** and **Done** under it (per user: "there's no button to
+  click that confirms"; Done goes on with the lit face, as a click on it does); the face chosen there stands above the
+  button and is kept with the character's look when Yes makes the character (`CoopCreationPortrait`). In the second game
+  the five faces stand about 15 pixels further left to make room.
+- **Body**: the paperdoll's body (`CoopBodies`, per user 2026-12-08: "a body button that lets you pick from all the
+  paperdoll options"): the ten of BODIES.GR, either sex, or **the figure** - the look's figure standing and facing the
+  viewer, at the creature picture's own size with its feet at the body's, in the look's colours; **Usual** is the save's
+  own body (the mountain folk's usual one is the figure, the mountainman, per user "add the dwarf face-forward sprite as
+  the default paperdoll for the dwarf"). The armour's pictures follow the body's sex; none is drawn over the figure (they
+  are cut for the human body and would hang in the air round it) - what is worn stays worn, and clicks off the paperdoll
+  where it would be drawn. All four paperdolls draw it (both games, classic and modern) and the creation's left page,
+  which shows a chosen body from the portrait page on.
 - **Done** (or L) keeps it, **Cancel** (or Escape on the first page) does not.
 
-The portrait goes with the look (`CoopLook.PortraitSet`/`PortraitIndex`, protocol 20; a look kept before reads as the
-body's face): the game draws it where it draws the player's own face, the conversation of both games
-(`UWConversationLayout.ChosenPortraitType`/`Index`), and the other player's party panel shows it.
+The portrait and the body go with the look (`CoopLook.PortraitSet`/`PortraitIndex`, protocol 20; `CoopLook.Body`,
+protocol 21; a look kept before reads as the body's face and the usual body): the game draws the portrait where it draws
+the player's own face, the conversation of both games (`UWConversationLayout.ChosenPortraitType`/`Index`), and the other
+player's party panel shows it.
+
+**The view** (per user 2026-12-08: "make all human eye heights match the sprite (approx, no need to pixel-match) - same
+for the dwarf"; and "I tried setting my look to a goblin sprite and going short and it didn't match the goblin's
+eyeline OR adjust the height"): the game's view stands 43.75 units up (its eye, 0xA4 = 41, and the view's offset)
+whoever plays: in the first game about 6 below its man's picture's eyes, in the second about level with them. Every
+player's view now stands at about their figure's eyes
+(`CoopEye`): 0.878 of the standing picture's height above its anchor (the first game's man has his eyes 39.5 of 45 rows
+up; the mountainman, whose helmet's horns stand above his head, at the 33 of 40 rows measured), in the units the world draws that picture at, times the size - measured on the
+picture the other player sees, again whenever the look changes, and logged (`[Coop] the view: ...`). The first game's
+man comes out at 49.4 units (a raise of 5.6), the second game's (0x70, 64 rows at 3/4) at 42.1 (1.6 lower), the
+mountainman at 41.25 (2.5 lower than the game's view; in the second
+game, shrunk to its man, 35.5). Never lower than 8 units, never raised by
+more than 24, and never through the ceiling (`UWCoopHooks.EyeRaise`, `UWPlayerTerrain`); the body that walks and
+collides is the game's own.
+
+**Back** (per user 2026-12-08: "Add a 'Back' button to the character generation screen. Currently, you hit Escape and it
+goes all the way back to the start"): in co-op launches the creation keeps every page it turned
+(`UWCharacterGeneration.GoBack`, a snapshot of its state a page), and a short Back button at the right page's foot and
+Escape go one page back; Escape on the first page leaves as before.
 
 ## Mountain folk
 
@@ -130,10 +163,9 @@ goes with the look (`CoopLook.Race`). A mountain man or woman differs in three t
   at 3/4) as it does to the first game's (48 rows at 5/4); the face is doubled into the second game's 64x70. The
   appearance screen can still dress them in any figure and face; Usual goes back to the mountainman's.
 - **The eye**: the standing pictures (32x40 and 35x48, anchored 3 rows above their bottom) have their eyes 32.5 and
-  39.5 rows above the feet, so the mountainman's at 0.823 of the man's. The game's eye (0xA4, 41 units) stands about 8
-  units below its man's picture's eyes in both games; the mountain folk's view keeps that relation to their own
-  figure: 0.823 of the game's eye, 33.7 units, 7.3 lower (`UWCoopHooks.EyeDrop`). Planned: every view at about its
-  picture's eyes (see "Roadmap").
+  39.5 rows above the feet; the picture the view is measured on, the first idle one facing the viewer, stands 40 rows
+  to his helmet's horns, his eyes 33 up. The view stands at the figure's eyes as every player's does (see "The view" under "Appearance").
+- **The paperdoll**: the mountainman standing, facing the viewer (see **Body** under "Appearance").
 
 The colours are worked out on the game's palette (`CoopLook.Recolour`): every colour of the picture goes to the palette
 colour nearest its new one (by the eye's weighting, "redmean"), so the figure stays pixel art in the game's colours and is lit like every other creature in
@@ -172,7 +204,7 @@ Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-co
 the run instead of the saved one, e.g. `0x70,reds=FF2828/60,tall`; nothing is saved), `-coop-lookmenu` (the appearance
 screen is driven through its pages and shot).
 
-Wire protocol version 19 (the greeting carries which of the two games is being played; poses count only when both
+Wire protocol version 21 (19: the greeting carries which of the two games is being played; poses count only when both
 play the same one, and a player who changes game greets again). A pose carries the player's position, facing, level, hit points (now and most), whether a
 weapon is drawn, a flags byte (bit 0: the character is a woman, bit 1: the player is down, bit 2: playing in the
 host's world, bit 3: in a conversation, bit 4: poisoned, bit 5: invisible) and for the party panel the face (HEADS.GR), class, character
@@ -180,7 +212,7 @@ level, mana (now and most) and the object in the weapon hand. `Revive` (no paylo
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
 place; in the second game the record's shared bytes, each as its value and a mask of the bits that changed); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
-client woke in jail; `Look` (19 bytes: figure, four tints, size) is how the sender wants to be seen; `Talked` (both
+client woke in jail; `Look` (23 bytes: figure, four tints, size, portrait set and index, race, body) is how the sender wants to be seen; `Talked` (both
 ways) is a finished conversation: its memory, and what it left in its partner (attitude, goal, target, hit points,
 home, talked-to, ally, hunger, where the script sent it, and its things as 8-byte object records). `Rest` (both ways)
 is party rest: a question (`Ask`), its answer (yes, or why not), the host's night for the client to take over (`Night`:
@@ -227,12 +259,12 @@ Not there yet:
 
 Decided, not built yet:
 
-- **Eyes at the figure's eyes** (per user 2026-12-08: "make all human eye heights match the sprite (approx, no need to
-  pixel-match) - same for the dwarf"). The game's eye (41 units) sits about 8 units below its own man's picture's
-  eyes in both games; raise every human's view to about the picture's eyes (about 49 units), and put the mountain
-  folk's at about their own picture's eyes (0.823 of that, about 40) instead of 0.823 of the game's eye as now (see
-  "Mountain folk"). Approximate; the hook is there already (`UWCoopHooks.EyeDrop`, which would become a signed
-  offset), and a woman's picture is to be measured as well.
+- **Attack animation sync** (per user 2026-12-08: "I noticed I don't animate on the partner's screen when I swing my
+  weapon ... next thing for the roadmap"). The figures have them: the first game's creature animations hold bash, slash
+  and thrust attacks (`UWCritterAnimations.SlotAttackBash`/`Slash`/`Thrust`; also ranged and magic) - the player's
+  three kinds of swing - and the second game's art its attack sequences. The other player's figure (`CoopAvatar`)
+  walks and stands only; a swing (its start, and which kind) would go over the wire and play the figure's matching
+  attack frames once, a spell its magic attack.
 - **Proximity voice chat** (deferred by user 2026-12-08). The port is a Unity game, so DFU Allies' way of doing it
   should mostly carry over.
 
@@ -333,10 +365,17 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 29. The first game's figure in the second game: `UWCritterAtlasBuilder.cs` `Build` gains an overload taking another
    game's animations and a palette (the old one calls it; 12 lines); `UWCritterAnimator.cs` gains
    `CoopInitialiseForeign` (25 lines).
-30. The eye: `UWCoopHooks.cs` gains `EyeDrop`; `UWPlayerTerrain.cs` takes it off the camera's height in both games' paths
-   (1 line each).
+30. The view: `UWCoopHooks.cs` gains `EyeRaise`; `UWPlayerTerrain.cs` adds it to the camera's height in both games'
+   paths through `fCoopEye`, which keeps a raise under the ceiling (1 line each, the helper 12 lines).
 31. `UWConversationScreenUw2.cs`: `CoopForeignPortrait`, a face from outside the game's files, before the chosen
    portrait (15 lines).
+32. Back a page: `UWCharacterGeneration.cs` keeps a snapshot of its state a page turned (`CoopPageBack`, `CanGoBack`,
+   `GoBack`; `Choose` and `SetName` note the page before; about 90 lines); both creation screens go back on Escape
+   (`fPageBack`), show `ShowBack` and let `BackTakesInput` take the click first (about 10 lines each).
+33. The body (`CoopBodies`): `UWPaperdollView.cs` (`Follow`; the body's picture, the sex and the armour's stamp, about
+   20 lines); `UWModernSessionUw1.cs` and `UWModernSessionUw2.cs` (`FigureBody`, the armour's sex, none over a figure,
+   about 10 lines each); `UWModernPanel.cs` (the figure in the body's place, 12 lines); `UWGameScreenUw2.cs`
+   (`fShowBody`, the armour's sex, about 30 lines); both creation screens (the left page's body, 3 lines each).
 
 The mods beside the co-op (the warm light, the game font menus) have their own touch points, in `MODS.md`.
 
@@ -374,12 +413,16 @@ line each; run it after merging a new upstream release.
 kept (`-nographics` left the level's texture arrays unbuilt and the world empty). Every proof is a log line, so every
 scenario runs this way. The shots too (`CoopShot`): with no screen to read, the cameras are drawn into a picture of the
 screen's size and every interface canvas into a second one laid over it, a frame after the shot is asked for, as a
-window's shot is the frame's end picture. `portraits` (the client chooses the first named face at its creation, shot
-`client_creation.png`; in the game the appearance screen's Portrait, the grid at the top and at the bottom shot as
-`client_portraits1/2.png`, the last face, Done: the host must draw the guest's look with that portrait; both games).
-`dwarf` (the client answers the race question Dwarf, shot `client_race.png`, and its creation's attributes must
-carry the change, shot `client_creation.png`; in the game it logs its eye; it stands 2 squares east and both face each
-other: the host must draw it as the mountainman and shoots it; both games).
+window's shot is the frame's end picture. `portraits` (at the portrait page the client first goes back a page through
+the screen's own Back and logs where it landed, then chooses the first named face and the second woman's body - the
+body grid shot open as `client_creationbodies.png`, the page with the body on its left as `client_creation.png`; in the
+game the appearance screen's Portrait, the grid at the top and at the bottom shot as `client_portraits1/2.png`, the last
+face, Body (`client_bodies.png`), the figure, Done, the paperdoll shot as `client_paperdoll.png`: the host must draw
+the guest's look with that portrait; both games). `dwarf` (the client answers the race question Dwarf, shot
+`client_race.png`, and its creation's attributes must carry the change, shot `client_creation.png` with the
+mountainman on the left page; in the game it logs its view and that the paperdoll shows the figure, shot
+`client_paperdoll.png`; it stands 2 squares east and both face each other: the host must draw it as the mountainman
+and shoots it; both games).
 
 Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
 (`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`). v0.30.2 cost three

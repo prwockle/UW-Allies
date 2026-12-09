@@ -22,10 +22,10 @@ namespace UWCoop
     //   blow of 11-12 against 10. Clumsier, less learned, harder hitting: strength +3, dexterity -2, intelligence -1 on the
     //   class's base values (the sum stays the same).
     // - Looks: the usual figure is the first game's mountainman (0x54, the red-bearded one) and the usual face his
-    //   (GENHEAD.GR 0x14, one per creature kind). The second game has neither, so both come from the first game's files
+    //   (GENHEAD.GR 0x16, one per creature kind). The second game has neither, so both come from the first game's files
     //   (its CRIT folder and GENHEAD.GR, beside the second game's in the same GOG installation): the figure's colours onto
     //   the nearest of the second game's palette, the face doubled (34x34 -> the second game's 64x70).
-    // - The eye: the mountainman's eyes stand lower in his picture than the man's; the view drops by as much (EyeFactor).
+    // - The eye: every player sees from about their figure's eyes (CoopEye), so the mountain folk from lower down.
     public static class CoopMountainFolk
     {
         public const string Question = "Choose thy race:";
@@ -42,14 +42,14 @@ namespace UWCoop
         public const int ObjectId = 0x54;
         public const byte FaceIndex = 0x16;
 
-        // THE EYE: the standing pictures (frame 0 of CR33PAGE.N00 and CR32PAGE.N00) are 32x40 and 35x48, each anchored 3
-        // rows above its bottom; the eyes lie in row 35 and row 42 counted up from the bottom row. Above the feet that is
-        // 32.5 and 39.5 rows: the mountainman's eye at 0.823 of the man's. The game's eye (0xA4, 41 of our units) stands
-        // 8 units below its man's picture's eyes (49.4) in both games, so the mountain folk's view keeps the same relation
-        // to their figure: 0.823 of the game's eye, 33.7 units - 7.3 lower.
-        public const float EyeFactor = (35f - 2.5f) / (42f - 2.5f);
+        // The mountain folk's faces in the portrait grid (CoopPortraits.SetMountain): his, then the white-bearded one.
+        public static readonly byte[] FaceIndexes = { FaceIndex, 0x14 };
 
-        public static float EyeDrop => UWWorldScale.EyeHeight * (1f - EyeFactor);
+        // THE EYE (CoopEye): the standing pictures (frame 0 of CR33PAGE.N00 and CR32PAGE.N00) are 32x40 and 35x48, each
+        // anchored 3 rows above its bottom; the eyes lie in row 35 and row 42 counted up from the bottom row - 32.5 and
+        // 39.5 rows above the anchor, 37 and 45 rows: both at 0.878 of the picture's height above it (CoopEye.EyeShare). The
+        // picture CoopEye measures, the first idle one facing the viewer, is 27x41 anchored a row above its bottom, 40 rows
+        // up to the tips of his helmet's horns: his eyes 33 rows up there (CoopEye.MountainmanEyeRows), not 0.878 of it.
 
         // THE FIGURE'S SIZE IN THE SECOND GAME: the first game's man stands 48 rows tall at 5/4 units a row (60 units), the
         // second's (0x70) 69 rows at 3/4 (51.75). The mountainman, drawn at the first game's scale, shrinks by as much, so
@@ -57,8 +57,8 @@ namespace UWCoop
         public static readonly float SecondGameScale = (69f * UWCritterArtUw2.CreaturePixelScale) / (48f * UWSpriteScale.PixelHeight);
 
         // The second game's faces (GHED.GR, HEADS.GR) are 64x70.
-        private const int SecondFaceWidth = 64;
-        private const int SecondFaceHeight = 70;
+        public const int SecondFaceWidth = 64;
+        public const int SecondFaceHeight = 70;
 
         public static bool IsMountainFolk(CoopLook pOLook)
         {
@@ -218,26 +218,35 @@ namespace UWCoop
 
         // ------------------------------------------------------------------ the face
 
-        private static byte[] myFirstFace;
-        private static int miFirstFaceWidth;
-        private static int miFirstFaceHeight;
+        private sealed class FirstFace
+        {
+            public byte[] Rgba;
+            public int Width;
+            public int Height;
+        }
 
-        // The mountainman's face: the first game's own picture there; in the second game the first game's, doubled to the
-        // second game's face size (half: as the portrait grid shows the second game's, about the first game's size). Null
-        // when the first game's files cannot be read.
-        public static Texture2D Face(DataImport pOData, bool pbSecondGame, bool pbHalf)
+        private static readonly Dictionary<int, FirstFace> msOFirstFaces = new Dictionary<int, FirstFace>();
+        private static List<UWTexture> msOFirstGenheads;
+        private static bool msbFirstGenheadsTried;
+
+        // A mountainman's face (piIndex: GENHEAD.GR, FaceIndex his): the first game's own picture there; in the second
+        // game the first game's, doubled to the second game's face size (half: about the first game's size, as the party
+        // panel shows faces). Null when the first game's files cannot be read.
+        public static Texture2D Face(DataImport pOData, bool pbSecondGame, bool pbHalf, int piIndex = FaceIndex)
         {
             if (!pbSecondGame)
-                return CoopPortraits.Picture(pOData, false, CoopPortraits.SetGeneric, FaceIndex, pbHalf);
+                return CoopPortraits.Picture(pOData, false, CoopPortraits.SetGeneric, (byte)piIndex, pbHalf);
 
-            if (!fReadFirstFace())
+            FirstFace lOFace = fReadFirstFace(piIndex);
+
+            if (lOFace == null)
                 return null;
 
             int liScale = pbHalf ? 1 : 2;
             int liWidth = pbHalf ? SecondFaceWidth / 2 : SecondFaceWidth;
             int liHeight = pbHalf ? SecondFaceHeight / 2 : SecondFaceHeight;
-            int liFromWidth = miFirstFaceWidth * liScale;
-            int liFromHeight = miFirstFaceHeight * liScale;
+            int liFromWidth = lOFace.Width * liScale;
+            int liFromHeight = lOFace.Height * liScale;
             int liLeft = (liFromWidth - liWidth) / 2;
             int liBottom = (liFromHeight - liHeight) / 2;
             byte[] lyRgba = new byte[liWidth * liHeight * UWUploadPixels.BytesPerPixel];
@@ -245,57 +254,69 @@ namespace UWCoop
             // Scaled whole, then cut or stretched at the edges to the second game's frame (the edge rows repeat).
             for (int liY = 0; liY < liHeight; liY++)
             {
-                int liSourceY = Mathf.Clamp((liY + liBottom) / liScale, 0, miFirstFaceHeight - 1);
+                int liSourceY = Mathf.Clamp((liY + liBottom) / liScale, 0, lOFace.Height - 1);
 
                 for (int liX = 0; liX < liWidth; liX++)
                 {
-                    int liSourceX = Mathf.Clamp((liX + liLeft) / liScale, 0, miFirstFaceWidth - 1);
+                    int liSourceX = Mathf.Clamp((liX + liLeft) / liScale, 0, lOFace.Width - 1);
 
-                    Array.Copy(myFirstFace, ((liSourceY * miFirstFaceWidth) + liSourceX) * UWUploadPixels.BytesPerPixel,
+                    Array.Copy(lOFace.Rgba, ((liSourceY * lOFace.Width) + liSourceX) * UWUploadPixels.BytesPerPixel,
                         lyRgba, ((liY * liWidth) + liX) * UWUploadPixels.BytesPerPixel, UWUploadPixels.BytesPerPixel);
                 }
             }
 
             return UWTextureFactory.Upload(lyRgba, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Clamp,
-                "Coop mountain folk face" + (pbHalf ? " half" : string.Empty));
+                "Coop mountain folk face " + piIndex + (pbHalf ? " half" : string.Empty));
         }
 
-        private static bool fReadFirstFace()
+        // The face can be read from the first game's files (for the second game's portrait grid).
+        public static bool HasFirstGameFace(int piIndex)
         {
-            if (myFirstFace != null)
-                return true;
+            return fReadFirstFace(piIndex) != null;
+        }
 
-            string lsData = FirstGameDataPath();
-            UWPalettes lOPalettes = fFirstPalettes();
+        private static FirstFace fReadFirstFace(int piIndex)
+        {
+            if (msOFirstFaces.TryGetValue(piIndex, out FirstFace lOKnown))
+                return lOKnown;
 
-            if (lsData == null || lOPalettes == null)
-                return false;
-
-            string lsFile = Path.Combine(lsData, "GENHEAD.GR");
-
-            if (!File.Exists(lsFile))
-                return false;
-
-            try
+            if (!msbFirstGenheadsTried)
             {
-                List<UWTexture> lOFaces = UWTextures.ReadImageFile(File.ReadAllBytes(lsFile), "GENHEAD.GR", lOPalettes, 0, UWTexture.TextureTypes.GENHEAD);
-                UWTexture lOFace = FaceIndex < lOFaces.Count ? lOFaces[FaceIndex] : null;
+                msbFirstGenheadsTried = true;
 
-                if (lOFace == null || lOFace.Width <= 0 || lOFace.Height <= 0 || lOFace.PaletteIndices == null)
-                    return false;
+                string lsData = FirstGameDataPath();
+                UWPalettes lOPalettes = fFirstPalettes();
+                string lsFile = lsData != null ? Path.Combine(lsData, "GENHEAD.GR") : null;
 
-                myFirstFace = UWUploadPixels.FromTextureWhole(lOFace, UWColourVision.Filter, false);
-                miFirstFaceWidth = lOFace.Width;
-                miFirstFaceHeight = lOFace.Height;
-
-                return true;
+                if (lsFile != null && lOPalettes != null && File.Exists(lsFile))
+                {
+                    try
+                    {
+                        msOFirstGenheads = UWTextures.ReadImageFile(File.ReadAllBytes(lsFile), "GENHEAD.GR", lOPalettes, 0, UWTexture.TextureTypes.GENHEAD);
+                    }
+                    catch (Exception lOProblem)
+                    {
+                        Debug.LogWarning("[Coop] mountain folk: the first game's faces could not be read: " + lOProblem.Message);
+                    }
+                }
             }
-            catch (Exception lOProblem)
+
+            UWTexture lOPicture = msOFirstGenheads != null && piIndex >= 0 && piIndex < msOFirstGenheads.Count ? msOFirstGenheads[piIndex] : null;
+            FirstFace lOFace = null;
+
+            if (lOPicture != null && lOPicture.Width > 0 && lOPicture.Height > 0 && lOPicture.PaletteIndices != null)
             {
-                Debug.LogWarning("[Coop] mountain folk: the first game's face could not be read: " + lOProblem.Message);
-
-                return false;
+                lOFace = new FirstFace
+                {
+                    Rgba = UWUploadPixels.FromTextureWhole(lOPicture, UWColourVision.Filter, false),
+                    Width = lOPicture.Width,
+                    Height = lOPicture.Height
+                };
             }
+
+            msOFirstFaces[piIndex] = lOFace;
+
+            return lOFace;
         }
     }
 }

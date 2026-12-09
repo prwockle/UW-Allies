@@ -523,6 +523,18 @@ namespace UWCoop
                         continue;
                     }
 
+                    // -coop-portraits: once, back a page from the portrait page through the screen's own Back (fPageBack, as the
+                    // button and Escape do); the page before comes again and is answered anew below.
+                    if (mOOptions.Portraits && leStage == UWCharacterGeneration.Stage.Portrait && msWentBack == null)
+                    {
+                        object lOBack = lOType.GetMethod("fPageBack", leFlags)?.Invoke(lOScreen, null);
+
+                        msWentBack = lOBack is bool lbBack && lbBack && lOGeneration.CurrentStage < leStage ? "to " + lOGeneration.CurrentStage : "FAILED";
+                        Debug.Log("[Coop] scenario: portraits: back a page from the portrait page: " + msWentBack);
+
+                        continue;
+                    }
+
                     if (mOOptions.Portraits && leStage == UWCharacterGeneration.Stage.Portrait)
                         fCreationPortrait();
 
@@ -2806,6 +2818,7 @@ namespace UWCoop
         private int miPortraitStep = -1;
         private float mfNextPortraitStep;
         private string msCreationPortrait = "none";
+        private string msWentBack;
 
         private bool mbDwarfEyeLogged;
 
@@ -2823,8 +2836,9 @@ namespace UWCoop
                 ? "camera " + (lOCamera.transform.position.y - lOCamera.transform.parent.position.y).ToString("F2") + " above the body's origin"
                 : "no camera";
 
-            Debug.Log("[Coop] scenario: dwarf: plays as " + mOSession.LocalLook.Describe() + "; eye drop " + UWCoopHooks.EyeDrop.ToString("F2")
-                + " of the game's " + UWWorldScale.EyeHeight.ToString("F2") + " (" + (CoopMountainFolk.EyeFactor * 100f).ToString("F1") + " %), " + lsCamera);
+            Debug.Log("[Coop] scenario: dwarf: plays as " + mOSession.LocalLook.Describe() + "; eye raise " + UWCoopHooks.EyeRaise.ToString("F2")
+                + " on the game's view " + CoopEye.GameView.ToString("F2") + ", " + lsCamera + "; the paperdoll shows the figure " + CoopBodies.ShowsFigure);
+            fNamedShot("paperdoll");
         }
 
         // -coop-dwarf at the portrait question: the class's base values with the race's change under the dealt values,
@@ -2872,6 +2886,17 @@ namespace UWCoop
             lOGrid.LightFace(Mathf.Max(0, lsFaces.FindIndex(psFace => psFace.StartsWith("named"))));
             lOGrid.ChooseLit();
             msCreationPortrait = CoopPortraits.SetName(CoopCreationPortrait.ChosenSet) + " " + CoopCreationPortrait.ChosenIndex;
+
+            // The body grid (the second woman's body, whatever the sex): its shot open, the left page's after.
+            CoopCreationPortrait.OpenBodies();
+
+            CoopPortraitGrid lOBodies = CoopCreationPortrait.BodyGrid;
+            List<string> lsBodies = lOBodies.Describe();
+
+            lOBodies.LightFace(Mathf.Max(0, lsBodies.IndexOf("body woman 2")));
+            fNamedShot("creationbodies", true);
+            lOBodies.ChooseLit();
+            msCreationPortrait += ", body " + CoopBodies.Name(CoopCreationPortrait.ChosenBody) + " of " + lsBodies.Count + " bodies";
             fNamedShot("creation", true);
             Debug.Log("[Coop] scenario: portraits: at the creation chose " + msCreationPortrait + " of " + lsFaces.Count + " faces");
         }
@@ -2900,7 +2925,7 @@ namespace UWCoop
             CoopLookScreen lOScreen = mOSession.LookScreen;
             CoopPortraitGrid lOGrid = lOScreen.Portraits;
 
-            if (!lOScreen.IsOpen && miPortraitStep < 4)
+            if (!lOScreen.IsOpen && miPortraitStep < 6)
             {
                 Debug.Log("[Coop] scenario: portraits: appearance screen closed before step " + miPortraitStep);
                 miPortraitStep = 99;
@@ -2923,13 +2948,25 @@ namespace UWCoop
                     lOGrid.ChooseLit();
                     break;
                 case 3:
+                    lOScreen.Press("Body");
+                    fNamedShot("bodies");
+                    break;
+                case 4:
+                    lOScreen.Bodies.LightFace(lOScreen.Bodies.FaceCount - 1);
+                    lOScreen.Bodies.ChooseLit();
+                    break;
+                case 5:
                     lOScreen.Press("Done");
+                    break;
+                case 6:
+                    fNamedShot("paperdoll");
                     break;
                 default:
                     miPortraitStep = 99;
-                    Debug.Log("[Coop] scenario: portraits: creation " + msCreationPortrait + "; in the game " + lOGrid.FaceCount + " faces in "
+                    Debug.Log("[Coop] scenario: portraits: creation " + msCreationPortrait + "; back a page " + (msWentBack ?? "not tried") + "; in the game " + lOGrid.FaceCount + " faces in "
                         + lOGrid.Rows + " rows, scrolled to row " + lOGrid.TopRow + ", kept " + mOSession.LocalLook.Describe()
-                        + "; the conversation's face " + UWConversationLayout.ChosenPortraitType + " " + UWConversationLayout.ChosenPortraitIndex);
+                        + "; the conversation's face " + UWConversationLayout.ChosenPortraitType + " " + UWConversationLayout.ChosenPortraitIndex
+                        + "; the paperdoll shows the figure " + CoopBodies.ShowsFigure);
                     break;
             }
         }

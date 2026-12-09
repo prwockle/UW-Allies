@@ -509,7 +509,7 @@ public class UWPlayerTerrain : MonoBehaviour
         Vector3 lOLocal = mOCamera.localPosition;
         mfAppliedExtraUw1 = mfAppliedCameraOffset + lfHeadBob + fGetLevitationBob() + (mOSwimView.HeightEighths * SwimCounterWorldUnit);
         lOLocal.x = UWWorldScale.ViewOffsetAcross;
-        lOLocal.y = mfBaseCameraLocalY - UWCoopHooks.EyeDrop + mfAppliedExtraUw1 + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch)); // Co-op: the eye's drop
+        lOLocal.y = fCoopEye(mfBaseCameraLocalY + mfAppliedExtraUw1 + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch))); // Co-op: the figure's eyes
         lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
 
         mOCamera.localPosition = lOLocal;
@@ -587,6 +587,24 @@ public class UWPlayerTerrain : MonoBehaviour
     /// so far - its water, lava and swim view are phase 4 (Update). Added to the camera's height as a change from
     /// the last frame, so the eye the session set stays as it is.
     /// </summary>
+    /// <summary>Co-op: room kept between a raised view and the flat ceiling (UWWorldScale.CeilingHeight).</summary>
+    private const float CoopCeilingRoom = 3f;
+
+    /// <summary>Co-op: the camera's height moved to the player's figure's eyes (UWCoopHooks.EyeRaise, per user 2026-12-08);
+    /// lowered always, raised never closer to the ceiling than CoopCeilingRoom - in a low passage a tall figure's view
+    /// stays where the game's own would.</summary>
+    private float fCoopEye(float pfLocalY)
+    {
+        float lfRaise = UWCoopHooks.EyeRaise;
+
+        if (lfRaise <= 0f || mOCamera == null || mOCamera.parent == null)
+            return pfLocalY + lfRaise;
+
+        float lfRoom = UWWorldScale.CeilingHeight - CoopCeilingRoom - (mOCamera.parent.position.y + pfLocalY);
+
+        return pfLocalY + Mathf.Clamp(lfRaise, 0f, Mathf.Max(0f, lfRoom));
+    }
+
     private void fUpdateViewBobUw2()
     {
         if (mOCamera == null)
@@ -601,11 +619,11 @@ public class UWPlayerTerrain : MonoBehaviour
         // turned with the pitch; fUpdateOriginalSwimView) had never reached this path, which only added the bob to the
         // camera where the scene put it. Now it is set as there, the bob on top.
         float lfPitch = mOCamera.localEulerAngles.x * Mathf.Deg2Rad;
-        float lfBase = (mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mfBaseCameraLocalY) - UWCoopHooks.EyeDrop; // Co-op: the eye's drop
+        float lfBase = mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mfBaseCameraLocalY;
         Vector3 lOLocal = mOCamera.localPosition;
 
         lOLocal.x = UWWorldScale.ViewOffsetAcross;
-        lOLocal.y = lfBase + lfBob + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch));
+        lOLocal.y = fCoopEye(lfBase + lfBob + (UWWorldScale.ViewOffsetUp * Mathf.Cos(lfPitch))); // Co-op: the figure's eyes
         lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
         mOCamera.localPosition = lOLocal;
         mfAppliedBobUw2 = lfBob;

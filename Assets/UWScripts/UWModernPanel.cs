@@ -880,11 +880,23 @@ public class UWModernPanel : UWModernDockedPanel
             // Built anew when the body, the armour (UWPaperdollView.LookVersion) or the colour
             // help changed (per user 2026-10-19: the paperdoll did not follow the colour filter;
             // the key was the pieces alone, built as a string every frame).
-            UWArtStamp lOFigureStamp = UWVersionedTexture.Colours(lOArt.FigureBody, lOArt.FigureVersion);
+            // Co-op: and when the body chosen in co-op changed (UWCoop.CoopBodies).
+            UWArtStamp lOFigureStamp = UWVersionedTexture.Colours(lOArt.FigureBody, lOArt.FigureVersion, UWCoop.CoopBodies.Version);
 
             if (!mOFreeBody.IsCurrent(lOFigureStamp))
             {
                 UWTextures lOTextures = fData().Textures;
+
+                // Co-op: a figure's picture where the body stands, no armour over it (UWCoop.CoopBodies).
+                Texture2D lOCoopFigure = UWCoop.CoopBodies.NewFreeFigure(lOTextures, lOArt.FigureBody, UWModernUi.Filter, out Vector2Int lOCoopAt);
+
+                if (lOCoopFigure != null)
+                {
+                    mOFreeBodyAt = lOCoopAt;
+                    mOFreeBody.Set(lOFigureStamp, lOCoopFigure);
+                }
+                else
+                {
                 UWTexture[] lOPieces =
                 {
                     lOArt.FigureSource(UWModernFigurePiece.Helmet), lOArt.FigureSource(UWModernFigurePiece.Gloves), lOArt.FigureSource(UWModernFigurePiece.Legs),
@@ -898,6 +910,7 @@ public class UWModernPanel : UWModernDockedPanel
                         fArmourAt(lOGeometry, UWPaperdollGeometry.Legs) + new Vector2Int(0, lOArt.FigureLegsDrop),
                         fArmourAt(lOGeometry, UWPaperdollGeometry.Chest), fArmourAt(lOGeometry, UWPaperdollGeometry.Boots)
                     }, UWModernUi.Filter, out mOFreeBodyAt));
+                }
             }
 
             fPlaceOnPage(mOArmour[0], mOFreeBody.Texture, mOFreeBodyAt);

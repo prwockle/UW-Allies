@@ -53,9 +53,12 @@ namespace UWCoop
         public const byte SizeTall = 2;
         public static readonly string[] SizeNames = { "Short", "Average", "Tall" };
 
+        // The figure's size and with it the view's height (CoopEye). A tenth either way until 2026-12-08, when the user
+        // found that the size "doesn't change your height at all" (the view did not follow it then, and the figure's
+        // tenth was hard to see): now 15 %.
         public static float SizeFactor(byte pySize)
         {
-            return pySize == SizeShort ? 0.9f : pySize == SizeTall ? 1.1f : 1f;
+            return pySize == SizeShort ? 0.85f : pySize == SizeTall ? 1.15f : 1f;
         }
 
         // 0: the usual man or woman of the game (DefaultObjectId).
@@ -74,10 +77,16 @@ namespace UWCoop
         public const byte RaceHuman = 0;
         public const byte RaceMountainFolk = 1;
 
+        // The paperdoll's body (CoopBodies, 2026-12-08): CoopBodies.Usual, a BODIES.GR picture + 1, or CoopBodies.Figure.
+        public byte Body;
+
         // A record kept before the portrait (the file's older lines) is this long; it reads as the body's face.
         private const int BytesBeforePortrait = 2 + (FieldCount * 4) + 1;
 
-        public const int Bytes = BytesBeforePortrait + 3;
+        // ... and one kept before the body (2026-12-08) three bytes longer: it reads as the usual body.
+        private const int BytesBeforeBody = BytesBeforePortrait + 3;
+
+        public const int Bytes = BytesBeforeBody + 1;
 
         // The stand-in figures when nothing is chosen: the original has no picture of the player. First game: object
         // 0x7F "adventurer" (the game's own name for the player's object), a bearded man in chain mail, and 0x5D
@@ -90,7 +99,8 @@ namespace UWCoop
 
         public CoopLook Copy()
         {
-            CoopLook lOCopy = new CoopLook { ObjectId = ObjectId, Size = Size, PortraitSet = PortraitSet, PortraitIndex = PortraitIndex, Race = Race };
+            CoopLook lOCopy = new CoopLook { ObjectId = ObjectId, Size = Size, PortraitSet = PortraitSet, PortraitIndex = PortraitIndex, Race = Race,
+                Body = Body };
 
             for (int liAt = 0; liAt < FieldCount; liAt++)
                 lOCopy.Tints[liAt] = Tints[liAt];
@@ -101,7 +111,7 @@ namespace UWCoop
         public bool Same(CoopLook pOOther)
         {
             if (pOOther == null || pOOther.ObjectId != ObjectId || pOOther.Size != Size || pOOther.PortraitSet != PortraitSet
-                || pOOther.PortraitIndex != PortraitIndex || pOOther.Race != Race)
+                || pOOther.PortraitIndex != PortraitIndex || pOOther.Race != Race || pOOther.Body != Body)
                 return false;
 
             for (int liAt = 0; liAt < FieldCount; liAt++)
@@ -174,6 +184,7 @@ namespace UWCoop
             pyData[piAt + BytesBeforePortrait] = PortraitSet;
             pyData[piAt + BytesBeforePortrait + 1] = PortraitIndex;
             pyData[piAt + BytesBeforePortrait + 2] = Race;
+            pyData[piAt + BytesBeforeBody] = Body;
         }
 
         public static CoopLook Read(byte[] pyData, int piAt)
@@ -194,12 +205,15 @@ namespace UWCoop
 
             lOLook.Size = lySize > SizeTall ? SizeAverage : lySize;
 
-            if (pyData.Length >= piAt + Bytes)
+            if (pyData.Length >= piAt + BytesBeforeBody)
             {
-                lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetGeneric ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
+                lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetMountain ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
                 lOLook.PortraitIndex = pyData[piAt + BytesBeforePortrait + 1];
                 lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceMountainFolk ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
             }
+
+            if (pyData.Length >= piAt + Bytes)
+                lOLook.Body = pyData[piAt + BytesBeforeBody] > CoopBodies.Figure ? CoopBodies.Usual : pyData[piAt + BytesBeforeBody];
 
             return lOLook;
         }
@@ -225,6 +239,9 @@ namespace UWCoop
 
             if (Race == RaceMountainFolk)
                 lOText.Append(", mountain folk");
+
+            if (Body != CoopBodies.Usual)
+                lOText.Append(", body ").Append(CoopBodies.Name(Body));
 
             return lOText.ToString();
         }

@@ -16,6 +16,9 @@ namespace UWCoop
     //   player   HEADS.GR    the ten faces of the character creation (five a sex)
     //   named    CHARHEAD.GR the characters with a face of their own (first game 28, second game 81 distinct pictures)
     //   generic  GENHEAD.GR, second game GHED.GR: the faces of creature kinds (first game 29, second game 16 distinct)
+    //   mountain the first game's GENHEAD.GR mountainmen (CoopMountainFolk.FaceIndexes), right after the player's in both
+    //            games: in the second game the only way to them (read from the first game's files, doubled to its
+    //            size; per user 2026-12-08 "The dwarf portrait isn't in the list"), in the first game GENHEAD's own
     // A picture met before is left out (the files repeat a face for kin creatures), as is a picture of one colour.
     // The chosen face goes where the game draws the player's own (the conversation, UWConversationLayout.Chosen...) and
     // into the party panel, the other player's too (CoopLook.PortraitSet/PortraitIndex).
@@ -25,6 +28,7 @@ namespace UWCoop
         public const byte SetPlayer = 1;
         public const byte SetNamed = 2;
         public const byte SetGeneric = 3;
+        public const byte SetMountain = 4; // the first game's GENHEAD index; the last set
 
         public struct Face
         {
@@ -32,16 +36,26 @@ namespace UWCoop
             public byte Index;
         }
 
+        // The game's own file of a set; the mountain folk's is the first game's GENHEAD.GR (in the second game not among
+        // its own files: CoopMountainFolk.Face reads it).
         public static UWTexture.TextureTypes TypeOf(byte pySet, bool pbSecondGame)
         {
             return pySet == SetNamed ? UWTexture.TextureTypes.CHARHEAD
                 : pySet == SetGeneric ? (pbSecondGame ? UWTexture.TextureTypes.GHED : UWTexture.TextureTypes.GENHEAD)
+                : pySet == SetMountain ? UWTexture.TextureTypes.GENHEAD
                 : UWTexture.TextureTypes.HEADS;
+        }
+
+        // In the game's own files (UWConversationLayout.ChosenPortrait... can draw it): all but the second game's mountain folk.
+        public static bool InOwnFiles(byte pySet, bool pbSecondGame)
+        {
+            return pySet != SetNone && !(pySet == SetMountain && pbSecondGame);
         }
 
         public static string SetName(byte pySet)
         {
-            return pySet == SetPlayer ? "player" : pySet == SetNamed ? "named" : pySet == SetGeneric ? "generic" : "the body's";
+            return pySet == SetPlayer ? "player" : pySet == SetNamed ? "named" : pySet == SetGeneric ? "generic"
+                : pySet == SetMountain ? "mountain folk" : "the body's";
         }
 
         public static List<Face> All(DataImport pOData, bool pbSecondGame)
@@ -52,16 +66,37 @@ namespace UWCoop
             if (pOData == null || pOData.Textures == null)
                 return lOFaces;
 
-            foreach (byte lySet in new[] { SetPlayer, SetNamed, SetGeneric })
+            foreach (byte lySet in new[] { SetPlayer, SetMountain, SetNamed, SetGeneric })
             {
+                // The mountain folk's faces, in the second game from the first game's files (none without them).
+                if (lySet == SetMountain && pbSecondGame)
+                {
+                    foreach (byte lyIndex in CoopMountainFolk.FaceIndexes)
+                    {
+                        if (CoopMountainFolk.HasFirstGameFace(lyIndex))
+                            lOFaces.Add(new Face { Set = SetMountain, Index = lyIndex });
+                    }
+
+                    continue;
+                }
+
                 UWTexture.TextureTypes leType = TypeOf(lySet, pbSecondGame);
 
-                for (int liIndex = 0; liIndex < 256; liIndex++)
+                // (The first game's mountain folk: only theirs from GENHEAD, which the generic set then skips as seen.)
+                int liCount = lySet == SetMountain ? CoopMountainFolk.FaceIndexes.Length : 256;
+
+                for (int liAt = 0; liAt < liCount; liAt++)
                 {
+                    int liIndex = lySet == SetMountain ? CoopMountainFolk.FaceIndexes[liAt] : liAt;
                     UWTexture lOPicture = pOData.Textures.Find(leType, liIndex);
 
                     if (lOPicture == null)
+                    {
+                        if (lySet == SetMountain)
+                            continue;
+
                         break;
+                    }
 
                     if (lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0
                         || fOneColour(lOPicture.PaletteIndices) || !lOSeen.Add(fHash(lOPicture)))
@@ -75,9 +110,12 @@ namespace UWCoop
         }
 
         // The face opaque, as the conversation draws it; null where the picture is missing. pbHalf: every second pixel
-        // of every second row (the second game's faces are 64x70, the grid's frames 35x35).
+        // of every second row (the second game's faces are 64x70; the party panel's are small).
         public static Texture2D Picture(DataImport pOData, bool pbSecondGame, byte pySet, byte pyIndex, bool pbHalf)
         {
+            if (pySet == SetMountain && pbSecondGame)
+                return CoopMountainFolk.Face(pOData, true, pbHalf, pyIndex);
+
             UWTexture lOPicture = pOData != null && pOData.Textures != null ? pOData.Textures.Find(TypeOf(pySet, pbSecondGame), pyIndex) : null;
 
             if (lOPicture == null || lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
@@ -124,6 +162,63 @@ namespace UWCoop
             return true;
         }
 
+        // A face's size as Picture draws it whole (zero where it is missing).
+        public static Vector2Int SizeOf(DataImport pOData, bool pbSecondGame, Face pOFace)
+        {
+            if (pOFace.Set == SetMountain && pbSecondGame)
+                return new Vector2Int(CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight);
+
+            UWTexture lOPicture = pOData != null && pOData.Textures != null ? pOData.Textures.Find(TypeOf(pOFace.Set, pbSecondGame), pOFace.Index) : null;
+
+            return lOPicture != null && !lOPicture.IsEmptyEntry ? new Vector2Int(lOPicture.Width, lOPicture.Height) : Vector2Int.zero;
+        }
+
+        // A frame stretched by its edges to another size (nine pieces: the corners as they are, the edges and the middle
+        // repeated) - the creation's 35x35 frames around the second game's 64x70 faces, which they were not made for.
+        public static Texture2D Stretch(Texture2D pOSource, int piWidth, int piHeight, int piBorder, string psName)
+        {
+            if (pOSource == null || piWidth <= 0 || piHeight <= 0)
+                return null;
+
+            int liWidth = pOSource.width;
+            int liHeight = pOSource.height;
+            Color32[] lyFrom = pOSource.GetPixels32();
+            Color32[] lyTo = new Color32[piWidth * piHeight];
+
+            for (int liY = 0; liY < piHeight; liY++)
+            {
+                int liFromRow = fStretchedAt(liY, piHeight, liHeight, piBorder) * liWidth;
+
+                for (int liX = 0; liX < piWidth; liX++)
+                    lyTo[(liY * piWidth) + liX] = lyFrom[liFromRow + fStretchedAt(liX, piWidth, liWidth, piBorder)];
+            }
+
+            Texture2D lOTexture = new Texture2D(piWidth, piHeight, TextureFormat.RGBA32, false)
+            {
+                name = psName,
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            lOTexture.SetPixels32(lyTo);
+            lOTexture.Apply();
+
+            return lOTexture;
+        }
+
+        private static int fStretchedAt(int piAt, int piTo, int piFrom, int piBorder)
+        {
+            int liBorder = Mathf.Min(piBorder, piFrom / 2);
+
+            if (piAt < liBorder)
+                return piAt;
+
+            if (piAt >= piTo - liBorder)
+                return piFrom - (piTo - piAt);
+
+            return liBorder + ((piAt - liBorder) % Mathf.Max(1, piFrom - (2 * liBorder)));
+        }
+
         private static ulong fHash(UWTexture pOPicture)
         {
             ulong luHash = 14695981039346656037UL ^ (ulong)((pOPicture.Width << 16) | pOPicture.Height);
@@ -137,24 +232,34 @@ namespace UWCoop
 
     // The grid: over whatever opened it (the character creation, the appearance screen), the screen darkened, the
     // faces in the creation's own frames (CHRBTNS.GR 3; under the pointer the first game lays its focus frame 5 over
-    // it, the second swaps in its lit frame 4), eight a row, four rows in sight, a bar at the right that shows and moves
-    // the rows in sight. The wheel, the bar, the arrows, Page Up/Down move it; a click or Enter chooses a face, Usual goes
-    // back to the body's own face, Back or Escape leaves without a change. Drawn on the classic 320x200 screen in the
-    // creation's font and ink.
+    // it, the second swaps in its lit frame 4), a bar at the right that shows and moves the rows in sight. Every face at
+    // its own size, never shrunk (per user 2026-12-08: shrunk "resulting in some really crunched pixel art ... exact size
+    // even if it makes the grid scroll for longer"): the first game's 34x34 faces eight a row, four rows in sight; the
+    // second game's 64x70 four a row, two rows in sight, in the frame stretched by its edges. The wheel, the bar, the
+    // arrows, Page Up/Down move it; a click or Enter chooses a face, Usual goes back to the body's own face, Back or Escape
+    // leaves without a change. Drawn on the classic 320x200 screen in the creation's font and ink.
     public sealed class CoopPortraitGrid
     {
         private const int SortingOrder = UWUiSorting.CharacterCreation + 2;
 
-        private const int Columns = 8;
-        private const int RowsInSight = 4;
-        private const int Pitch = 36;
-        private const int FrameSize = 35;
-        private const int GridLeft = 11;
+        // The layout, from the biggest face (fLayOut): the creation's own 35x35 frame where the faces fit it.
+        private const int SmallFrame = 35;
+        private const int FrameBorder = 3;
+        private const int MaxColumns = 8;
+        private const int MaxRowsInSight = 4;
         private const int GridTop = 17;
-        private const int BarLeft = GridLeft + (Columns * Pitch) + 3;
         private const int BarWidth = 5;
-        private const int BarHeight = (RowsInSight * Pitch) - 1;
-        private const int ButtonsTop = GridTop + (RowsInSight * Pitch) + 8;
+        private const int BarGap = 3;
+        private int miColumns = MaxColumns;
+        private int miRowsInSight = MaxRowsInSight;
+        private int miFrameWidth = SmallFrame;
+        private int miFrameHeight = SmallFrame;
+        private int miPitchX = SmallFrame + 1;
+        private int miPitchY = SmallFrame + 1;
+        private int miGridLeft = 11;
+        private int BarLeft => miGridLeft + (miColumns * miPitchX) + BarGap;
+        private int BarHeight => (miRowsInSight * miPitchY) - 1;
+        private int ButtonsTop => GridTop + (miRowsInSight * miPitchY) + 8;
         private const int ButtonWidth = 67;
         private const int ButtonHeight = 16;
         private const int FrameImage = 3;
@@ -202,13 +307,53 @@ namespace UWCoop
 
         public int FaceCount => mOList.Count;
         public int TopRow => miTopRow;
-        public int Rows => (mOList.Count + Columns - 1) / Columns;
+        public int Rows => (mOList.Count + miColumns - 1) / miColumns;
+
+        // The bodies instead of the faces (OpenBodies): their pictures from CoopBodies, the figure's in the look's colours.
+        private bool mbBodies;
+        private CoopLook mOBodyLook;
+        private bool mbBodyFemale;
+        private string msTitle = "Choose a portrait";
+        private string msShownTitle;
 
         // pyAtSet/pyAtIndex: the face chosen now (lit and in sight); pOChosen: the choice (SetNone for Usual).
         public void Open(DataImport pOData, bool pbSecondGame, byte pyAtSet, byte pyAtIndex, Action<byte, byte> pOChosen)
         {
             if (IsOpen || pOData == null)
                 return;
+
+            mbBodies = false;
+            msTitle = "Choose a portrait";
+            fOpen(pOData, pbSecondGame, pyAtSet, pyAtIndex, pOChosen);
+        }
+
+        // The paperdoll's bodies (CoopBodies, per user 2026-12-08 "a body button that lets you pick from all the paperdoll
+        // options"): pyAtBody the one chosen now, pOLook / pbFemale the figure's look; pOChosen the choice (CoopBodies.Usual
+        // for Usual).
+        public void OpenBodies(DataImport pOData, bool pbSecondGame, byte pyAtBody, CoopLook pOLook, bool pbFemale, Action<byte> pOChosen)
+        {
+            if (IsOpen || pOData == null)
+                return;
+
+            // The figure's picture follows the look: built again.
+            int liFigureKey = (CoopBodies.GridSet << 8) | CoopBodies.Figure;
+
+            if (mOFaces.TryGetValue(liFigureKey, out Texture2D lOOld))
+            {
+                Object.Destroy(lOOld);
+                mOFaces.Remove(liFigureKey);
+            }
+
+            mbBodies = true;
+            mOBodyLook = pOLook != null ? pOLook.Copy() : new CoopLook();
+            mbBodyFemale = pbFemale;
+            msTitle = "Choose a body";
+            fOpen(pOData, pbSecondGame, pyAtBody == CoopBodies.Usual ? CoopPortraits.SetNone : CoopBodies.GridSet, pyAtBody,
+                (pySet, pyIndex) => pOChosen(pySet == CoopPortraits.SetNone ? CoopBodies.Usual : pyIndex));
+        }
+
+        private void fOpen(DataImport pOData, bool pbSecondGame, byte pyAtSet, byte pyAtIndex, Action<byte, byte> pOChosen)
+        {
 
             UWFont lOFont = pOData.Fonts != null ? pOData.Fonts.Get(UWFonts.FontType.CharacterGeneration) : null;
 
@@ -227,12 +372,22 @@ namespace UWCoop
             mOFont = lOFont;
             mOInk = UWScreenUi.GetColour(pOData.Palettes, 3, pbSecondGame ? 0xC4 : 0x49);
             mOChosen = pOChosen;
-            mOList = CoopPortraits.All(pOData, pbSecondGame);
+            mOList = mbBodies ? CoopBodies.All() : CoopPortraits.All(pOData, pbSecondGame);
+
+            // A layout for these faces: the cells built for another are built again.
+            if (fLayOut())
+                Destroy();
 
             fEnsureCanvas();
 
             if (mOCanvas == null)
                 return;
+
+            if (msShownTitle != msTitle)
+            {
+                UWScreenUi.SetText(mOTitle, mOFont, msTitle, mOInk, UWScreenUi.ScreenWidth, true);
+                msShownTitle = msTitle;
+            }
 
             mOCanvas.gameObject.SetActive(true);
             IsOpen = true;
@@ -249,8 +404,16 @@ namespace UWCoop
 
             miLit = -1;
             miTopRow = 0;
-            fShowRows(liAt >= 0 ? (liAt / Columns) - 1 : 0);
+            fShowRows(liAt >= 0 ? (liAt / miColumns) - 1 : 0);
             fLight(Mathf.Max(0, liAt));
+
+            if (mbBodies)
+            {
+                Debug.Log("[Coop] bodies open: " + mOList.Count + " bodies, " + Rows + " rows, the one chosen now: "
+                    + CoopBodies.Name(pyAtSet == CoopPortraits.SetNone ? CoopBodies.Usual : pyAtIndex));
+
+                return;
+            }
 
             int liPlayer = 0, liNamed = 0, liGeneric = 0;
 
@@ -312,7 +475,7 @@ namespace UWCoop
 
             if (UWBack.Takes(UWBackOwner.CharacterCreation))
             {
-                Debug.Log("[Coop] portraits closed: nothing chosen");
+                Debug.Log("[Coop] " + (mbBodies ? "bodies" : "portraits") + " closed: nothing chosen");
                 Close();
 
                 return true;
@@ -332,7 +495,7 @@ namespace UWCoop
                 if (!UWPointer.AnyHeld)
                     mbDragging = false;
                 else
-                    fShowRows(Mathf.RoundToInt((fPointerRow() * Rows / (float)BarHeight) - (RowsInSight / 2f)));
+                    fShowRows(Mathf.RoundToInt((fPointerRow() * Rows / (float)BarHeight) - (miRowsInSight / 2f)));
 
                 return true;
             }
@@ -344,7 +507,7 @@ namespace UWCoop
 
             for (int liAt = 0; liAt < mOCells.Count; liAt++)
             {
-                int liFace = ((miTopRow + (liAt / Columns)) * Columns) + (liAt % Columns);
+                int liFace = ((miTopRow + (liAt / miColumns)) * miColumns) + (liAt % miColumns);
 
                 if (liFace >= mOList.Count || !UWScreenUi.IsMouseOver(mOCells[liAt].Frame))
                     continue;
@@ -387,13 +550,13 @@ namespace UWCoop
                 else if (lOKeys.leftArrowKey.wasPressedThisFrame)
                     liLit = fStep(-1);
                 else if (lOKeys.downArrowKey.wasPressedThisFrame)
-                    liLit = fStep(Columns);
+                    liLit = fStep(miColumns);
                 else if (lOKeys.upArrowKey.wasPressedThisFrame)
-                    liLit = fStep(-Columns);
+                    liLit = fStep(-miColumns);
                 else if (lOKeys.pageDownKey.wasPressedThisFrame)
-                    liLit = fStep(Columns * RowsInSight);
+                    liLit = fStep(miColumns * miRowsInSight);
                 else if (lOKeys.pageUpKey.wasPressedThisFrame)
-                    liLit = fStep(-Columns * RowsInSight);
+                    liLit = fStep(-miColumns * miRowsInSight);
                 else if (UWTextEntry.EnterPressed && miLit != -1)
                 {
                     if (miLit >= 0)
@@ -410,12 +573,12 @@ namespace UWCoop
 
                     if (liLit >= 0)
                     {
-                        int liRow = liLit / Columns;
+                        int liRow = liLit / miColumns;
 
                         if (liRow < miTopRow)
                             fShowRows(liRow);
-                        else if (liRow >= miTopRow + RowsInSight)
-                            fShowRows(liRow - RowsInSight + 1);
+                        else if (liRow >= miTopRow + miRowsInSight)
+                            fShowRows(liRow - miRowsInSight + 1);
                     }
                 }
             }
@@ -430,7 +593,7 @@ namespace UWCoop
             List<string> lsFaces = new List<string>();
 
             foreach (CoopPortraits.Face lOFace in mOList)
-                lsFaces.Add(CoopPortraits.SetName(lOFace.Set) + " " + lOFace.Index);
+                lsFaces.Add(fName(lOFace));
 
             return lsFaces;
         }
@@ -446,7 +609,7 @@ namespace UWCoop
             if (piFace < 0 || piFace >= mOList.Count)
                 return;
 
-            fShowRows(Mathf.Clamp(miTopRow, (piFace / Columns) - RowsInSight + 1, piFace / Columns));
+            fShowRows(Mathf.Clamp(miTopRow, (piFace / miColumns) - miRowsInSight + 1, piFace / miColumns));
             fLight(piFace);
         }
 
@@ -462,16 +625,21 @@ namespace UWCoop
         {
             CoopPortraits.Face lOFace = mOList[piFace];
 
-            Debug.Log("[Coop] portraits closed: chose " + CoopPortraits.SetName(lOFace.Set) + " " + lOFace.Index + " (face " + (piFace + 1) + " of " + mOList.Count + ")");
+            Debug.Log("[Coop] " + (mbBodies ? "bodies" : "portraits") + " closed: chose " + fName(lOFace) + " (" + (mbBodies ? "body " : "face ") + (piFace + 1) + " of " + mOList.Count + ")");
             Close();
 
             if (mOChosen != null)
                 mOChosen(lOFace.Set, lOFace.Index);
         }
 
+        private static string fName(CoopPortraits.Face pOFace)
+        {
+            return pOFace.Set == CoopBodies.GridSet ? "body " + CoopBodies.Name(pOFace.Index) : CoopPortraits.SetName(pOFace.Set) + " " + pOFace.Index;
+        }
+
         private void fUsual()
         {
-            Debug.Log("[Coop] portraits closed: the body's own face");
+            Debug.Log(mbBodies ? "[Coop] bodies closed: the usual body" : "[Coop] portraits closed: the body's own face");
             Close();
 
             if (mOChosen != null)
@@ -503,19 +671,19 @@ namespace UWCoop
             int liTo = miLit + piStep;
 
             if (liTo >= mOList.Count)
-                return piStep >= Columns && miLit / Columns == (mOList.Count - 1) / Columns ? fButtonAt(0) : mOList.Count - 1;
+                return piStep >= miColumns && miLit / miColumns == (mOList.Count - 1) / miColumns ? fButtonAt(0) : mOList.Count - 1;
 
             return Mathf.Max(0, liTo);
         }
 
         private void fShowRows(int piTopRow)
         {
-            miTopRow = Mathf.Clamp(piTopRow, 0, Mathf.Max(0, Rows - RowsInSight));
+            miTopRow = Mathf.Clamp(piTopRow, 0, Mathf.Max(0, Rows - miRowsInSight));
 
             for (int liAt = 0; liAt < mOCells.Count; liAt++)
             {
                 Cell lOCell = mOCells[liAt];
-                int liFace = ((miTopRow + (liAt / Columns)) * Columns) + (liAt % Columns);
+                int liFace = ((miTopRow + (liAt / miColumns)) * miColumns) + (liAt % miColumns);
                 bool lbShown = liFace < mOList.Count;
 
                 lOCell.Frame.gameObject.SetActive(lbShown);
@@ -528,13 +696,13 @@ namespace UWCoop
                 UWScreenUi.SetTexture(lOCell.Face, lOFace);
 
                 if (lOFace != null)
-                    UWScreenUi.Place(lOCell.Face, (FrameSize - lOFace.width + 1) / 2, (FrameSize - lOFace.height + 1) / 2);
+                    UWScreenUi.Place(lOCell.Face, (miFrameWidth - lOFace.width + 1) / 2, (miFrameHeight - lOFace.height + 1) / 2);
             }
 
             // The thumb: the rows in sight's share of the bar, where they are.
             int liRows = Mathf.Max(1, Rows);
-            int liThumb = Mathf.Max(4, Mathf.RoundToInt(BarHeight * Mathf.Min(1f, RowsInSight / (float)liRows)));
-            int liThumbTop = liRows <= RowsInSight ? 0 : Mathf.RoundToInt((BarHeight - liThumb) * (miTopRow / (float)(liRows - RowsInSight)));
+            int liThumb = Mathf.Max(4, Mathf.RoundToInt(BarHeight * Mathf.Min(1f, miRowsInSight / (float)liRows)));
+            int liThumbTop = liRows <= miRowsInSight ? 0 : Mathf.RoundToInt((BarHeight - liThumb) * (miTopRow / (float)(liRows - miRowsInSight)));
 
             UWScreenUi.Place(mOThumb, BarLeft, GridTop + liThumbTop);
             ((RectTransform)mOThumb.transform).sizeDelta = new Vector2(BarWidth, liThumb);
@@ -550,14 +718,14 @@ namespace UWCoop
 
             for (int liAt = 0; liAt < mOCells.Count; liAt++)
             {
-                int liFace = ((miTopRow + (liAt / Columns)) * Columns) + (liAt % Columns);
+                int liFace = ((miTopRow + (liAt / miColumns)) * miColumns) + (liAt % miColumns);
                 bool lbLit = liFace == miLit;
                 Cell lOCell = mOCells[liAt];
 
                 if (lOCell.Focus != null)
                     lOCell.Focus.enabled = lbLit;
                 else
-                    lOCell.Frame.texture = fPicture(lbLit ? FrameLitImage : FrameImage, false);
+                    lOCell.Frame.texture = fFramePicture(lbLit ? FrameLitImage : FrameImage, false);
             }
 
             for (int liAt = 0; liAt < mOButtons.Count; liAt++)
@@ -593,11 +761,71 @@ namespace UWCoop
 
             if (!mOFaces.TryGetValue(liKey, out Texture2D lOTexture))
             {
-                UWTexture lOSource = mOData.Textures.Find(CoopPortraits.TypeOf(pOFace.Set, mbSecond), pOFace.Index);
-                bool lbHalf = lOSource != null && (lOSource.Width > FrameSize || lOSource.Height > FrameSize);
-
-                lOTexture = CoopPortraits.Picture(mOData, mbSecond, pOFace.Set, pOFace.Index, lbHalf);
+                lOTexture = pOFace.Set == CoopBodies.GridSet ? CoopBodies.GridPicture(mOData, mbSecond, pOFace.Index, mOBodyLook, mbBodyFemale)
+                    : CoopPortraits.Picture(mOData, mbSecond, pOFace.Set, pOFace.Index, false);
                 mOFaces[liKey] = lOTexture;
+            }
+
+            return lOTexture;
+        }
+
+        // The layout for the list's biggest face: the creation's 35x35 frame and the first game's eight by four where the
+        // faces fit it; else a frame FrameBorder bigger all round and as many columns and rows as the screen holds.
+        // True when it changed (the cells are built again).
+        private bool fLayOut()
+        {
+            int liWidest = 0, liTallest = 0;
+
+            foreach (CoopPortraits.Face lOFace in mOList)
+            {
+                Texture2D lOBody = lOFace.Set == CoopBodies.GridSet ? fFace(lOFace) : null;
+                Vector2Int lOSize = lOFace.Set == CoopBodies.GridSet ? (lOBody != null ? new Vector2Int(lOBody.width, lOBody.height) : Vector2Int.zero)
+                    : CoopPortraits.SizeOf(mOData, mbSecond, lOFace);
+
+                liWidest = Mathf.Max(liWidest, lOSize.x);
+                liTallest = Mathf.Max(liTallest, lOSize.y);
+            }
+
+            bool lbSmall = liWidest < SmallFrame && liTallest < SmallFrame;
+            int liFrameWidth = lbSmall ? SmallFrame : liWidest + (2 * FrameBorder) - 2;
+            int liFrameHeight = lbSmall ? SmallFrame : liTallest + (2 * FrameBorder) - 2;
+            int liGap = lbSmall ? 1 : 2;
+            int liPitchX = liFrameWidth + liGap;
+            int liPitchY = liFrameHeight + liGap;
+            int liColumns = Mathf.Clamp((UWScreenUi.ScreenWidth - 16 - BarGap - BarWidth + liGap) / liPitchX, 1, MaxColumns);
+            int liRows = Mathf.Clamp((UWScreenUi.ScreenHeight - GridTop - ButtonHeight - 12) / liPitchY, 1, MaxRowsInSight);
+
+            if (liFrameWidth == miFrameWidth && liFrameHeight == miFrameHeight && liColumns == miColumns && liRows == miRowsInSight)
+                return false;
+
+            miFrameWidth = liFrameWidth;
+            miFrameHeight = liFrameHeight;
+            miPitchX = liPitchX;
+            miPitchY = liPitchY;
+            miColumns = liColumns;
+            miRowsInSight = liRows;
+            miGridLeft = (UWScreenUi.ScreenWidth - ((liColumns * liPitchX) - liGap + BarGap + BarWidth)) / 2;
+
+            return true;
+        }
+
+        // A frame picture at the layout's frame size (stretched by its edges where that is not the creation's 35x35).
+        private Texture2D fFramePicture(int piIndex, bool pbZeroTransparent)
+        {
+            Texture2D lOPlain = fPicture(piIndex, pbZeroTransparent);
+
+            if (lOPlain == null || (lOPlain.width == miFrameWidth && lOPlain.height == miFrameHeight))
+                return lOPlain;
+
+            int liKey = 1000 + (piIndex * 2) + (pbZeroTransparent ? 1 : 0);
+
+            if (!mOPictures.TryGetValue(liKey, out Texture2D lOTexture) || lOTexture == null || lOTexture.width != miFrameWidth || lOTexture.height != miFrameHeight)
+            {
+                if (lOTexture != null)
+                    Object.Destroy(lOTexture);
+
+                lOTexture = CoopPortraits.Stretch(lOPlain, miFrameWidth, miFrameHeight, FrameBorder, "Coop portraits frame " + piIndex);
+                mOPictures[liKey] = lOTexture;
             }
 
             return lOTexture;
@@ -613,22 +841,23 @@ namespace UWCoop
             Object.DontDestroyOnLoad(mOCanvas.gameObject);
 
             mOTitle = UWUiKit.CreateRawImageAt(mOFrame, "Title", 0, 4);
-            UWScreenUi.SetText(mOTitle, mOFont, "Choose a portrait", mOInk, UWScreenUi.ScreenWidth, true);
+            UWScreenUi.SetText(mOTitle, mOFont, msTitle, mOInk, UWScreenUi.ScreenWidth, true);
+            msShownTitle = msTitle;
 
-            for (int liAt = 0; liAt < Columns * RowsInSight; liAt++)
+            for (int liAt = 0; liAt < miColumns * miRowsInSight; liAt++)
             {
                 Cell lOCell = new Cell
                 {
-                    Frame = UWUiKit.CreateRawImageAt(mOFrame, "Frame", GridLeft + ((liAt % Columns) * Pitch), GridTop + ((liAt / Columns) * Pitch))
+                    Frame = UWUiKit.CreateRawImageAt(mOFrame, "Frame", miGridLeft + ((liAt % miColumns) * miPitchX), GridTop + ((liAt / miColumns) * miPitchY))
                 };
 
-                UWScreenUi.SetTexture(lOCell.Frame, fPicture(FrameImage, false));
+                UWScreenUi.SetTexture(lOCell.Frame, fFramePicture(FrameImage, false));
                 lOCell.Face = UWUiKit.CreateRawImageAt((RectTransform)lOCell.Frame.transform, "Face", 0, 0);
 
                 if (!mbSecond)
                 {
                     lOCell.Focus = UWUiKit.CreateRawImageAt((RectTransform)lOCell.Frame.transform, "Focus", 0, 0);
-                    UWScreenUi.SetTexture(lOCell.Focus, fPicture(FrameFocusImage, true));
+                    UWScreenUi.SetTexture(lOCell.Focus, fFramePicture(FrameFocusImage, true));
                     lOCell.Focus.enabled = false;
                 }
 
@@ -652,7 +881,7 @@ namespace UWCoop
             fButton("Usual", liMiddle - ButtonWidth - 4, fUsual);
             fButton("Back", liMiddle + 4, () =>
             {
-                Debug.Log("[Coop] portraits closed: nothing chosen");
+                Debug.Log("[Coop] " + (mbBodies ? "bodies" : "portraits") + " closed: nothing chosen");
                 Close();
             });
         }

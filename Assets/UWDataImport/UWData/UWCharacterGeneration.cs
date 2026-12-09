@@ -313,6 +313,9 @@ namespace UWDataImport.UWData
 			miSkillGroup = 0;
 
 			fEnter(IsLoaded ? Stage.Sex : Stage.Done);
+
+			mOCoopPages.Clear(); // Co-op: no page before the first
+			mOCoopPageNow = fCoopKeep();
 		}
 
 		/// <summary>An answer to the current question, as an index into Choices.</summary>
@@ -320,6 +323,9 @@ namespace UWDataImport.UWData
 		{
 			if (piChoice < 0 || piChoice >= mOChoices.Count)
 				return;
+
+			CoopPage lOPageBefore = mOCoopPageNow; // Co-op
+			Stage leStageBefore = CurrentStage;
 
 			switch (CurrentStage)
 			{
@@ -369,9 +375,16 @@ namespace UWDataImport.UWData
 					if (piChoice == 0)
 						fEnter(Stage.Done);
 					else
+					{
 						Begin();
+
+						return; // Co-op: Begin starts the pages again
+					}
+
 					break;
 			}
+
+			fCoopTurned(lOPageBefore, leStageBefore); // Co-op
 		}
 
 		/// <summary>The typed name - completes the name question.</summary>
@@ -388,8 +401,122 @@ namespace UWDataImport.UWData
 			if (lsName.Length > MaxNameLength)
 				lsName = lsName.Substring(0, MaxNameLength);
 
+			CoopPage lOPageBefore = mOCoopPageNow; // Co-op
+
 			Name = lsName;
 			fEnter(Stage.Confirm);
+			fCoopTurned(lOPageBefore, Stage.Name); // Co-op
+		}
+
+		// ------------------------------------------------------------------ Co-op: one page back
+
+		// ONE PAGE BACK (per user 2026-12-08: "Add a 'Back' button to the character generation screen. Currently, you hit
+		// Escape and it goes all the way back to the start instead of just one page back"). Every page is kept as it was
+		// when it opened - a question and its answers, each skill question a page of its own, the manual dealing one page
+		// however many points it takes - and GoBack opens the one before again as it was, the dice already thrown on it
+		// included. Begin forgets them. Only where a co-op build asks for it (CoopPageBack); the original starts again.
+		public static bool CoopPageBack;
+
+		private sealed class CoopPage
+		{
+			public Stage Stage;
+			public string Question;
+			public string[] Choices;
+			public int[] SkillChoiceNumbers;
+			public IReadOnlyList<byte[]> SkillGroups;
+			public int SkillGroup;
+			public bool Female, LeftHanded;
+			public int Class, Body, Difficulty, Strength, Dexterity, Intelligence, Race, BonusPointsLeft, MaxVitality, MaxMana;
+			public string Name;
+			public int[] Skills, BaseAttributes;
+		}
+
+		private readonly List<CoopPage> mOCoopPages = new List<CoopPage>();
+		private CoopPage mOCoopPageNow;
+
+		/// <summary>Co-op: a page before this one to go back to.</summary>
+		public bool CanGoBack => CoopPageBack && mOCoopPages.Count > 0 && CurrentStage != Stage.Done;
+
+		/// <summary>Co-op: the page before this one again, as it was; false on the first page.</summary>
+		public bool GoBack()
+		{
+			if (!CanGoBack)
+				return false;
+
+			CoopPage lOPage = mOCoopPages[mOCoopPages.Count - 1];
+
+			mOCoopPages.RemoveAt(mOCoopPages.Count - 1);
+			fCoopRestore(lOPage);
+			mOCoopPageNow = lOPage;
+
+			return true;
+		}
+
+		private void fCoopTurned(CoopPage pOBefore, Stage peBefore)
+		{
+			// A new page: another stage, or the next skill question.
+			if (CurrentStage == peBefore && peBefore != Stage.Skill)
+				return;
+
+			if (pOBefore != null)
+				mOCoopPages.Add(pOBefore);
+
+			mOCoopPageNow = fCoopKeep();
+		}
+
+		private CoopPage fCoopKeep()
+		{
+			return new CoopPage
+			{
+				Stage = CurrentStage,
+				Question = QuestionText,
+				Choices = mOChoices.ToArray(),
+				SkillChoiceNumbers = mOSkillChoiceNumbers.ToArray(),
+				SkillGroups = mOSkillGroups,
+				SkillGroup = miSkillGroup,
+				Female = IsFemale,
+				LeftHanded = IsLeftHanded,
+				Class = CharacterClass,
+				Body = Body,
+				Difficulty = Difficulty,
+				Strength = Strength,
+				Dexterity = Dexterity,
+				Intelligence = Intelligence,
+				Race = Race,
+				BonusPointsLeft = BonusPointsLeft,
+				MaxVitality = MaxVitality,
+				MaxMana = MaxMana,
+				Name = Name,
+				Skills = (int[])miSkills.Clone(),
+				BaseAttributes = (int[])miBaseAttributes.Clone()
+			};
+		}
+
+		private void fCoopRestore(CoopPage pOPage)
+		{
+			CurrentStage = pOPage.Stage;
+			QuestionText = pOPage.Question;
+			mOChoices.Clear();
+			mOChoices.AddRange(pOPage.Choices);
+			mOSkillChoiceNumbers.Clear();
+			mOSkillChoiceNumbers.AddRange(pOPage.SkillChoiceNumbers);
+			mOSkillGroups = pOPage.SkillGroups;
+			miSkillGroup = pOPage.SkillGroup;
+			IsFemale = pOPage.Female;
+			IsLeftHanded = pOPage.LeftHanded;
+			CharacterClass = pOPage.Class;
+			Body = pOPage.Body;
+			Difficulty = pOPage.Difficulty;
+			Strength = pOPage.Strength;
+			Dexterity = pOPage.Dexterity;
+			Intelligence = pOPage.Intelligence;
+			Race = pOPage.Race;
+			BonusPointsLeft = pOPage.BonusPointsLeft;
+			MaxVitality = pOPage.MaxVitality;
+			MaxMana = pOPage.MaxMana;
+			Name = pOPage.Name;
+			Array.Copy(pOPage.Skills, miSkills, miSkills.Length);
+			Array.Copy(pOPage.BaseAttributes, miBaseAttributes, miBaseAttributes.Length);
 		}
 
 		private void fEnter(Stage peStage)

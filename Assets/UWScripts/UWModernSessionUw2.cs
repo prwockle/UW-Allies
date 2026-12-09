@@ -1067,9 +1067,13 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         {
             UWPlayerFile lOFile = fFile;
 
-            return lOFile != null ? (UWPlayerRecordUw2.IsFemale(lOFile) ? FemaleBodies : 0) + UWPlayerRecordUw2.Body(lOFile) : 0;
+            // Co-op: the body chosen in co-op (UWCoop.CoopBodies).
+            return UWCoop.CoopBodies.PictureFor(lOFile != null ? (UWPlayerRecordUw2.IsFemale(lOFile) ? FemaleBodies : 0) + UWPlayerRecordUw2.Body(lOFile) : 0);
         }
     }
+
+    // Co-op: the armour's pictures follow the body's sex (a body chosen in co-op may be the other one's).
+    private bool fFigureFemale => FigureBody >= FemaleBodies;
 
     private const int FemaleBodies = 5;
 
@@ -1100,7 +1104,8 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     {
         get
         {
-            int liVersion = FigureBody;
+            // Co-op: and the body chosen in co-op (UWCoop.CoopBodies).
+            int liVersion = FigureBody + (UWCoop.CoopBodies.Version << 4);
 
             foreach (UWArmorItemMap.BodySlot leSlot in msFigureSlots)
                 liVersion = (liVersion * 131) + fArmourPicture(leSlot) + 1;
@@ -1118,13 +1123,14 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         UWPlayerFile lOFile = fFile;
         int liPiece = (int)pePiece - (int)UWModernFigurePiece.Helmet;
 
-        if (lOData == null || lOData.Textures == null || lOFile == null || liPiece < 0 || liPiece >= msFigureSlots.Length)
+        // Co-op: no armour over a figure's picture (UWCoop.CoopBodies).
+        if (lOData == null || lOData.Textures == null || lOFile == null || liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.ShowsFigure)
             return null;
 
         int liPicture = fArmourPicture(msFigureSlots[liPiece]);
 
         return liPicture >= 0
-            ? fPicture(lOData, UWPlayerRecordUw2.IsFemale(lOFile) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M, liPicture)
+            ? fPicture(lOData, fFigureFemale ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M, liPicture)
             : null;
     }
 
@@ -1143,17 +1149,25 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
             return null;
 
         if (pePiece == UWModernFigurePiece.Body)
-            return UWGrTextures.Get(lOData.Textures, UWTexture.TextureTypes.BODIES, FigureBody, Filter, UWGrTextures.ModeEnum.ZeroClear);
+        {
+            Texture2D lOBody = UWGrTextures.Get(lOData.Textures, UWTexture.TextureTypes.BODIES, FigureBody, Filter, UWGrTextures.ModeEnum.ZeroClear);
+
+            // Co-op: a figure's picture in the body's place (UWCoop.CoopBodies).
+            Texture2D lOCoopFigure = lOBody != null ? UWCoop.CoopBodies.SharedFigureTexture(lOBody.width, lOBody.height) : null;
+
+            return lOCoopFigure != null ? lOCoopFigure : lOBody;
+        }
 
         int liPiece = (int)pePiece - (int)UWModernFigurePiece.Helmet;
 
-        if (liPiece < 0 || liPiece >= msFigureSlots.Length)
+        // Co-op: no armour over a figure's picture (UWCoop.CoopBodies).
+        if (liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.ShowsFigure)
             return null;
 
         int liPicture = fArmourPicture(msFigureSlots[liPiece]);
 
         return liPicture >= 0
-            ? UWGrTextures.Get(lOData.Textures, UWPlayerRecordUw2.IsFemale(lOFile) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
+            ? UWGrTextures.Get(lOData.Textures, fFigureFemale ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
                 liPicture, Filter, UWGrTextures.ModeEnum.ZeroClear)
             : null;
     }

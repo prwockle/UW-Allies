@@ -2148,6 +2148,13 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         if (lOPlayer == mOShownPlayer && mbCharacterShown == (lOPlayer != null))
         {
+            // Co-op: the body chosen in co-op changed (UWCoop.CoopBodies): the body and the armour drawn again.
+            if (miCoopBodies != UWCoop.CoopBodies.Version)
+            {
+                fShowBody(lOPlayer);
+                mbInventoryDirty = true;
+            }
+
             if (mbInventoryDirty)
                 fShowInventory();
 
@@ -2191,14 +2198,32 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         mOPanel.enabled = mOPanel.sprite != null;
 
         // The paperdoll: BODIES.GR female * 5 + body (load_inventory_pix), then the armour.
-        Sprite lOBody = lOPlayer != null
-            ? fCachedPicture(UWTexture.TextureTypes.BODIES, (UWPlayerRecordUw2.IsFemale(lOPlayer) ? 5 : 0) + UWPlayerRecordUw2.Body(lOPlayer))
-            : null;
-
-        fPlace(mOBody, lOBody, fDisplayLeft(0), fDisplayTop(0));
+        fShowBody(lOPlayer);
 
         fShowInventory();
         fUpdateStatistics();
+    }
+
+    // Co-op: the body chosen in co-op the page was drawn with (UWCoop.CoopBodies.Version).
+    private int miCoopBodies = -1;
+
+    /// <summary>The paperdoll's body: BODIES.GR female * 5 + body (load_inventory_pix) - co-op: or the body chosen
+    /// in co-op, or a figure's picture in its place (UWCoop.CoopBodies).</summary>
+    private void fShowBody(UWPlayerFile pOPlayer)
+    {
+        miCoopBodies = UWCoop.CoopBodies.Version;
+
+        int liBody = pOPlayer != null ? UWCoop.CoopBodies.PictureFor((UWPlayerRecordUw2.IsFemale(pOPlayer) ? 5 : 0) + UWPlayerRecordUw2.Body(pOPlayer)) : 0;
+        Sprite lOBody = pOPlayer != null ? fCachedPicture(UWTexture.TextureTypes.BODIES, liBody) : null;
+        Sprite lOCoopFigure = lOBody != null ? UWCoop.CoopBodies.SharedFigureSprite((int)lOBody.rect.width, (int)lOBody.rect.height) : null;
+
+        fPlace(mOBody, lOCoopFigure != null ? lOCoopFigure : lOBody, fDisplayLeft(0), fDisplayTop(0));
+    }
+
+    // Co-op: the armour's pictures follow the body's sex (a body chosen in co-op may be the other one's).
+    private static bool fCoopFemaleBody(UWPlayerFile pOPlayer)
+    {
+        return UWCoop.CoopBodies.IsFemalePicture(UWCoop.CoopBodies.PictureFor((UWPlayerRecordUw2.IsFemale(pOPlayer) ? 5 : 0) + UWPlayerRecordUw2.Body(pOPlayer)));
     }
 
     /// <summary>The object a display shows: DisplayToSlot's Inventory[] place in the model - the eleven of
@@ -2247,7 +2272,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                 int liType = lOItem.ID & 0x1F;
                 int liCondition = liType > UWClassicLayoutUw2.Inventory.LastConditionedType ? 3 : lOItem.Quality >> 4;
 
-                lOPicture = fCachedPicture(UWPlayerRecordUw2.IsFemale(lOPlayer) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
+                // Co-op: of the body's sex, and none over a figure's picture (UWCoop.CoopBodies).
+                lOPicture = UWCoop.CoopBodies.ShowsFigure ? null
+                    : fCachedPicture(fCoopFemaleBody(lOPlayer) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
                     liType + (liCondition * UWClassicLayoutUw2.Inventory.ArmourPicturesPerCondition));
             }
             else if (lOItem != null)

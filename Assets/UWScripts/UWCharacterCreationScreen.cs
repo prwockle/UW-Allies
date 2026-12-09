@@ -308,6 +308,10 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         Keyboard lOKeyboard = Keyboard.current;
 
+        // Co-op: the Back button at the right page's foot, the name's page too (CoopCreationPortrait).
+        if (UWCoop.CoopCreationPortrait.BackTakesInput())
+            return;
+
         if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
         {
             fUpdateTyping(lOKeyboard);
@@ -447,6 +451,10 @@ public class UWCharacterCreationScreen : MonoBehaviour
     /// other the creation starts again.</summary>
     private void fBack()
     {
+        // Co-op: one page back, where co-op asks for it (per user 2026-12-08), the main menu from the first.
+        if (fPageBack())
+            return;
+
         if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Sex)
         {
             Hide();
@@ -456,6 +464,21 @@ public class UWCharacterCreationScreen : MonoBehaviour
         mOGeneration.Begin();
         UWCoop.CoopCreationPortrait.Reset(); // Co-op: the creation starts again, its portrait too
         fRefresh();
+    }
+
+    /// <summary>Co-op: the page before this one again (UWCharacterGeneration.GoBack, the Back button and Escape); false
+    /// on the first page or where co-op does not ask for it.</summary>
+    private bool fPageBack()
+    {
+        if (!mOGeneration.GoBack())
+            return false;
+
+        if (IsTypingName)
+            fEndTyping();
+
+        fRefresh();
+
+        return true;
     }
 
     /// <summary>The gamepad steps through the choices (UWPadEntryStepper, per user 2026-10-08: as
@@ -516,6 +539,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         byte[] lyPlayerData = mOGeneration.BuildPlayerData();
 
         UWCoop.CoopCreationPortrait.Keep(mOGeneration.Name, mOGeneration.Race); // Co-op: the chosen portrait and the race go with the character
+        UWCoop.CoopCreationPortrait.HideBack(); // Co-op
 
         // No intro after creating a character: in the original the game starts directly
         // (per user, 2026-09-14). The intro is only played from the main menu.
@@ -668,10 +692,13 @@ public class UWCharacterCreationScreen : MonoBehaviour
             mOTextColour, UWClassicFit.Creation.SexClassWidth, false);
         UWScreenUi.SetText(mOClass, mOFont, mOGeneration.ClassName, mOTextColour, UWClassicFit.Creation.SexClassWidth, false);
 
-        if (leStage > UWCharacterGeneration.Stage.Portrait)
+        // Co-op: the body chosen with Body (UWCoop.CoopCreationPortrait), on the portrait page as soon as it is chosen.
+        if (leStage > UWCharacterGeneration.Stage.Portrait
+            || (leStage == UWCharacterGeneration.Stage.Portrait && UWCoop.CoopCreationPortrait.BodyChosen(mOGeneration.Race)))
         {
             int liBody = (mOGeneration.IsFemale ? FemaleBodyImage : MaleBodyImage) + mOGeneration.Body;
-            UWScreenUi.SetTexture(mOBody, fGetImage(liBody, true));
+            UWScreenUi.SetTexture(mOBody, UWCoop.CoopCreationPortrait.LeftPageBody(mOData, false, mOGeneration.Race, mOGeneration.IsFemale,
+                piAt => fGetImage(piAt, true), MaleBodyImage, fGetImage(liBody, true)));
         }
         else
         {
@@ -733,7 +760,8 @@ public class UWCharacterCreationScreen : MonoBehaviour
                 // Co-op: the Portrait button (all the game's faces) in the second column, level with the middle face.
                 UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, false, SecondColumnLeft,
                     PortraitCentre + ((PortraitSize - ButtonHeight) / 2), fGetImage(ButtonImage, false), fGetImage(ButtonFocusImage, true), true,
-                    fGetImage(PortraitFrameImage, false), mOFont, mOTextColour, mOGeneration.Race);
+                    fGetImage(PortraitFrameImage, false), mOFont, mOTextColour, mOGeneration.Race, mOGeneration.IsFemale,
+                    () => fChoose(Mathf.Clamp(miHover, 0, UWCharacterGeneration.PortraitCount - 1)), fRefresh);
                 break;
 
             case UWCharacterGeneration.Stage.Name:
@@ -762,6 +790,10 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         if (mOButtons.Count > 0)
             fLight(lbKeepLight && liKeptLight >= 0 ? Mathf.Min(liKeptLight, mOButtons.Count - 1) : 0);
+
+        // Co-op: Back in the right page's lower right corner, below the answers' last row (168), on every page but the first.
+        UWCoop.CoopCreationPortrait.ShowBack(mOFrame, UWScreenUi.ScreenWidth - 6, UWScreenUi.ScreenHeight - 8, fGetImage(ButtonImage, false),
+            fGetImage(ButtonFocusImage, true), true, mOFont, mOTextColour, mOGeneration.CanGoBack ? () => fPageBack() : (System.Action)null);
     }
 
     private void fBuildChoiceButtons()

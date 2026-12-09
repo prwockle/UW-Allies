@@ -42,6 +42,9 @@ public sealed class UWPaperdollView
     /// <summary>The colour help the pictures were last built with (UWColourVision.Version).</summary>
     private int miBuiltColours = -1;
 
+    /// <summary>Co-op: the body chosen in co-op the pictures were last built with (UWCoop.CoopBodies.Version).</summary>
+    private int miCoopBodies = -1;
+
     /// <summary>Counts every change of the pictures across all paperdolls, so a reader that
     /// composes them anew (the modern panel's figure) can stamp what it built with.</summary>
     private static int msiLooks;
@@ -126,24 +129,41 @@ public sealed class UWPaperdollView
     /// since the last build (the one place the paperdoll looks at it).</summary>
     private Texture2D fTexture(UWVersionedTexture pOPicture)
     {
-        if (mOUWData != null && miBuiltColours != UWColourVision.Version)
-        {
-            fRebuildBody();
-            fRebuildAllArmorSlots();
-        }
+        Follow();
 
         return pOPicture.Texture;
     }
 
+    /// <summary>The pictures built anew when the colour help changed since the last build, or (co-op) the body
+    /// chosen in co-op (UWCoop.CoopBodies) - also for the modern panel, which reads the sources.</summary>
+    public void Follow()
+    {
+        if (mOUWData != null && (miBuiltColours != UWColourVision.Version || miCoopBodies != UWCoop.CoopBodies.Version))
+        {
+            fRebuildBody();
+            fRebuildAllArmorSlots();
+        }
+    }
+
     private void fRebuildBody()
     {
-        UWArtStamp lOStamp = fStamp(miBodyIndex);
+        // Co-op: the body chosen in co-op (UWCoop.CoopBodies) - another picture of BODIES.GR, whose sex the armour's
+        // pictures then follow, or a figure's picture in its place (no armour drawn over it).
+        miCoopBodies = UWCoop.CoopBodies.Version;
+
+        int liBody = UWCoop.CoopBodies.PictureFor(miBodyIndex);
+
+        meSex = UWPaperdollRules.GetSex(liBody);
+
+        UWArtStamp lOStamp = fStamp(liBody, UWCoop.CoopBodies.ShowsFigure ? UWCoop.CoopBodies.Version : -1);
 
         if (mOBody.IsCurrent(lOStamp))
             return;
 
-        UWTexture lOCharTex = mOUWData.Textures.GetTextureByType(UWTexture.TextureTypes.BODIES, miBodyIndex);
-        mOBody.Set(lOStamp, UWTextureFactory.FromTexture(lOCharTex, meFilterMode, "UWPaperdollView body"));
+        UWTexture lOCharTex = mOUWData.Textures.GetTextureByType(UWTexture.TextureTypes.BODIES, liBody);
+        Texture2D lOFigure = UWCoop.CoopBodies.NewFigureOnPage(mOUWData.Textures, lOCharTex.Width, lOCharTex.Height, meFilterMode);
+
+        mOBody.Set(lOStamp, lOFigure != null ? lOFigure : UWTextureFactory.FromTexture(lOCharTex, meFilterMode, "UWPaperdollView body"));
         LookVersion = ++msiLooks;
     }
 
@@ -177,7 +197,8 @@ public sealed class UWPaperdollView
     {
         UWObject lOItem = mOInventory != null ? mOInventory.GetEquipped(peSlot) : null;
 
-        UWPaperdollRules.SlotLook lOLook = UWPaperdollRules.GetSlotLook(lOItem, meSex);
+        // Co-op: no armour drawn over a figure's picture (UWCoop.CoopBodies).
+        UWPaperdollRules.SlotLook lOLook = UWPaperdollRules.GetSlotLook(UWCoop.CoopBodies.ShowsFigure ? null : lOItem, meSex);
         int liDrop = lOLook.Drop;
 
         UWTexture lOSource = lOLook.Type == UWWearables.ArmorTypes.None ? null
@@ -185,7 +206,8 @@ public sealed class UWPaperdollView
 
         // Built only when the look or the colour help changed; Set destroys the picture it replaces.
         UWVersionedTexture lOSlot = mOSlots[(int)peSlot];
-        UWArtStamp lOStamp = fStamp((int)lOLook.Material, (int)lOLook.Condition, (int)lOLook.Type);
+        // Co-op: the sex too, which follows a body chosen in co-op.
+        UWArtStamp lOStamp = fStamp((int)lOLook.Material, (int)lOLook.Condition, (int)lOLook.Type + ((int)meSex << 8));
 
         if (!lOSlot.IsCurrent(lOStamp))
         {
