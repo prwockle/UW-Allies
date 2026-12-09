@@ -1124,7 +1124,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         int liPiece = (int)pePiece - (int)UWModernFigurePiece.Helmet;
 
         // Co-op: no armour over a figure's picture (UWCoop.CoopBodies).
-        if (lOData == null || lOData.Textures == null || lOFile == null || liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.ShowsFigure)
+        if (lOData == null || lOData.Textures == null || lOFile == null || liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.HidesArmour)
             return null;
 
         int liPicture = fArmourPicture(msFigureSlots[liPiece]);
@@ -1161,7 +1161,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         int liPiece = (int)pePiece - (int)UWModernFigurePiece.Helmet;
 
         // Co-op: no armour over a figure's picture (UWCoop.CoopBodies).
-        if (liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.ShowsFigure)
+        if (liPiece < 0 || liPiece >= msFigureSlots.Length || UWCoop.CoopBodies.HidesArmour)
             return null;
 
         int liPicture = fArmourPicture(msFigureSlots[liPiece]);

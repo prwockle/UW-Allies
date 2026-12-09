@@ -61,7 +61,7 @@ namespace UWCoop
 
         private void fOpenPortraits()
         {
-            mOPortraits.Open(mOData, mbSecond, mOLook.PortraitSet, mOLook.PortraitIndex, (pySet, pyIndex) =>
+            mOPortraits.Open(mOData, mbSecond, mOLook.PortraitSet, mOLook.PortraitIndex, mOLook.Race, (pySet, pyIndex) =>
             {
                 mOLook.PortraitSet = pySet;
                 mOLook.PortraitIndex = pyIndex;
@@ -157,7 +157,7 @@ namespace UWCoop
         private UWCritterAtlas mOAtlas;
         private bool mbPreviewStale = true;
 
-        // The atlas is the first game's mountainman in the second game (its slots and pixels are the first game's).
+        // The atlas is the other game's creature (its slots and pixels are that game's: CoopOtherGame).
         private bool mbForeignAtlas;
         private float mfPreviewSince;
 
@@ -187,7 +187,7 @@ namespace UWCoop
             mOInk =UWScreenUi.GetColour(pOData.Palettes, 3, mOLayout.TextIndex);
             mOLook = pOLook != null ? pOLook.Copy() : new CoopLook();
             msPeer = string.IsNullOrEmpty(psPeer) ? "the other player" : psPeer;
-            mOChoices = CoopLook.Choices(pOData, pbSecondGame);
+            mOChoices = CoopLook.Choices(pOData, pbSecondGame, mOLook.Race);
 
             fEnsureCanvas();
 
@@ -206,7 +206,9 @@ namespace UWCoop
 
             UWPointer.IsShown = true;
             fShowPage(PageEnum.Main, 0);
-            Debug.Log("[Coop] appearance screen open: " + mOLook.Describe() + ", " + mOChoices.Count + " figures to choose from");
+            Debug.Log("[Coop] appearance screen open: " + mOLook.Describe() + ", " + mOChoices.Count + " figures to choose from ("
+                + mOChoices.FindAll(c => CoopLook.IsOtherGame(c.ObjectId)).Count + " of the other game); hidden from "
+                + CoopMountainFolk.RaceName(mOLook.Race) + ": " + string.Join(", ", CoopLook.Hidden(pOData, pbSecondGame, mOLook.Race)));
         }
 
         public void Close(bool pbKeep)
@@ -445,7 +447,9 @@ namespace UWCoop
             fLight(Mathf.Clamp(piLit, 0, Mathf.Max(0, mOButtons.Count - 1)));
         }
 
-        // Fourteen figures a page, the usual one first; More turns the page.
+        // Fourteen figures a page, the usual one first; More turns the page. A figure chosen shows on the left page at
+        // once and the list stays (per user 2026-12-08: "make it so the figure list doesn't go away to show the other
+        // buttons behind it until you're 'Done' so you can click-click-click through the figures more easily").
         private void fFigurePage()
         {
             miColumns = 2;
@@ -464,11 +468,14 @@ namespace UWCoop
                 ushort luId = liAt == 0 ? (ushort)0 : mOChoices[liAt - 1].ObjectId;
                 string lsName = liAt == 0 ? "Usual" : mOChoices[liAt - 1].Name;
 
+                int liThis = liSlot;
+
                 fAnswer(liSlot, lsName, () =>
                 {
                     mOLook.ObjectId = luId;
                     mbPreviewStale = true;
-                    fShowPage(PageEnum.Main, 0);
+                    mfPreviewSince = Time.unscaledTime;
+                    fShowPage(PageEnum.Figure, liThis);
                 });
             }
 
@@ -483,7 +490,7 @@ namespace UWCoop
                 });
             }
 
-            fAnswer(liSlot + 1, "Back", () => fShowPage(PageEnum.Main, 0));
+            fAnswer(liSlot + 1, "Done", () => fShowPage(PageEnum.Main, 0));
         }
 
         private int fFigureLit()
@@ -609,7 +616,7 @@ namespace UWCoop
 
             float lfFor = Time.unscaledTime - mfPreviewSince;
             int liView = (4 + Mathf.FloorToInt(lfFor / 1.5f)) % 8;
-            bool lbSecondSlots = mbSecond && !mbForeignAtlas;
+            bool lbSecondSlots = mbSecond != mbForeignAtlas;
             int liSlot = lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(1, liView) : UWCritterAnimations.SlotWalkFirstDirection + liView;
             int[] liFrames = mOAtlas.GetFramesForSlot(liSlot);
 
@@ -640,10 +647,10 @@ namespace UWCoop
             Vector2Int lOSize = mOAtlas.Sizes[liFrame];
             Vector2Int lOHotspot = mOAtlas.Hotspots[liFrame];
             Layout lOAt = mOLayout;
-            // The first game's mountainman in the second game: its pixels as the world draws them against this game's
-            // (CoopMountainFolk.SecondGameScale), 4:5 like all the first game's.
-            float lfAcross = mbForeignAtlas ? CoopMountainFolk.SecondGameScale / UWCritterArtUw2.CreaturePixelScale : 1f;
-            float lfUp = mbForeignAtlas ? lfAcross * UWSpriteScale.PixelHeight : 1f;
+            // The other game's creature: its pixels as the world draws them against this game's (PixelScale).
+            Vector2 lOPixel = PixelScale(mbSecond, mbForeignAtlas);
+            float lfAcross = lOPixel.x;
+            float lfUp = lOPixel.y;
             float lfScale = CoopLook.SizeFactor(mOLook.Size);
 
             lfScale = Mathf.Min(lfScale, (lOAt.BoxHeight - 6) / (float)Mathf.Max(1, mOAtlas.MaxSize.y * lfUp), (lOAt.BoxWidth - 4) / (float)Mathf.Max(1, mOAtlas.MaxSize.x * lfAcross));
@@ -667,9 +674,27 @@ namespace UWCoop
             mOAtlas = BuildFigureAtlas(mOData, mbSecond, mOLook, CoopGame.IsFemale, true, out mbForeignAtlas, out _);
         }
 
-        // The look's figure's pictures (this screen's preview, CoopEye's measure): the chosen figure, else the usual one -
-        // the mountain folk's the mountainman, in the second game from the first game's files (pbForeign). pbTints: in
-        // the look's colours. Null where there are none; DropFigureAtlas frees it.
+        // How the preview draws an atlas pixel across and up: the running game's creatures one to one; the other game's
+        // as the world draws them against this game's - the first game's 4:5, the second's square at 3/4, each game's
+        // creatures at their size against its own man (CoopOtherGame.Scale).
+        public static Vector2 PixelScale(bool pbSecondGame, bool pbOtherGame)
+        {
+            if (!pbOtherGame)
+                return Vector2.one;
+
+            bool lbSecondArt = !pbSecondGame;
+            float lfScale = CoopOtherGame.Scale;
+            float lfUnitsAcross = (lbSecondArt ? UWCritterArtUw2.CreaturePixelScale : 1f) * lfScale;
+            float lfUnitsUp = (lbSecondArt ? UWCritterArtUw2.CreaturePixelScale : UWSpriteScale.PixelHeight) * lfScale;
+
+            return pbSecondGame
+                ? new Vector2(lfUnitsAcross / UWCritterArtUw2.CreaturePixelScale, lfUnitsUp / UWCritterArtUw2.CreaturePixelScale)
+                : new Vector2(lfUnitsAcross, lfUnitsUp / UWSpriteScale.PixelHeight);
+        }
+
+        // The look's figure's pictures (this screen's preview, CoopEye's measure, CoopBodies' figure): CoopLook.FigureOf,
+        // the other game's (pbForeign) from its files. pbTints: in the look's colours. Null where there are none;
+        // DropFigureAtlas frees it.
         public static UWCritterAtlas BuildFigureAtlas(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale, bool pbTints,
             out bool pbForeign, out int piObjectId)
         {
@@ -679,41 +704,64 @@ namespace UWCoop
             if (pOData == null || pOLook == null)
                 return null;
 
-            bool lbChosen = pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(pOData, pbSecondGame, pOLook.ObjectId);
-            int liObjectId = lbChosen ? pOLook.ObjectId : CoopLook.DefaultObjectId(pbSecondGame, pbFemale);
-            byte[] lyRecolour = pbTints ? CoopLook.Recolour(pOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+            int liObjectId = CoopLook.FigureOf(pOData, pbSecondGame, pOLook, pbFemale);
 
             piObjectId = liObjectId;
+            pbForeign = CoopLook.IsOtherGame(liObjectId);
 
-            // The mountain folk's usual figure: the mountainman (the first game's files in the second game).
-            if (!lbChosen && CoopMountainFolk.IsMountainFolk(pOLook))
+            return BuildCreatureAtlas(pOData, pbSecondGame, liObjectId, pbTints ? CoopLook.Recolour(pOData.Palettes.GetPalette(0), pOLook.Tints) : null);
+        }
+
+        // A creature's atlas in the running game's palette (pyRecolour on it, null for its own colours); the other game's
+        // (CoopLook.OtherGame) from its files, its colours first onto the nearest of this palette (CoopOtherGame.PortMap).
+        public static UWCritterAtlas BuildCreatureAtlas(DataImport pOData, bool pbSecondGame, int piObjectId, byte[] pyRecolour)
+        {
+            if (pOData == null)
+                return null;
+
+            int liId = piObjectId & 0xFF;
+            int liType = liId - UWCritterAnimations.NpcFirstObjectId;
+            UWPalette lOPalette = pOData.Palettes.GetPalette(0);
+
+            if (CoopLook.IsOtherGame(piObjectId))
             {
-                UWCritterAtlas lOMountain = CoopMountainFolk.BuildAtlas(pOData, pbSecondGame, pbTints ? pOLook.Tints : null);
+                byte[] lyPort = CoopOtherGame.PortMap(lOPalette);
 
-                if (lOMountain != null)
+                if (lyPort == null)
+                    return null;
+
+                byte[] lyMap = CoopOtherGame.Then(lyPort, pyRecolour) ?? lyPort;
+
+                if (pbSecondGame)
                 {
-                    pbForeign = pbSecondGame;
-                    piObjectId = CoopMountainFolk.ObjectId;
+                    UWCritterAnimations lOFirst = CoopOtherGame.FirstArt;
+                    int liAnimation = lOFirst != null ? lOFirst.GetAnimationForObject(liId) : -1;
 
-                    return lOMountain;
+                    return liAnimation < 0 ? null
+                        : UWCritterAtlasBuilder.Build(pOData, lOFirst, lOPalette, liAnimation, lOFirst.GetAuxPaletteForObject(liId), FilterMode.Point, 0, lyMap);
                 }
+
+                UWCritterArtUw2 lOSecond = CoopOtherGame.SecondArt;
+                int liOtherMap = lOSecond != null ? lOSecond.MapOf(liType) : UWCritterArtUw2.NoMap;
+
+                return liOtherMap == UWCritterArtUw2.NoMap ? null
+                    : UWCritterAtlasBuilder.BuildUw2(pOData, lOSecond, lOPalette, liOtherMap, lOSecond.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyMap);
             }
 
             if (pbSecondGame)
             {
                 UWCritterArtUw2 lOArt = pOData.GameData != null ? pOData.GameData.CritterArtUw2 : null;
-                int liType = liObjectId - UWCritterAnimations.NpcFirstObjectId;
                 int liMap = lOArt != null && lOArt.IsLoaded ? lOArt.MapOf(liType) : UWCritterArtUw2.NoMap;
 
                 if (liMap != UWCritterArtUw2.NoMap)
-                    return UWCritterAtlasBuilder.BuildUw2(pOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyRecolour);
+                    return UWCritterAtlasBuilder.BuildUw2(pOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, pyRecolour);
             }
             else if (pOData.CritterAnimations != null && pOData.CritterAnimations.IsLoaded)
             {
-                int liAnimation = pOData.CritterAnimations.GetAnimationForObject(liObjectId);
+                int liAnimation = pOData.CritterAnimations.GetAnimationForObject(liId);
 
                 if (liAnimation >= 0)
-                    return UWCritterAtlasBuilder.Build(pOData, liAnimation, pOData.CritterAnimations.GetAuxPaletteForObject(liObjectId), FilterMode.Point, 0, lyRecolour);
+                    return UWCritterAtlasBuilder.Build(pOData, liAnimation, pOData.CritterAnimations.GetAuxPaletteForObject(liId), FilterMode.Point, 0, pyRecolour);
             }
 
             return null;

@@ -148,7 +148,8 @@ public sealed class UWPaperdollView
     private void fRebuildBody()
     {
         // Co-op: the body chosen in co-op (UWCoop.CoopBodies) - another picture of BODIES.GR, whose sex the armour's
-        // pictures then follow, or a figure's picture in its place (no armour drawn over it).
+        // pictures then follow, the other game's in its place (the armour of its number's sex), or a figure's picture in
+        // its place (no armour drawn over it).
         miCoopBodies = UWCoop.CoopBodies.Version;
 
         int liBody = UWCoop.CoopBodies.PictureFor(miBodyIndex);
@@ -198,7 +199,7 @@ public sealed class UWPaperdollView
         UWObject lOItem = mOInventory != null ? mOInventory.GetEquipped(peSlot) : null;
 
         // Co-op: no armour drawn over a figure's picture (UWCoop.CoopBodies).
-        UWPaperdollRules.SlotLook lOLook = UWPaperdollRules.GetSlotLook(UWCoop.CoopBodies.ShowsFigure ? null : lOItem, meSex);
+        UWPaperdollRules.SlotLook lOLook = UWPaperdollRules.GetSlotLook(UWCoop.CoopBodies.HidesArmour ? null : lOItem, meSex);
         int liDrop = lOLook.Drop;
 
         UWTexture lOSource = lOLook.Type == UWWearables.ArmorTypes.None ? null

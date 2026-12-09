@@ -572,12 +572,6 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         mOArrangement = UWChargenLayoutUw2.Arrange(mOGeneration.Choices.Count, lOPlain.width, lOPlain.height, lbQuestion);
 
-        // Co-op: the faces' column a little to the left (about 15 pixels), so the Portrait button fits beside it - the
-        // pictures and the pointer's answers both take the spacing.
-        if (lbPortraits && mOArrangement.Columns == 1)
-            mOArrangement.Spacing = Mathf.Max(2, Mathf.Min(mOArrangement.Spacing,
-                UWScreenUi.ScreenWidth - 6 - 67 - 4 - lOPlain.width - UWClassicLayoutUw2.Chargen.RightPage));
-
         if (lbQuestion)
             fText(mOQuestion, mOGeneration.QuestionText,
                 UWClassicLayoutUw2.Chargen.QuestionLeft + ((UWClassicLayoutUw2.Chargen.QuestionWidth - fWidth(mOGeneration.QuestionText)) / 2),
@@ -585,7 +579,9 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         int liFirstPortrait = mOGeneration.IsFemale ? UWClassicLayoutUw2.Chargen.FemalePortraits : UWClassicLayoutUw2.Chargen.MalePortraits;
 
-        for (int liAt = 0; liAt < mOArrangement.Count; liAt++)
+        // Co-op: the five faces hidden (per user 2026-12-08: "hide those so we just have our portrait button, body button,
+        // and done button"); Portrait, Body and Done stand in their column below.
+        for (int liAt = 0; liAt < (lbPortraits ? 0 : mOArrangement.Count); liAt++)
         {
             UWChargenLayoutUw2.Place(mOArrangement, liAt, out int liX, out int liY);
 
@@ -610,18 +606,21 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             mOAnswers.Add(lOAnswer);
         }
 
-        // Co-op: the Portrait button (all the game's faces) right of the middle face, level with it.
+        // Co-op: Portrait, Body and Done (UWCoop.CoopCreationPortrait) in the faces' column, level with the middle face;
+        // Done chooses as a face did. Nothing else to light or point at on this page.
         if (lbPortraits && mOArrangement.Count > 0)
         {
             UWChargenLayoutUw2.Place(mOArrangement, mOArrangement.Count / 2, out int liFaceX, out int liFaceY);
 
             Texture2D lOButton = fImage(UWClassicLayoutUw2.Chargen.AnswerPicture, false);
-            int liButtonLeft = Mathf.Min(liFaceX + lOPlain.width + 4, UWScreenUi.ScreenWidth - 4 - (lOButton != null ? lOButton.width : 67));
+            int liButtonWidth = lOButton != null ? lOButton.width : 67;
+            int liButtonLeft = Mathf.Clamp(liFaceX + ((lOPlain.width - liButtonWidth) / 2), UWClassicLayoutUw2.Chargen.RightPage, UWScreenUi.ScreenWidth - 4 - liButtonWidth);
 
             UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, true, liButtonLeft,
                 fRow(liFaceY) + ((lOPlain.height - UWClassicLayoutUw2.Chargen.AnswerHeight) / 2), lOButton,
                 fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false), false, lOPlain, mOFont, mOTextColour, mOGeneration.Race,
-                mOGeneration.IsFemale, () => fChoose(Mathf.Clamp(miSelected, 0, UWCharacterGeneration.PortraitCount - 1)), fShowLeftPage);
+                mOGeneration.IsFemale, () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale)), fShowLeftPage);
+            mOArrangement.Count = 0;
         }
 
         // A new question lights its first answer (gen_char's selopt(&opts[stage], 0, 0xFF)); the manual
@@ -695,14 +694,14 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             }
         }
 
-        // Co-op: the body chosen with Body (UWCoop.CoopCreationPortrait), on the portrait page as soon as it is chosen.
-        if (leStage > UWCharacterGeneration.Stage.Portrait
-            || (leStage == UWCharacterGeneration.Stage.Portrait && UWCoop.CoopCreationPortrait.BodyChosen(mOGeneration.Race)))
+        // Co-op: the body on the portrait page already (the faces that showed it are hidden): the one chosen with Body
+        // (UWCoop.CoopCreationPortrait), else the one Done would choose.
+        if (leStage >= UWCharacterGeneration.Stage.Portrait)
         {
             Texture2D lOBody = UWCoop.CoopCreationPortrait.LeftPageBody(mOData, true, mOGeneration.Race, mOGeneration.IsFemale,
                 piAt => fImage(piAt, true), UWClassicLayoutUw2.Chargen.FirstBody,
                 fImage(UWClassicLayoutUw2.Chargen.FirstBody + ((mOGeneration.IsFemale ? 1 : 0) * UWCharacterGeneration.PortraitCount)
-                + mOGeneration.Body, true));
+                + (leStage == UWCharacterGeneration.Stage.Portrait ? UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale) : mOGeneration.Body), true));
 
             if (lOBody != null)
             {

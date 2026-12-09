@@ -149,7 +149,8 @@ public class UWCritterAnimator : MonoBehaviour
     /// </summary>
     private bool fTakePaletteUw2()
     {
-        UWCritterArtUw2 lOArt = mODataUw2 != null && mODataUw2.GameData != null ? mODataUw2.GameData.CritterArtUw2 : null;
+        // Co-op: the second game's art in the first game (CoopInitialiseForeignUw2), else the running game's.
+        UWCritterArtUw2 lOArt = mOCoopArtUw2 ?? (mODataUw2 != null && mODataUw2.GameData != null ? mODataUw2.GameData.CritterArtUw2 : null);
 
         if (lOArt == null || mONpcUw2 == null)
             return false;
@@ -166,7 +167,12 @@ public class UWCritterAnimator : MonoBehaviour
         miPaletteUw2 = liPalette;
 
         byte[] lyRecolour = myCoopRecolour;
-        bool lbShown = fInitialiseWith(lOData, mONpcUw2.ID, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey,
+        UWCritterArtUw2 lOForeign = mOCoopArtUw2;
+        bool lbShown = lOForeign != null
+            ? fInitialiseWith(lOData, miCoopRadiusObjectId, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey | CoopForeignAtlasKey,
+                () => UWCritterAtlasBuilder.BuildUw2(lOData, lOForeign, lOData.Palettes.GetPalette(0), liMap, liPalette, fGetFilterMode(),
+                    UWLevelLoader.SpriteScalePasses, lyRecolour), mOTemplateUw2, mOTranslucentTemplateUw2)
+            : fInitialiseWith(lOData, mONpcUw2.ID, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey,
             () => UWCritterAtlasBuilder.BuildUw2(lOData, liMap, liPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour), mOTemplateUw2, mOTranslucentTemplateUw2);
 
         if (lbChange)
@@ -243,6 +249,38 @@ public class UWCritterAnimator : MonoBehaviour
             return;
 
         fShowStoredOrStanding();
+    }
+
+    // Co-op: the second game's art when it is drawn in the first game, and the running game's creature lending its radius.
+    private UWCritterArtUw2 mOCoopArtUw2;
+    private int miCoopRadiusObjectId;
+
+    /// <summary>Co-op: the second game's creature in the first (the other game's figures, 2026-12-08): its pictures
+    /// from pOArt (the second game's CRIT maps), drawn in this game's palette - CoopAppearance's map takes its colour
+    /// slots there - and played from pONpc's record as the second game's creatures are; piRadiusObjectId lends this
+    /// game's sorting radius.</summary>
+    public void CoopInitialiseForeignUw2(DataImport pOData, UWCritterArtUw2 pOArt, UWNpc pONpc, int piRadiusObjectId,
+        Material pOTemplate, Material pOTranslucentTemplate)
+    {
+        if (pOData == null || pOArt == null || !pOArt.IsLoaded || pONpc == null)
+            return;
+
+        int liMap = pOArt.MapOf(pONpc.ID - UWCritterAnimations.NpcFirstObjectId);
+
+        if (liMap == UWCritterArtUw2.NoMap)
+            return;
+
+        mOCoopArtUw2 = pOArt;
+        miCoopRadiusObjectId = piRadiusObjectId;
+        mONpcUw2 = pONpc;
+        mODataUw2 = pOData;
+        mOTemplateUw2 = pOTemplate;
+        mOTranslucentTemplateUw2 = pOTranslucentTemplate;
+        miMapUw2 = liMap;
+        miPaletteUw2 = -1;
+
+        if (fTakePaletteUw2() && mOAtlas != null && mOFilter != null)
+            fApplyUw2();
     }
 
     public void Initialise(DataImport pOData, int piObjectId, Material pOTemplate, Material pOTranslucentTemplate)

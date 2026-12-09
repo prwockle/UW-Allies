@@ -10,15 +10,15 @@ namespace UWCoop
 {
     // The character creation's own buttons of co-op, in the book's button picture and the creation's font:
     //   Portrait (per user 2026-12-08: "the portrait selection screen says 'Portrait' as a button, then when you click
-    //            that it opens a big scrollable grid with face choices on it"): beside the original's five faces - which
-    //            still choose the body, as in the original - with the face chosen in the grid (CoopPortraitGrid) above it
-    //            in the creation's frame, at the face's own size. The chosen face is kept with the character's look
+    //            that it opens a big scrollable grid with face choices on it"): where the original's five faces were (they
+    //            are hidden, per user 2026-12-08: "Those default portraits no longer serve any purpose"), with the face
+    //            chosen in the grid (CoopPortraitGrid) above it in the creation's frame, at the face's own size. The chosen face is kept with the character's look
     //            (CoopLook, by name) when the character is made, and from then on drawn where the game draws the player's
     //            face and in the other player's party panel. Nothing chosen: the body's face, as the original.
     //   Body     under it (per user 2026-12-08: "a body button that lets you pick from all the paperdoll options"): the
     //            body grid (CoopBodies), the choice shown on the left page at once and kept with the look.
     //   Done     under that (per user 2026-12-08: "After you pick a portrait from the grid, there's no button to click that
-    //            confirms"): goes on with the lit face's body, as a click on that face does.
+    //            confirms"): goes on as a click on one of the five faces did, with the one CreationChoice names.
     //   Back     at the right page's foot on every page but the first (per user 2026-12-08: "Add a 'Back' button to the
     //            character generation screen"): one page back (UWCharacterGeneration.GoBack), as Escape now does.
     //
@@ -242,11 +242,15 @@ namespace UWCoop
             if (msOData == null)
                 return;
 
-            msGrid.Open(msOData, msbSecond, msySet, msyIndex, (pySet, pyIndex) =>
+            msGrid.Open(msOData, msbSecond, msySet, msyIndex, fCreationLook(msiRace).Race, (pySet, pyIndex) =>
             {
                 msySet = pySet;
                 msyIndex = pyIndex;
                 fShowPreview();
+
+                // (A face of the five may name the usual body: CreationChoice.)
+                if (msOBodyChanged != null)
+                    msOBodyChanged();
             });
         }
 
@@ -265,12 +269,25 @@ namespace UWCoop
             });
         }
 
-        // The body shows on the left page from the portrait page on when one is chosen (the mountain folk's usual one the
-        // figure), not only after the portrait as the original's.
-        // (The left page is drawn before the portrait page's buttons: the race and the sex are the screen's, not ShowButton's.)
-        public static bool BodyChosen(int piRace)
+        // Which of the creation's five faces Done chooses - the faces themselves are hidden, and the one chosen is the
+        // save's own body and face where nothing else is: the chosen body's where it is one of the five of this sex,
+        // else the chosen face's where it is one of the five, else the first.
+        public static int CreationChoice(bool pbFemale)
         {
-            return msyBody != CoopBodies.Usual || piRace == CoopLook.RaceMountainFolk;
+            int liCount = UWCharacterGeneration.PortraitCount;
+            int liPicture = CoopBodies.PictureOf(msyBody);
+
+            // (The other game's body stands over this game's of its number.)
+            if (liPicture < 0)
+                liPicture = CoopBodies.OtherPictureOf(msyBody);
+
+            if (liPicture >= 0 && CoopBodies.IsFemalePicture(liPicture) == pbFemale)
+                return liPicture % liCount;
+
+            if (msySet == CoopPortraits.SetPlayer && msyIndex / liCount == (pbFemale ? 1 : 0))
+                return msyIndex % liCount;
+
+            return 0;
         }
 
         // The left page's body: the creation's own picture pOPicture(piFirst + the BODIES.GR picture chosen) - the
@@ -285,8 +302,9 @@ namespace UWCoop
                 return pOPicture(piFirst + liPicture) ?? pOUsual;
 
             CoopLook lOLook = fCreationLook(piRace);
+            int liOther = CoopBodies.OtherPictureOf(msyBody);
 
-            if (!CoopBodies.WantsFigure(lOLook) || pOUsual == null || pOData == null)
+            if ((liOther < 0 && !CoopBodies.WantsFigure(lOLook)) || pOUsual == null || pOData == null)
                 return pOUsual;
 
             string lsKey = msyBody + "/" + piRace + "/" + pbFemale + "/" + pbSecondGame + "/" + pOUsual.width + "x" + pOUsual.height;
@@ -294,7 +312,8 @@ namespace UWCoop
             if (msLeftFigureKey != lsKey)
             {
                 fDrop(ref msOLeftFigure);
-                msOLeftFigure = CoopBodies.NewFigureTexture(pOData, pbSecondGame, lOLook, pbFemale, pOUsual.width, pOUsual.height);
+                msOLeftFigure = liOther >= 0 ? CoopBodies.NewOtherBodyTexture(liOther, pOUsual.width, pOUsual.height)
+                    : CoopBodies.NewFigureTexture(pOData, pbSecondGame, lOLook, pbFemale, pOUsual.width, pOUsual.height);
                 msLeftFigureKey = lsKey;
             }
 
@@ -393,10 +412,11 @@ namespace UWCoop
             if (msOPreview == null)
                 return;
 
-            if (msySet != CoopPortraits.SetNone && msOData != null)
-                msOPreviewTexture = CoopPortraits.Picture(msOData, msbSecond, msySet, msyIndex, false);
-            else if (msiRace == CoopLook.RaceMountainFolk && msOData != null)
-                msOPreviewTexture = CoopMountainFolk.Face(msOData, msbSecond, false); // the mountain folk's usual face
+            // The chosen face, else the race's usual one (the mountain folk's mountainman: CoopPortraits.UsualFace).
+            CoopPortraits.Face lOFace = CoopPortraits.FaceOf(new CoopLook { Race = fCreationLook(msiRace).Race, PortraitSet = msySet, PortraitIndex = msyIndex }, msbSecond);
+
+            if (lOFace.Set != CoopPortraits.SetNone && msOData != null)
+                msOPreviewTexture = CoopPortraits.Picture(msOData, msbSecond, lOFace.Set, lOFace.Index, false);
 
             // No face chosen: no frame either (the body's face is the one the five buttons show).
             msOPreview.enabled = msOPreviewTexture != null;

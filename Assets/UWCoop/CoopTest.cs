@@ -195,7 +195,12 @@ namespace UWCoop
                     // Past the usual figure and the first person (often the usual one itself).
                     List<string> lsFigures = lOScreen.Answers();
 
-                    fLookPress(lsFigures.Count > 3 ? lsFigures[2] : lsFigures.Count > 1 ? lsFigures[1] : "Back");
+                    fLookPress(lsFigures.Count > 3 ? lsFigures[2] : lsFigures.Count > 1 ? lsFigures[1] : "Done");
+
+                    // The list stays until Done (per user 2026-12-08): still there, the figure chosen lit.
+                    Debug.Log("[Coop] scenario: appearance screen, the figure list " + (lOScreen.Answers().Contains("Done") && lOScreen.Answers().Contains("Usual")
+                        ? "stays after a choice" : "DID NOT STAY"));
+                    fLookPress("Done");
                     break;
                 case 6: fLookPress("Size"); fLookPress("Tall"); break;
                 case 7: fLookShot(4); break;

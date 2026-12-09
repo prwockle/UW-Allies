@@ -285,6 +285,9 @@ public static class UWModernHudArt
 
         UWPicture lOFigure = UWHudArt.ComposePaperdoll(pOTextures, piBody, lOPictures, lOAt, out int liX, out int liY);
 
+        // Co-op: the other game's body chosen in co-op where this one shows through the armour (UWCoop.CoopBodies).
+        lOFigure = UWCoop.CoopBodies.SwapFreeBody(pOTextures, piBody, lOFigure, liX, liY);
+
         pOOrigin = new Vector2Int(liX, liY);
 
         return fToTexture(lOFigure, peFilter, "UWModernHudArt figure");

@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 21; // 20: the look carries the portrait and the race; 21: and the body
+        public const ushort Version = 22; // 20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;

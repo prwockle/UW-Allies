@@ -18,6 +18,10 @@ namespace UWCoop
     //           creature picture's own size, its feet at the body's feet, in the look's colours. The armour's pictures
     //           are drawn for a human body and would hang in the air round it: none is drawn over a figure (what is worn
     //           is still worn, and clicked off the paperdoll where it would be drawn).
+    //   12..21  the other game's BODIES.GR picture - 12 (per user 2026-12-08: "recursively making UW2 portait/menu/body
+    //           content available in UW1"), freed from its page by its own game's rule and drawn where this game's
+    //           body of the same number would stand, pixel for pixel (both games' bodies are 36x69 in the same pose):
+    //           this game's armour over it, of its sex.
     // The four paperdolls draw it (first game UWPaperdollView and UWModernSessionUw1, second game UWGameScreenUw2 and
     // UWModernSessionUw2, the modern panel's figure in UWModernPanel), and the creation's left page (CoopCreationPortrait).
     // Nothing is changed before Apply: a game without co-op draws its own body.
@@ -26,6 +30,8 @@ namespace UWCoop
         public const byte Usual = 0;
         public const int Pictures = 10;
         public const byte Figure = Pictures + 1;
+        public const byte OtherFirst = Figure + 1;
+        public const byte Last = OtherFirst + Pictures - 1;
 
         // The grid's set for bodies (CoopPortraitGrid), apart from the portraits' sets.
         public const byte GridSet = 16;
@@ -37,9 +43,23 @@ namespace UWCoop
         public static string Name(byte pyBody)
         {
             int liPicture = PictureOf(pyBody);
+            int liOther = OtherPictureOf(pyBody);
 
-            return pyBody == Figure ? "figure" : liPicture < 0 ? "usual"
-                : liPicture < BodyTypes ? "man " + (liPicture + 1) : "woman " + (liPicture - BodyTypes + 1);
+            if (liOther >= 0)
+                return CoopOtherGame.Name + " " + fPictureName(liOther);
+
+            return pyBody == Figure ? "figure" : liPicture < 0 ? "usual" : fPictureName(liPicture);
+        }
+
+        private static string fPictureName(int piPicture)
+        {
+            return piPicture < BodyTypes ? "man " + (piPicture + 1) : "woman " + (piPicture - BodyTypes + 1);
+        }
+
+        // The other game's BODIES.GR picture a body choice is, -1 for none.
+        public static int OtherPictureOf(byte pyBody)
+        {
+            return pyBody >= OtherFirst && pyBody <= Last ? pyBody - OtherFirst : -1;
         }
 
         // The BODIES.GR picture a body choice is, -1 for none (Usual, Figure).
@@ -58,12 +78,13 @@ namespace UWCoop
             return pOLook != null && (pOLook.Body == Figure || (pOLook.Body == Usual && CoopMountainFolk.IsMountainFolk(pOLook)));
         }
 
-        // The grid's bodies: the ten pictures, then the figure.
+        // The grid's bodies: the ten pictures, the figure, then the other game's ten (where its files are).
         public static List<CoopPortraits.Face> All()
         {
             List<CoopPortraits.Face> lOList = new List<CoopPortraits.Face>();
+            int liLast = CoopOtherGame.Available ? Last : Figure;
 
-            for (int liBody = 1; liBody <= Figure; liBody++)
+            for (int liBody = 1; liBody <= liLast; liBody++)
                 lOList.Add(new CoopPortraits.Face { Set = GridSet, Index = (byte)liBody });
 
             return lOList;
@@ -77,7 +98,13 @@ namespace UWCoop
         // The BODIES.GR picture chosen, -1 for the save's own.
         public static int ChosenPicture { get; private set; } = -1;
 
+        // A picture of the co-op layer's stands where the body would (the figure, or the other game's body).
         public static bool ShowsFigure => msOFigure != null;
+
+        // No armour drawn over it: the figure (the other game's body takes this game's armour).
+        public static bool HidesArmour => msOFigure != null && !mbOtherBody;
+
+        private static bool mbOtherBody;
 
         public static int PictureFor(int piSaveBody)
         {
@@ -97,17 +124,69 @@ namespace UWCoop
         {
             ChosenPicture = pOLook != null ? PictureOf(pOLook.Body) : -1;
             msOFigure = null;
+            mbOtherBody = false;
 
-            if (WantsFigure(pOLook) && fFigurePixels(pOData, pbSecondGame, pOLook, pbFemale, out msOFigure, out miFigureWidth, out miFigureHeight,
+            int liOther = pOLook != null ? OtherPictureOf(pOLook.Body) : -1;
+
+            // The other game's body: drawn over this game's of the same number, whose sex the armour takes.
+            if (liOther >= 0 && fOtherBodyPixels(liOther, out msOFigure, out miFigureWidth, out miFigureHeight, out msOFigureHotspot))
+            {
+                ChosenPicture = liOther;
+                mbOtherBody = true;
+            }
+            else if (WantsFigure(pOLook) && fFigurePixels(pOData, pbSecondGame, pOLook, pbFemale, out msOFigure, out miFigureWidth, out miFigureHeight,
                 out msOFigureHotspot))
             {
                 ChosenPicture = -1;
             }
 
             Version++;
-            Debug.Log("[Coop] the paperdoll's body: " + (msOFigure != null ? "the figure standing (" + miFigureWidth + "x" + miFigureHeight + ")"
-                : ChosenPicture >= 0 ? Name((byte)(ChosenPicture + 1)) : "the save's own") + (pOLook != null && pOLook.Body == Figure && msOFigure == null
-                ? " (the figure has no standing picture)" : string.Empty));
+            Debug.Log("[Coop] the paperdoll's body: " + (mbOtherBody ? Name(pOLook.Body) + " (" + miFigureWidth + "x" + miFigureHeight + ")"
+                : msOFigure != null ? "the figure standing (" + miFigureWidth + "x" + miFigureHeight + ")"
+                : ChosenPicture >= 0 ? Name((byte)(ChosenPicture + 1)) : "the save's own")
+                + (pOLook != null && pOLook.Body == Figure && msOFigure == null ? " (the figure has no standing picture)" : string.Empty)
+                + (liOther >= 0 && !mbOtherBody ? " (the other game's body could not be read)" : string.Empty));
+        }
+
+        // The modern panel's figure of body and armour (UWModernHudArt.BuildFreeFigure, pOFigure at piFigureX/Y on the
+        // page): the other game's body where this game's bare body piBody shows through the armour.
+        public static UWPicture SwapFreeBody(UWTextures pOTextures, int piBody, UWPicture pOFigure, int piFigureX, int piFigureY)
+        {
+            if (!mbOtherBody || msOFigure == null || pOTextures == null || pOFigure == null)
+                return pOFigure;
+
+            UWPicture lOBare = UWHudArt.ComposePaperdoll(pOTextures, piBody, new List<UWPicture>(), new List<(int X, int Y)>(), out int liBareX, out int liBareY);
+
+            if (lOBare == null)
+                return pOFigure;
+
+            int liDx = liBareX - piFigureX;
+            int liDy = liBareY - piFigureY;
+
+            for (int liY = 0; liY < miFigureHeight; liY++)
+            {
+                for (int liX = 0; liX < miFigureWidth; liX++)
+                {
+                    int liAtX = liDx + liX;
+                    int liAtY = liDy + liY;
+
+                    if (liAtX < 0 || liAtY < 0 || liAtX >= pOFigure.Width || liAtY >= pOFigure.Height)
+                        continue;
+
+                    UWColor32 lONow = pOFigure.Get(liAtX, liAtY);
+                    UWColor32 lOWas = liX < lOBare.Width && liY < lOBare.Height ? lOBare.Get(liX, liY) : default(UWColor32);
+
+                    // Armour over the body there: kept.
+                    if (lONow.R != lOWas.R || lONow.G != lOWas.G || lONow.B != lOWas.B || lONow.A != lOWas.A)
+                        continue;
+
+                    Color32 lOColour = msOFigure[((miFigureHeight - 1 - liY) * miFigureWidth) + liX];
+
+                    pOFigure.Set(liAtX, liAtY, new UWColor32 { R = lOColour.r, G = lOColour.g, B = lOColour.b, A = lOColour.a });
+                }
+            }
+
+            return pOFigure;
         }
 
         // A new picture of the figure (the caller's to destroy) piWidth x piHeight, its feet at the body's feet; null
@@ -203,7 +282,8 @@ namespace UWCoop
         {
             pOOrigin = Vector2Int.zero;
 
-            if (msOFigure == null || pOTextures == null)
+            // (The other game's body wears the armour: SwapFreeBody.)
+            if (!HidesArmour || pOTextures == null)
                 return null;
 
             UWPicture lOBare = UWHudArt.ComposePaperdoll(pOTextures, piBody, new List<UWPicture>(), new List<(int X, int Y)>(), out int liX, out int liY);
@@ -226,6 +306,7 @@ namespace UWCoop
                 return null;
 
             int liPicture = PictureOf(pyBody);
+            int liOther = OtherPictureOf(pyBody);
             UWPicture lOBare = UWHudArt.ComposePaperdoll(pOData.Textures, liPicture >= 0 ? liPicture : 0, new List<UWPicture>(), new List<(int X, int Y)>(),
                 out _, out _);
 
@@ -234,6 +315,13 @@ namespace UWCoop
 
             if (liPicture >= 0)
                 return UWTextureFactory.FromPicture(lOBare, FilterMode.Point, "Coop body " + liPicture);
+
+            if (liOther >= 0)
+            {
+                UWPicture lOOther = fOtherBody(liOther);
+
+                return lOOther != null ? UWTextureFactory.FromPicture(lOOther, FilterMode.Point, "Coop body (other game) " + liOther) : null;
+            }
 
             CoopLook lOLook = pOLook != null ? pOLook.Copy() : new CoopLook();
 
@@ -245,7 +333,70 @@ namespace UWCoop
             return fPlace(lOPixels, liWidth, liHeight, lOHotspot, lOBare.Width, Mathf.Max(lOBare.Height, liHeight + FeetRoom), FilterMode.Point, "Coop body figure (grid)");
         }
 
+        // A new picture of the other game's body piOther (the caller's to destroy) in a box piWidth x piHeight, its feet
+        // at a body's feet: the creation's left page.
+        public static Texture2D NewOtherBodyTexture(int piOther, int piWidth, int piHeight)
+        {
+            if (!fOtherBodyPixels(piOther, out Color32[] lOPixels, out int liWidth, out int liHeight, out Vector2Int lOHotspot))
+                return null;
+
+            return fPlace(lOPixels, liWidth, liHeight, lOHotspot, piWidth, piHeight, FilterMode.Point, "Coop body (other game, creation)");
+        }
+
         // ------------------------------------------------------------------ inside
+
+        // The other game's bare body freed from its page by its own game's rule (UWPaperdollBuilder.BuildFigure), null
+        // without its files.
+        private static UWPicture fOtherBody(int piOther)
+        {
+            DataImport lOOther = CoopOtherGame.Data;
+
+            if (lOOther == null || lOOther.Textures == null || piOther < 0 || piOther >= Pictures)
+                return null;
+
+            try
+            {
+                return UWHudArt.ComposePaperdoll(lOOther.Textures, piOther, new List<UWPicture>(), new List<(int X, int Y)>(), out _, out _);
+            }
+            catch (System.Exception lOProblem)
+            {
+                Debug.LogWarning("[Coop] the other game's body " + piOther + " could not be freed: " + lOProblem.Message);
+
+                return null;
+            }
+        }
+
+        // Its pixels as fFigurePixels gives a figure's (rows bottom up), the hotspot such that fPlace lays it on a box of
+        // its own size exactly (the bodies of both games lie at the same place on their pages).
+        private static bool fOtherBodyPixels(int piOther, out Color32[] pOPixels, out int piWidth, out int piHeight, out Vector2Int pOHotspot)
+        {
+            pOPixels = null;
+            piWidth = piHeight = 0;
+            pOHotspot = Vector2Int.zero;
+
+            UWPicture lOBody = fOtherBody(piOther);
+
+            if (lOBody == null || lOBody.Width <= 0 || lOBody.Height <= 0)
+                return false;
+
+            piWidth = lOBody.Width;
+            piHeight = lOBody.Height;
+            pOPixels = new Color32[piWidth * piHeight];
+
+            for (int liY = 0; liY < piHeight; liY++)
+            {
+                for (int liX = 0; liX < piWidth; liX++)
+                {
+                    UWColor32 lOColour = lOBody.Get(liX, liY);
+
+                    pOPixels[((piHeight - 1 - liY) * piWidth) + liX] = new Color32(lOColour.R, lOColour.G, lOColour.B, lOColour.A);
+                }
+            }
+
+            pOHotspot = new Vector2Int(piWidth / 2, piHeight - FeetRoom);
+
+            return true;
+        }
 
         // The look's figure's first idle picture facing the viewer (the walk's where it has no idle), rows bottom up as
         // Unity keeps them; the hotspot from the picture's top left (x the anchor's column, y the rows above the feet).
@@ -263,7 +414,7 @@ namespace UWCoop
 
             try
             {
-                bool lbSecondSlots = pbSecondGame && !lbForeign;
+                bool lbSecondSlots = pbSecondGame != lbForeign;
                 int[] liSlots = lbSecondSlots
                     ? new[] { UWCritterAtlasBuilder.Uw2Slot(0, FacingView), UWCritterAtlasBuilder.Uw2Slot(1, FacingView) }
                     : new[] { UWCritterAnimations.SlotIdleFirstDirection + FacingView, UWCritterAnimations.SlotWalkFirstDirection + FacingView };

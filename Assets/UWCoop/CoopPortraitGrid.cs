@@ -11,24 +11,35 @@ using Object = UnityEngine.Object;
 
 namespace UWCoop
 {
-    // Every face of the game as a portrait for the player (per user 2026-12-08: "a portrait equivalent to the appearance
-    // menu", a Portrait button that opens "a big scrollable grid"). A face is a file and a picture in it:
+    // Every face of both games as a portrait for the player (per user 2026-12-08: "a portrait equivalent to the appearance
+    // menu", a Portrait button that opens "a big scrollable grid"; then the other game's faces too, "recursively making
+    // UW2 portait/menu/body content available in UW1"). A face is a file and a picture in it:
     //   player   HEADS.GR    the ten faces of the character creation (five a sex)
     //   named    CHARHEAD.GR the characters with a face of their own (first game 28, second game 81 distinct pictures)
     //   generic  GENHEAD.GR, second game GHED.GR: the faces of creature kinds (first game 29, second game 16 distinct)
-    //   mountain the first game's GENHEAD.GR mountainmen (CoopMountainFolk.FaceIndexes), right after the player's in both
-    //            games: in the second game the only way to them (read from the first game's files, doubled to its
-    //            size; per user 2026-12-08 "The dwarf portrait isn't in the list"), in the first game GENHEAD's own
-    // A picture met before is left out (the files repeat a face for kin creatures), as is a picture of one colour.
-    // The chosen face goes where the game draws the player's own (the conversation, UWConversationLayout.Chosen...) and
-    // into the party panel, the other player's too (CoopLook.PortraitSet/PortraitIndex).
+    // each of the running game (sets 1-3) or of the other (5-7, CoopOtherGame; set 4, the first game's GENHEAD, kept from
+    // the looks of before). A picture met before is left out (the files repeat a face for kin creatures), as is a
+    // picture of one colour. The running game's faces first, then the other game's.
+    //
+    // What a race sees (per user 2026-12-08, "See attached for examples of sprite options & portrait options to hide from
+    // the human race ... For Dwarf, only show the dwarf sprites and portraits we've added"): the mountain folk their
+    // own faces only (DwarfFaces); a human every face but the other races', the dead and the spirits, and Lord British
+    // (HiddenFromHumans: the user's examples were the second game's; the first game's chosen alike, from which creature
+    // each named face talks for in its levels).
+    // The chosen face goes where the game draws the player's own (the conversation: UWConversationLayout.Chosen... for the
+    // running game's files, the conversations' CoopForeignPortrait for the other game's) and into the party panel, the
+    // other player's too (CoopLook.PortraitSet/PortraitIndex).
     public static class CoopPortraits
     {
-        public const byte SetNone = 0;     // the body's own face, as the game draws it
+        public const byte SetNone = 0;     // the body's own face, as the game draws it (the mountain folk's: UsualFace)
         public const byte SetPlayer = 1;
         public const byte SetNamed = 2;
         public const byte SetGeneric = 3;
-        public const byte SetMountain = 4; // the first game's GENHEAD index; the last set
+        public const byte SetMountain = 4; // the first game's GENHEAD (the looks of before 2026-12-08's other game)
+        public const byte SetOtherPlayer = 5;
+        public const byte SetOtherNamed = 6;
+        public const byte SetOtherGeneric = 7;
+        public const byte SetLast = SetOtherGeneric;
 
         public struct Face
         {
@@ -36,29 +47,84 @@ namespace UWCoop
             public byte Index;
         }
 
-        // The game's own file of a set; the mountain folk's is the first game's GENHEAD.GR (in the second game not among
-        // its own files: CoopMountainFolk.Face reads it).
-        public static UWTexture.TextureTypes TypeOf(byte pySet, bool pbSecondGame)
+        // The mountain folk's faces, the first game's (GENHEAD's mountainmen - his, red-bearded under a gold horned helmet,
+        // and the white-bearded one - and the named mountainmen of its second level: Goldthirst, and the one under the
+        // dark horned helmet; CHARHEAD 0x01 is GENHEAD's white-bearded one again).
+        private static readonly byte[] DwarfGeneric = { CoopMountainFolk.FaceIndex, 0x14 };
+        private static readonly byte[] DwarfNamed = { 0x01, 0x02, 0x14 };
+
+        // Hidden from humans, by game and file. The first game: CHARHEAD the mountainmen, ghouls, goblins, lizardmen,
+        // trolls, the stone golem, the door and Garamon's ghost; GENHEAD the goblins, mountainmen, lizardman, trolls,
+        // ghouls and the wisp. The second game (the user's examples, 2026-12-08, and the troll beside them): CHARHEAD
+        // the goblins and trolls, the faded dead, the skull and the tree, the crowned lizard, the liches, the rat, the
+        // light, the leopard, the faces of blue ice and of the stars, the gargoyle, Lord British, the gazers; GHED the
+        // gazer, the leopard and the troll.
+        private static readonly byte[] FirstNamedHidden = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x15, 0x18, 0x1A };
+        private static readonly byte[] FirstGenericHidden = { 0x00, 0x07, 0x08, 0x0C, 0x0F, 0x11, 0x12, 0x13, 0x14, 0x16, 0x17, 0x20, 0x23, 0x29, 0x2E, 0x30, 0x34 };
+        private static readonly byte[] SecondNamedHidden =
         {
-            return pySet == SetNamed ? UWTexture.TextureTypes.CHARHEAD
-                : pySet == SetGeneric ? (pbSecondGame ? UWTexture.TextureTypes.GHED : UWTexture.TextureTypes.GENHEAD)
-                : pySet == SetMountain ? UWTexture.TextureTypes.GENHEAD
+            0x00, 0x02, 0x03, 0x04, 0x10, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x2D, 0x2F, 0x39, 0x3B, 0x48, 0x49,
+            0x4B, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x64, 0x8D, 0x8F, 0x90, 0x95, 0x99
+        };
+        private static readonly byte[] SecondGenericHidden = { 0x0B, 0x15, 0x18 };
+
+        // A set's file and whose game it is (pbOther: the other game's).
+        private static UWTexture.TextureTypes fFile(byte pySet, bool pbSecondGame, out bool pbOther)
+        {
+            pbOther = pySet >= SetOtherPlayer || (pySet == SetMountain && pbSecondGame);
+
+            bool lbSecondFile = pbOther ? !pbSecondGame : pbSecondGame;
+            byte lyKind = pySet >= SetOtherPlayer ? (byte)(pySet - SetOtherPlayer + SetPlayer) : pySet == SetMountain ? SetGeneric : pySet;
+
+            return lyKind == SetNamed ? UWTexture.TextureTypes.CHARHEAD
+                : lyKind == SetGeneric ? (lbSecondFile ? UWTexture.TextureTypes.GHED : UWTexture.TextureTypes.GENHEAD)
                 : UWTexture.TextureTypes.HEADS;
         }
 
-        // In the game's own files (UWConversationLayout.ChosenPortrait... can draw it): all but the second game's mountain folk.
+        // The running game's file of a set (for UWConversationLayout.ChosenPortraitType: InOwnFiles).
+        public static UWTexture.TextureTypes TypeOf(byte pySet, bool pbSecondGame)
+        {
+            return fFile(pySet, pbSecondGame, out _);
+        }
+
+        // In the running game's files (UWConversationLayout.ChosenPortrait... can draw it).
         public static bool InOwnFiles(byte pySet, bool pbSecondGame)
         {
-            return pySet != SetNone && !(pySet == SetMountain && pbSecondGame);
+            if (pySet == SetNone || pySet > SetLast)
+                return false;
+
+            fFile(pySet, pbSecondGame, out bool lbOther);
+
+            return !lbOther;
         }
 
         public static string SetName(byte pySet)
         {
             return pySet == SetPlayer ? "player" : pySet == SetNamed ? "named" : pySet == SetGeneric ? "generic"
-                : pySet == SetMountain ? "mountain folk" : "the body's";
+                : pySet == SetMountain ? "mountain folk" : pySet == SetOtherPlayer ? "other game's player"
+                : pySet == SetOtherNamed ? "other game's named" : pySet == SetOtherGeneric ? "other game's generic" : "the body's";
         }
 
-        public static List<Face> All(DataImport pOData, bool pbSecondGame)
+        // The face a race has when none is chosen: the mountain folk the red-bearded mountainman's (the first game's
+        // GENHEAD), a human the body's own (SetNone).
+        public static Face UsualFace(byte pyRace, bool pbSecondGame)
+        {
+            return pyRace == CoopLook.RaceMountainFolk
+                ? new Face { Set = pbSecondGame ? SetOtherGeneric : SetGeneric, Index = CoopMountainFolk.FaceIndex }
+                : new Face { Set = SetNone };
+        }
+
+        // The face a look shows: the chosen one, else its race's usual one.
+        public static Face FaceOf(CoopLook pOLook, bool pbSecondGame)
+        {
+            if (pOLook == null)
+                return new Face { Set = SetNone };
+
+            return pOLook.PortraitSet != SetNone ? new Face { Set = pOLook.PortraitSet, Index = pOLook.PortraitIndex } : UsualFace(pOLook.Race, pbSecondGame);
+        }
+
+        // The faces a race may choose (see above), the running game's first.
+        public static List<Face> All(DataImport pOData, bool pbSecondGame, byte pyRace)
         {
             List<Face> lOFaces = new List<Face>();
             HashSet<ulong> lOSeen = new HashSet<ulong>();
@@ -66,64 +132,126 @@ namespace UWCoop
             if (pOData == null || pOData.Textures == null)
                 return lOFaces;
 
-            foreach (byte lySet in new[] { SetPlayer, SetMountain, SetNamed, SetGeneric })
+            bool lbDwarf = pyRace == CoopLook.RaceMountainFolk;
+
+            // The mountain folk's: the first game's - in the second game the other game's.
+            if (lbDwarf)
             {
-                // The mountain folk's faces, in the second game from the first game's files (none without them).
-                if (lySet == SetMountain && pbSecondGame)
+                byte lyGeneric = pbSecondGame ? SetOtherGeneric : SetGeneric;
+                byte lyNamed = pbSecondGame ? SetOtherNamed : SetNamed;
+
+                foreach (byte lyIndex in DwarfGeneric)
+                    fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lyGeneric, lyIndex, false);
+
+                foreach (byte lyIndex in DwarfNamed)
+                    fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lyNamed, lyIndex, false);
+
+                return lOFaces;
+            }
+
+            // The hidden faces' pictures: a file's copy of one elsewhere is hidden too (the second game's CHARHEAD keeps
+            // its first goblin as an empty entry, the same picture again at 1).
+            msHiddenPictures.Clear();
+
+            foreach (byte lySet in new[] { SetNamed, SetGeneric, SetOtherNamed, SetOtherGeneric })
+            {
+                for (int liIndex = 0; liIndex < 256; liIndex++)
                 {
-                    foreach (byte lyIndex in CoopMountainFolk.FaceIndexes)
-                    {
-                        if (CoopMountainFolk.HasFirstGameFace(lyIndex))
-                            lOFaces.Add(new Face { Set = SetMountain, Index = lyIndex });
-                    }
-
-                    continue;
-                }
-
-                UWTexture.TextureTypes leType = TypeOf(lySet, pbSecondGame);
-
-                // (The first game's mountain folk: only theirs from GENHEAD, which the generic set then skips as seen.)
-                int liCount = lySet == SetMountain ? CoopMountainFolk.FaceIndexes.Length : 256;
-
-                for (int liAt = 0; liAt < liCount; liAt++)
-                {
-                    int liIndex = lySet == SetMountain ? CoopMountainFolk.FaceIndexes[liAt] : liAt;
-                    UWTexture lOPicture = pOData.Textures.Find(leType, liIndex);
+                    UWTexture lOPicture = fPicture(pOData, pbSecondGame, lySet, (byte)liIndex);
 
                     if (lOPicture == null)
-                    {
-                        if (lySet == SetMountain)
-                            continue;
-
                         break;
-                    }
 
-                    if (lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0
-                        || fOneColour(lOPicture.PaletteIndices) || !lOSeen.Add(fHash(lOPicture)))
-                        continue;
+                    if (lOPicture.PaletteIndices != null && lOPicture.Width > 0 && lOPicture.Height > 0
+                        && fHiddenFromHumans(lySet, pbSecondGame, (byte)liIndex))
+                        msHiddenPictures.Add(fHash(lOPicture));
+                }
+            }
 
-                    lOFaces.Add(new Face { Set = lySet, Index = (byte)liIndex });
+            foreach (byte lySet in new[] { SetPlayer, SetNamed, SetGeneric, SetOtherPlayer, SetOtherNamed, SetOtherGeneric })
+            {
+                for (int liIndex = 0; liIndex < 256; liIndex++)
+                {
+                    if (!fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lySet, (byte)liIndex, true))
+                        break;
                 }
             }
 
             return lOFaces;
         }
 
-        // The face opaque, as the conversation draws it; null where the picture is missing. pbHalf: every second pixel
-        // of every second row (the second game's faces are 64x70; the party panel's are small).
+        private static readonly HashSet<ulong> msHiddenPictures = new HashSet<ulong>();
+
+        // Adds a face unless it is missing, of one colour, met before or hidden from humans (pbHuman); false where the
+        // file has no picture there (its end).
+        private static bool fAdd(List<Face> pOFaces, HashSet<ulong> pOSeen, DataImport pOData, bool pbSecondGame, byte pySet, byte pyIndex, bool pbHuman)
+        {
+            UWTexture lOPicture = fPicture(pOData, pbSecondGame, pySet, pyIndex);
+
+            if (lOPicture == null)
+                return false;
+
+            if (lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0
+                || fOneColour(lOPicture.PaletteIndices))
+                return true;
+
+            ulong luHash = fHash(lOPicture);
+
+            if (!pOSeen.Add(luHash))
+                return true;
+
+            if (pbHuman && (fHiddenFromHumans(pySet, pbSecondGame, pyIndex) || msHiddenPictures.Contains(luHash)))
+                return true;
+
+            pOFaces.Add(new Face { Set = pySet, Index = pyIndex });
+
+            return true;
+        }
+
+        private static bool fHiddenFromHumans(byte pySet, bool pbSecondGame, byte pyIndex)
+        {
+            UWTexture.TextureTypes leFile = fFile(pySet, pbSecondGame, out bool lbOther);
+            bool lbSecondFile = lbOther ? !pbSecondGame : pbSecondGame;
+            byte[] lyHidden = leFile == UWTexture.TextureTypes.CHARHEAD ? (lbSecondFile ? SecondNamedHidden : FirstNamedHidden)
+                : leFile == UWTexture.TextureTypes.HEADS ? null
+                : lbSecondFile ? SecondGenericHidden : FirstGenericHidden;
+
+            return lyHidden != null && Array.IndexOf(lyHidden, pyIndex) >= 0;
+        }
+
+        // A face's picture as its game keeps it: the running game's files or the other game's; null where missing.
+        private static UWTexture fPicture(DataImport pOData, bool pbSecondGame, byte pySet, byte pyIndex)
+        {
+            UWTexture.TextureTypes leFile = fFile(pySet, pbSecondGame, out bool lbOther);
+            DataImport lOData = lbOther ? CoopOtherGame.Data : pOData;
+
+            return lOData != null && lOData.Textures != null ? lOData.Textures.Find(leFile, pyIndex) : null;
+        }
+
+        // The face opaque, as the running game's conversation draws it; null where the picture is missing. The other
+        // game's at this game's size: the first game's 34x34 doubled into the second game's 64x70 (cut at the sides,
+        // the edge rows repeated); the second game's whole in the first game (where a face of the first game's size is
+        // needed, half). pbHalf: every second pixel of every second row (the second game's faces in the party panel and
+        // in the first game's conversation).
         public static Texture2D Picture(DataImport pOData, bool pbSecondGame, byte pySet, byte pyIndex, bool pbHalf)
         {
-            if (pySet == SetMountain && pbSecondGame)
-                return CoopMountainFolk.Face(pOData, true, pbHalf, pyIndex);
-
-            UWTexture lOPicture = pOData != null && pOData.Textures != null ? pOData.Textures.Find(TypeOf(pySet, pbSecondGame), pyIndex) : null;
+            UWTexture lOPicture = fPicture(pOData, pbSecondGame, pySet, pyIndex);
 
             if (lOPicture == null || lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
                 return null;
 
+            fFile(pySet, pbSecondGame, out bool lbOther);
+
             byte[] lyRgba = UWUploadPixels.FromTextureWhole(lOPicture, UWColourVision.Filter, false);
             int liWidth = lOPicture.Width;
             int liHeight = lOPicture.Height;
+
+            if (lbOther && pbSecondGame)
+            {
+                lyRgba = fDoubled(lyRgba, liWidth, liHeight, CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight);
+                liWidth = CoopMountainFolk.SecondFaceWidth;
+                liHeight = CoopMountainFolk.SecondFaceHeight;
+            }
 
             if (pbHalf)
             {
@@ -151,6 +279,29 @@ namespace UWCoop
                 "Coop portrait " + pySet + " " + pyIndex + (pbHalf ? " half" : ""));
         }
 
+        // A picture doubled, then cut or stretched at the edges to piWidth x piHeight (the edge rows repeat).
+        private static byte[] fDoubled(byte[] pyRgba, int piWidth, int piHeight, int piToWidth, int piToHeight)
+        {
+            int liLeft = ((piWidth * 2) - piToWidth) / 2;
+            int liBottom = ((piHeight * 2) - piToHeight) / 2;
+            byte[] lyTo = new byte[piToWidth * piToHeight * UWUploadPixels.BytesPerPixel];
+
+            for (int liY = 0; liY < piToHeight; liY++)
+            {
+                int liSourceY = Mathf.Clamp((liY + liBottom) / 2, 0, piHeight - 1);
+
+                for (int liX = 0; liX < piToWidth; liX++)
+                {
+                    int liSourceX = Mathf.Clamp((liX + liLeft) / 2, 0, piWidth - 1);
+
+                    Array.Copy(pyRgba, ((liSourceY * piWidth) + liSourceX) * UWUploadPixels.BytesPerPixel,
+                        lyTo, ((liY * piToWidth) + liX) * UWUploadPixels.BytesPerPixel, UWUploadPixels.BytesPerPixel);
+                }
+            }
+
+            return lyTo;
+        }
+
         private static bool fOneColour(byte[] pyIndices)
         {
             for (int liAt = 1; liAt < pyIndices.Length; liAt++)
@@ -165,12 +316,15 @@ namespace UWCoop
         // A face's size as Picture draws it whole (zero where it is missing).
         public static Vector2Int SizeOf(DataImport pOData, bool pbSecondGame, Face pOFace)
         {
-            if (pOFace.Set == SetMountain && pbSecondGame)
-                return new Vector2Int(CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight);
+            UWTexture lOPicture = fPicture(pOData, pbSecondGame, pOFace.Set, pOFace.Index);
 
-            UWTexture lOPicture = pOData != null && pOData.Textures != null ? pOData.Textures.Find(TypeOf(pOFace.Set, pbSecondGame), pOFace.Index) : null;
+            if (lOPicture == null || lOPicture.IsEmptyEntry)
+                return Vector2Int.zero;
 
-            return lOPicture != null && !lOPicture.IsEmptyEntry ? new Vector2Int(lOPicture.Width, lOPicture.Height) : Vector2Int.zero;
+            fFile(pOFace.Set, pbSecondGame, out bool lbOther);
+
+            return lbOther && pbSecondGame ? new Vector2Int(CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight)
+                : new Vector2Int(lOPicture.Width, lOPicture.Height);
         }
 
         // A frame stretched by its edges to another size (nine pieces: the corners as they are, the edges and the middle
@@ -311,18 +465,21 @@ namespace UWCoop
 
         // The bodies instead of the faces (OpenBodies): their pictures from CoopBodies, the figure's in the look's colours.
         private bool mbBodies;
+        private byte myRace;
         private CoopLook mOBodyLook;
         private bool mbBodyFemale;
         private string msTitle = "Choose a portrait";
         private string msShownTitle;
 
-        // pyAtSet/pyAtIndex: the face chosen now (lit and in sight); pOChosen: the choice (SetNone for Usual).
-        public void Open(DataImport pOData, bool pbSecondGame, byte pyAtSet, byte pyAtIndex, Action<byte, byte> pOChosen)
+        // pyAtSet/pyAtIndex: the face chosen now (lit and in sight); pyRace: whose faces (CoopPortraits.All); pOChosen: the
+        // choice (SetNone for Usual).
+        public void Open(DataImport pOData, bool pbSecondGame, byte pyAtSet, byte pyAtIndex, byte pyRace, Action<byte, byte> pOChosen)
         {
             if (IsOpen || pOData == null)
                 return;
 
             mbBodies = false;
+            myRace = pyRace;
             msTitle = "Choose a portrait";
             fOpen(pOData, pbSecondGame, pyAtSet, pyAtIndex, pOChosen);
         }
@@ -372,7 +529,7 @@ namespace UWCoop
             mOFont = lOFont;
             mOInk = UWScreenUi.GetColour(pOData.Palettes, 3, pbSecondGame ? 0xC4 : 0x49);
             mOChosen = pOChosen;
-            mOList = mbBodies ? CoopBodies.All() : CoopPortraits.All(pOData, pbSecondGame);
+            mOList = mbBodies ? CoopBodies.All() : CoopPortraits.All(pOData, pbSecondGame, myRace);
 
             // A layout for these faces: the cells built for another are built again.
             if (fLayOut())
@@ -696,7 +853,13 @@ namespace UWCoop
                 UWScreenUi.SetTexture(lOCell.Face, lOFace);
 
                 if (lOFace != null)
-                    UWScreenUi.Place(lOCell.Face, (miFrameWidth - lOFace.width + 1) / 2, (miFrameHeight - lOFace.height + 1) / 2);
+                {
+                    // A face half the frame's size or less (the first game's beside the second game's) twice as big.
+                    int liTimes = mOList[liFace].Set != CoopBodies.GridSet && (lOFace.width * 2) <= miFrameWidth - 2 && (lOFace.height * 2) <= miFrameHeight - 2 ? 2 : 1;
+
+                    ((RectTransform)lOCell.Face.transform).sizeDelta = new Vector2(lOFace.width * liTimes, lOFace.height * liTimes);
+                    UWScreenUi.Place(lOCell.Face, (miFrameWidth - (lOFace.width * liTimes) + 1) / 2, (miFrameHeight - (lOFace.height * liTimes) + 1) / 2);
+                }
             }
 
             // The thumb: the rows in sight's share of the bar, where they are.

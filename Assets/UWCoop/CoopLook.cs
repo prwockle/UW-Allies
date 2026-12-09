@@ -61,8 +61,16 @@ namespace UWCoop
             return pySize == SizeShort ? 0.85f : pySize == SizeTall ? 1.15f : 1f;
         }
 
-        // 0: the usual man or woman of the game (DefaultObjectId).
+        // 0: the usual figure (UsualFigure: the game's man or woman, the mountain folk's mountainman); else a creature's
+        // object id, OtherGame set for the other game's creature (CoopOtherGame, 2026-12-08).
         public ushort ObjectId;
+
+        public const ushort OtherGame = 0x100;
+
+        public static bool IsOtherGame(int piObjectId)
+        {
+            return (piObjectId & OtherGame) != 0;
+        }
         public readonly Color32[] Tints = { None, None, None, None };
         public byte Size = SizeAverage;
 
@@ -95,6 +103,25 @@ namespace UWCoop
         public static int DefaultObjectId(bool pbSecondGame, bool pbFemale)
         {
             return pbSecondGame ? (pbFemale ? 0x78 : 0x70) : (pbFemale ? 0x5D : 0x7F);
+        }
+
+        // The usual figure of a race: the game's man or woman; the mountain folk the first game's mountainman (the other
+        // game's in the second game).
+        public static int UsualFigure(bool pbSecondGame, bool pbFemale, byte pyRace)
+        {
+            return pyRace == RaceMountainFolk ? CoopMountainFolk.ObjectId | (pbSecondGame ? OtherGame : 0) : DefaultObjectId(pbSecondGame, pbFemale);
+        }
+
+        // The figure a look is drawn as: the chosen one where it has pictures, else the race's usual one, else the
+        // game's man or woman (the other game's files missing).
+        public static int FigureOf(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale)
+        {
+            if (pOLook != null && pOLook.ObjectId != 0 && HasWalkingPictures(pOData, pbSecondGame, pOLook.ObjectId))
+                return pOLook.ObjectId;
+
+            int liUsual = UsualFigure(pbSecondGame, pbFemale, pOLook != null ? pOLook.Race : RaceHuman);
+
+            return HasWalkingPictures(pOData, pbSecondGame, liUsual) ? liUsual : DefaultObjectId(pbSecondGame, pbFemale);
         }
 
         public CoopLook Copy()
@@ -192,7 +219,8 @@ namespace UWCoop
             if (pyData == null || piAt < 0 || pyData.Length < piAt + BytesBeforePortrait)
                 return null;
 
-            CoopLook lOLook = new CoopLook { ObjectId = (ushort)(pyData[piAt] | (pyData[piAt + 1] << 8)) };
+            ushort luObjectId = (ushort)(pyData[piAt] | (pyData[piAt + 1] << 8));
+            CoopLook lOLook = new CoopLook { ObjectId = (luObjectId & ~(OtherGame | 0xFF)) != 0 ? (ushort)0 : luObjectId };
 
             for (int liField = 0; liField < FieldCount; liField++)
             {
@@ -207,20 +235,21 @@ namespace UWCoop
 
             if (pyData.Length >= piAt + BytesBeforeBody)
             {
-                lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetMountain ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
+                lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetLast ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
                 lOLook.PortraitIndex = pyData[piAt + BytesBeforePortrait + 1];
                 lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceMountainFolk ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
             }
 
             if (pyData.Length >= piAt + Bytes)
-                lOLook.Body = pyData[piAt + BytesBeforeBody] > CoopBodies.Figure ? CoopBodies.Usual : pyData[piAt + BytesBeforeBody];
+                lOLook.Body = pyData[piAt + BytesBeforeBody] > CoopBodies.Last ? CoopBodies.Usual : pyData[piAt + BytesBeforeBody];
 
             return lOLook;
         }
 
         public string Describe()
         {
-            StringBuilder lOText = new StringBuilder(ObjectId == 0 ? "the usual figure" : "object 0x" + ObjectId.ToString("X2"));
+            StringBuilder lOText = new StringBuilder(ObjectId == 0 ? "the usual figure"
+                : "object 0x" + (ObjectId & 0xFF).ToString("X2") + (IsOtherGame(ObjectId) ? " of the other game" : string.Empty));
 
             for (int liField = 0; liField < FieldCount; liField++)
             {
@@ -540,27 +569,66 @@ namespace UWCoop
             public ushort ObjectId;
             public string Name;
 
-            // Of the race of the usual man: a person, listed first.
+            // Of the race of its game's usual man or woman: a person.
             public bool Person;
         }
 
-        // Every creature with pictures to stand and walk in from every side, people first.
-        public static List<Choice> Choices(DataImport pOData, bool pbSecondGame)
+        // Every creature with pictures to stand and walk in from every side that the race may take, the running game's
+        // first, then the other game's (CoopOtherGame). Per user 2026-12-08 ("See attached for examples of sprite options
+        // & portrait options to hide from the human race in the 'Looks' menu. For Dwarf, only show the dwarf sprites and
+        // portraits we've added"; the examples were the second game's creatures, rats to liches): a human takes the people
+        // of both games (the race of each game's usual man and woman), the mountain folk the first game's mountainmen.
+        public static List<Choice> Choices(DataImport pOData, bool pbSecondGame, byte pyRace)
         {
-            List<Choice> lOPeople = new List<Choice>();
-            List<Choice> lOOthers = new List<Choice>();
+            List<Choice> lOList = new List<Choice>();
+            Dictionary<string, int> lONameCount = new Dictionary<string, int>();
 
             if (pOData == null)
-                return lOPeople;
+                return lOList;
 
+            fAddChoices(lOList, lONameCount, pOData, pbSecondGame, false, pyRace);
+
+            DataImport lOOther = CoopOtherGame.Data;
+
+            if (lOOther != null)
+                fAddChoices(lOList, lONameCount, lOOther, !pbSecondGame, true, pyRace);
+
+            return lOList;
+        }
+
+        // What the race would not take (the creatures hidden from it), for the log.
+        public static List<string> Hidden(DataImport pOData, bool pbSecondGame, byte pyRace)
+        {
+            List<string> lONames = new List<string>();
+
+            foreach (Choice lOChoice in Choices(pOData, pbSecondGame, RaceAny))
+            {
+                if (!fTakes(pyRace, lOChoice.Person, IsOtherGame(lOChoice.ObjectId) ? !pbSecondGame : pbSecondGame, lOChoice.ObjectId & 0xFF))
+                    lONames.Add(lOChoice.Name);
+            }
+
+            return lONames;
+        }
+
+        // Every creature, whatever the race (Hidden).
+        private const byte RaceAny = 0xFF;
+
+        private static void fAddChoices(List<Choice> pOList, Dictionary<string, int> pONameCount, DataImport pOData, bool pbSecondGame, bool pbOther,
+            byte pyRace)
+        {
             // The races of the usual man and woman (the first game's adventurer has a race of its own).
             int liManRace = fRace(pOData, DefaultObjectId(pbSecondGame, false));
             int liWomanRace = fRace(pOData, DefaultObjectId(pbSecondGame, true));
-            Dictionary<string, int> lONameCount = new Dictionary<string, int>();
 
             for (int liId = UWCritterAnimations.NpcFirstObjectId; liId < UWCritterAnimations.NpcFirstObjectId + 0x40; liId++)
             {
-                if (!HasWalkingPictures(pOData, pbSecondGame, liId))
+                if (!fHasWalkingPictures(pOData, pbSecondGame, liId))
+                    continue;
+
+                int liRace = fRace(pOData, liId);
+                bool lbPerson = liRace >= 0 && (liRace == liManRace || liRace == liWomanRace);
+
+                if (pyRace != RaceAny && !fTakes(pyRace, lbPerson, pbSecondGame, liId))
                     continue;
 
                 string lsName = UWText.ObjectName(pOData, liId);
@@ -570,28 +638,42 @@ namespace UWCoop
 
                 lsName = char.ToUpperInvariant(lsName[0]) + lsName.Substring(1);
 
-                // The same name twice is another kind in other colours (two goblins, two rats): numbered.
-                lONameCount.TryGetValue(lsName, out int liSeen);
-                lONameCount[lsName] = liSeen + 1;
+                // The same name twice is another kind in other colours (two goblins, two rats, the other game's
+                // fighters): numbered.
+                pONameCount.TryGetValue(lsName, out int liSeen);
+                pONameCount[lsName] = liSeen + 1;
 
-                int liRace = fRace(pOData, liId);
-                Choice lOChoice = new Choice
+                pOList.Add(new Choice
                 {
-                    ObjectId = (ushort)liId,
+                    ObjectId = (ushort)(pbOther ? liId | OtherGame : liId),
                     Name = liSeen > 0 ? lsName + " " + (liSeen + 1) : lsName,
-                    Person = liRace >= 0 && (liRace == liManRace || liRace == liWomanRace)
-                };
-
-                (lOChoice.Person ? lOPeople : lOOthers).Add(lOChoice);
+                    Person = lbPerson
+                });
             }
+        }
 
-            lOPeople.AddRange(lOOthers);
+        // Whether a race takes a creature of a game: the mountain folk the first game's mountainmen only, a human the
+        // people but those.
+        private static bool fTakes(byte pyRace, bool pbPerson, bool pbSecondGame, int piId)
+        {
+            bool lbMountainman = !pbSecondGame && System.Array.IndexOf(CoopMountainFolk.ObjectIds, piId) >= 0;
 
-            return lOPeople;
+            return pyRace == RaceMountainFolk ? lbMountainman : pbPerson && !lbMountainman;
         }
 
         public static bool HasWalkingPictures(DataImport pOData, bool pbSecondGame, int piObjectId)
         {
+            if (IsOtherGame(piObjectId))
+                return fHasWalkingPictures(CoopOtherGame.Data, !pbSecondGame, piObjectId & 0xFF);
+
+            return fHasWalkingPictures(pOData, pbSecondGame, piObjectId);
+        }
+
+        private static bool fHasWalkingPictures(DataImport pOData, bool pbSecondGame, int piObjectId)
+        {
+            if (pOData == null)
+                return false;
+
             if (pbSecondGame)
             {
                 UWCritterArtUw2 lOArt = pOData.GameData != null ? pOData.GameData.CritterArtUw2 : null;

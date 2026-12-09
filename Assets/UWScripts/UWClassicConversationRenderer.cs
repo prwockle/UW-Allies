@@ -75,6 +75,12 @@ public sealed class UWClassicConversationRenderer : IUWConversationChoiceRows
 
     private Image mOPlayerPortrait;
 
+    /// <summary>Co-op: the player's face from outside the game's files (the other game's: UWCoop.CoopPortraits), null for
+    /// the game's own; asked at each conversation, the picture and sprite before it destroyed.</summary>
+    public static System.Func<Texture2D> CoopForeignPortrait;
+
+    private Sprite mOCoopForeignSprite;
+
     private readonly Image[] mOEdges = new Image[2 * UWScrollEdgeRules.ConversationRows];
 
     private readonly Image[] mONpcTradeImages = new Image[UWConversationTrade.SlotCount];
@@ -400,7 +406,29 @@ public sealed class UWClassicConversationRenderer : IUWConversationChoiceRows
     private void fShowPortraits(UWConversationView pOView)
     {
         fSetSprite(mONpcPortrait, pOView.PartnerPortraitType, pOView.PartnerPortraitIndex);
-        fSetSprite(mOPlayerPortrait, pOView.PlayerPortraitType, pOView.PlayerPortraitIndex); // Co-op: was HEADS
+        // Co-op: a face from outside the game's files first (the other game's), else the view's (a chosen face of the
+        // game's own files or the body's; was HEADS).
+        if (mOCoopForeignSprite != null)
+        {
+            Object.Destroy(mOCoopForeignSprite.texture);
+            Object.Destroy(mOCoopForeignSprite);
+            mOCoopForeignSprite = null;
+        }
+
+        Texture2D lOForeign = CoopForeignPortrait != null ? CoopForeignPortrait() : null;
+
+        if (lOForeign != null && mOPlayerPortrait != null)
+        {
+            mOCoopForeignSprite = Sprite.Create(lOForeign, new Rect(0, 0, lOForeign.width, lOForeign.height), new Vector2(0.5f, 0.5f), 1f);
+            mOPlayerPortrait.sprite = mOCoopForeignSprite;
+            mOPlayerPortrait.color = Color.white;
+            ((RectTransform)mOPlayerPortrait.transform).sizeDelta = new Vector2(lOForeign.width, lOForeign.height);
+            mOPlayerPortrait.enabled = true;
+
+            return;
+        }
+
+        fSetSprite(mOPlayerPortrait, pOView.PlayerPortraitType, pOView.PlayerPortraitIndex);
     }
 
     /// <summary>The vine edges at the view's frame, all three heights alike (seg043_37F0_163).</summary>

@@ -50,26 +50,27 @@ namespace UWCoop
 
             try
             {
-                bool lbSecondSlots = lbSecond && !lbForeign;
+                bool lbSecondSlots = lbSecond != lbForeign;
                 int liRows = fStandingRows(lOAtlas, lbSecondSlots);
 
                 if (liRows <= 0)
                     return 0f;
 
-                // The units a row is drawn at (UWCritterAnimator.fBuildMesh): the second game's own creatures 3/4, the first
-                // game's (also the mountainman in the second game, shrunk to its man) the settings' height scale.
+                // The units a row is drawn at (UWCritterAnimator.fBuildMesh): the second game's creatures 3/4, the first
+                // game's the settings' height scale; the other game's sized to this game's man (CoopOtherGame.Scale).
                 float lfRowUnits = lbSecondSlots ? UWCritterArtUw2.CreaturePixelScale
                     : UWSettings.Instance != null ? UWSettings.Instance.CritterSpriteHeightScale : UWSpriteScale.PixelHeight;
 
                 if (lbForeign)
-                    lfRowUnits *= CoopMountainFolk.SecondGameScale;
+                    lfRowUnits *= CoopOtherGame.Scale;
 
                 float lfSize = CoopLook.SizeFactor(pOLook.Size);
-                float lfEyeRows = !lbSecondSlots && liObjectId == CoopMountainFolk.ObjectId ? Mathf.Min(MountainmanEyeRows, liRows) : EyeShare * liRows;
+                bool lbMountainman = !lbSecondSlots && System.Array.IndexOf(CoopMountainFolk.ObjectIds, liObjectId & 0xFF) >= 0;
+                float lfEyeRows = lbMountainman ? Mathf.Min(MountainmanEyeRows, liRows) : EyeShare * liRows;
                 float lfEye = Mathf.Max(LowestEye, lfEyeRows * lfRowUnits * lfSize);
                 float lfRaise = Mathf.Min(HighestRaise, lfEye - GameView);
 
-                psText = "figure 0x" + liObjectId.ToString("X2") + (lbForeign ? " (the first game's)" : string.Empty) + ", " + liRows + " rows at "
+                psText = "figure 0x" + (liObjectId & 0xFF).ToString("X2") + (lbForeign ? " (" + CoopOtherGame.Name + ")" : string.Empty) + ", " + liRows + " rows at "
                     + lfRowUnits.ToString("F2") + " x" + lfSize.ToString("F2") + ": eyes " + lfEye.ToString("F1") + " units up, the game's view "
                     + GameView.ToString("F2") + ", " + (lfRaise >= 0f ? "raised " : "lowered ") + Mathf.Abs(lfRaise).ToString("F1");
 

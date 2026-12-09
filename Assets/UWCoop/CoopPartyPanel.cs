@@ -292,9 +292,10 @@ namespace UWCoop
             pOBox.Back.enabled = true;
 
             CoopLook lOLook = pOMember.Look;
-            Texture2D lOFace = lOLook != null && lOLook.PortraitSet != CoopPortraits.SetNone
-                ? fFace(pOData, lOLook.PortraitSet, lOLook.PortraitIndex)
-                : (CoopMountainFolk.IsMountainFolk(lOLook) ? fMountainFace(pOData) : null) ?? fFace(pOData, CoopPortraits.SetPlayer, lOPose.Portrait);
+            // The chosen face, else the race's usual one (either game's: CoopPortraits.FaceOf), else the body's.
+            CoopPortraits.Face lOChosen = CoopPortraits.FaceOf(lOLook, CoopGame.IsUw2);
+            Texture2D lOFace = (lOChosen.Set != CoopPortraits.SetNone ? fFace(pOData, lOChosen.Set, lOChosen.Index) : null)
+                ?? fFace(pOData, CoopPortraits.SetPlayer, lOPose.Portrait);
 
             pOBox.Face.texture = lOFace;
             CoopHud.Place(pOBox.Face, piLeft, piTop, FaceSize, FaceSize);
@@ -499,20 +500,6 @@ namespace UWCoop
 
             lOFace = CoopPortraits.Picture(pOData, CoopGame.IsUw2, pySet, (byte)piIndex, false);
             mOFaces[liKey] = lOFace;
-
-            return lOFace;
-        }
-
-        // The mountain folk's usual face (CoopMountainFolk; the first game's in the second game), kept under a key no file has.
-        private const int MountainFaceKey = -1;
-
-        private Texture2D fMountainFace(DataImport pOData)
-        {
-            if (mOFaces.TryGetValue(MountainFaceKey, out Texture2D lOFace))
-                return lOFace;
-
-            lOFace = CoopMountainFolk.Face(pOData, CoopGame.IsUw2, false);
-            mOFaces[MountainFaceKey] = lOFace;
 
             return lOFace;
         }

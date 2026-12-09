@@ -2273,7 +2273,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                 int liCondition = liType > UWClassicLayoutUw2.Inventory.LastConditionedType ? 3 : lOItem.Quality >> 4;
 
                 // Co-op: of the body's sex, and none over a figure's picture (UWCoop.CoopBodies).
-                lOPicture = UWCoop.CoopBodies.ShowsFigure ? null
+                lOPicture = UWCoop.CoopBodies.HidesArmour ? null
                     : fCachedPicture(fCoopFemaleBody(lOPlayer) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
                     liType + (liCondition * UWClassicLayoutUw2.Inventory.ArmourPicturesPerCondition));
             }

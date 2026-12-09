@@ -89,29 +89,42 @@ As DFU Allies' appearance menu: L (`-coop-lookkey`) opens the screen, drawn on t
 and font (`CoopLookScreen`). The left page shows the figure as the other player will see it, walking and turning, its
 four colour fields and its size; the right page asks:
 
-- **Figure**: the usual man or woman, or any creature with standing and walking pictures from every side (people first,
-  fourteen a page). Kinds the game gives the same name are numbered (Fighter 2, Human 3); a name too wide for the
-  button is written in the message font.
+- **Figure**: the usual figure, or a creature with standing and walking pictures from every side, fourteen a page - of
+  both games since 2026-12-08 (`CoopOtherGame`, below), the running game's first. What a race may take (per user: "See
+  attached for examples of sprite options & portrait options to hide from the human race ... For Dwarf, only show the
+  dwarf sprites and portraits we've added"): a human the people of both games (the race of each game's usual man and
+  woman) but the mountainmen; the mountain folk the first game's two mountainmen only. What is hidden from the race is
+  logged when the screen opens. Kinds with the same name are numbered (Fighter 2, Human 3); a name too wide for the
+  button is written in the message font. A figure chosen shows on the left page at once and the list stays until
+  **Done** (per user: "make it so the figure list doesn't go away ... until you're 'Done' so you can
+  click-click-click through the figures more easily").
 - **Reds, Blues, Greens, Greys**: each field of the picture's colours (by hue; colours without saturation are the greys)
   turned towards one of eleven colours, two steps brighter or darker at a time; None leaves the field as it is. As in
   DFU Allies, skin and hair lie in the reds.
 - **Size**: short, average or tall (0.85, 1, 1.15 since 2026-12-08; 0.9 and 1.1 were hard to see): the figure and the
   view (see "The view" below).
-- **Portrait**: the portrait grid (`CoopPortraitGrid`, per user 2026-12-08): every distinct face of the game - HEADS.GR's
-  ten (the creation's), the mountain folk's (the first game's GENHEAD.GR mountainmen, right after the player's: in the
-  second game read from the first game's files and doubled to its size, per user "The dwarf portrait isn't in the list
-  of portraits"), CHARHEAD.GR's named characters, the creature kinds' (GENHEAD.GR; the second game's GHED.GR) - a
-  picture met before or of one colour left out. Every face at its own size (per user: "make the portraits show at exact
-  size even if it makes the grid scroll for longer"): the first game's eight a row in the creation's 35x35 frames, four
-  rows in sight; the second game's 64x70 four a row in that frame stretched by its edges, two rows in sight. A bar at the
+- **Portrait**: the portrait grid (`CoopPortraitGrid`, per user 2026-12-08): every distinct face of both games, the
+  running game's first - HEADS.GR's ten (the creation's), CHARHEAD.GR's named characters, the creature kinds'
+  (GENHEAD.GR; the second game's GHED.GR) - a picture met before or of one colour left out. A human sees every face but
+  the other races', the dead and the spirits, the beasts and Lord British (`CoopPortraits`' hidden lists: the second
+  game's from the user's examples, the first game's chosen alike from whom each named face talks for); the mountain folk
+  see their own only (the first game's mountainmen: GENHEAD's two and the named ones of its second level, Goldthirst
+  among them - four pictures once the repeats are left out). A face that repeats a hidden one elsewhere in its file is
+  hidden too (the second game's CHARHEAD keeps its first goblin as an empty entry and the same picture again at 1). Faces of the
+  second game's size (64x70) four a row in the creation's frame stretched by its edges, two rows in sight; the first
+  game's 34x34 doubled beside them (in the second game the first game's faces are doubled into 64x70 as read). A bar at the
   right; the wheel, the bar, the arrows and Page Up/Down move it, a click or Enter chooses, **Usual** goes back to the
   body's face, **Back** or Escape changes nothing. The character creation has the same grid behind a **Portrait** button
   beside its five faces (which still choose the body), **Body** and **Done** under it (per user: "there's no button to
   click that confirms"; Done goes on with the lit face, as a click on it does); the face chosen there stands above the
-  button and is kept with the character's look when Yes makes the character (`CoopCreationPortrait`). In the second game
-  the five faces stand about 15 pixels further left to make room.
+  button and is kept with the character's look when Yes makes the character (`CoopCreationPortrait`). The creation's
+  own five faces are hidden (per user: "Those default portraits no longer serve any purpose"): Portrait, Body and Done
+  stand in their column, and Done chooses the face of the five whose body is chosen (else the chosen face where it is
+  one of the five, else the first), its body on the left page from the portrait page on.
 - **Body**: the paperdoll's body (`CoopBodies`, per user 2026-12-08: "a body button that lets you pick from all the
-  paperdoll options"): the ten of BODIES.GR, either sex, or **the figure** - the look's figure standing and facing the
+  paperdoll options"): the ten of BODIES.GR, either sex, the other game's ten (freed from its page by its own game's
+  rule and drawn where this game's body of the same number stands, pixel for pixel - both games' bodies are 36x69 in
+  one pose - with this game's armour of its sex over it), or **the figure** - the look's figure standing and facing the
   viewer, at the creature picture's own size with its feet at the body's, in the look's colours; **Usual** is the save's
   own body (the mountain folk's usual one is the figure, the mountainman, per user "add the dwarf face-forward sprite as
   the default paperdoll for the dwarf"). The armour's pictures follow the body's sex; none is drawn over the figure (they
@@ -121,9 +134,20 @@ four colour fields and its size; the right page asks:
 - **Done** (or L) keeps it, **Cancel** (or Escape on the first page) does not.
 
 The portrait and the body go with the look (`CoopLook.PortraitSet`/`PortraitIndex`, protocol 20; `CoopLook.Body`,
-protocol 21; a look kept before reads as the body's face and the usual body): the game draws the portrait where it draws
-the player's own face, the conversation of both games (`UWConversationLayout.ChosenPortraitType`/`Index`), and the other
-player's party panel shows it.
+protocol 21; the other game's figures (`CoopLook.OtherGame`, 0x100 over the id), faces (sets 5-7) and bodies (12-21),
+protocol 22; a look kept before reads as the body's face and the usual body): the game draws the portrait where it draws
+the player's own face, the conversation of both games (`UWConversationLayout.ChosenPortraitType`/`Index` for its own
+files; the other game's through `CoopForeignPortrait`, in the first game at half size), and the other player's party
+panel shows it.
+
+**The other game** (`CoopOtherGame`, per user 2026-12-08: "UW1 has more Dwarf portraits than UW2 does - Can we make those
+portraits available in UW2 as well? ... while we're bringing over content from UW1 to UW2, we're also recursively making
+UW2 portait/menu/body content available in UW1"): the game not running is read whole beside it (its static data, no
+world: `DataImport(UWGameData)`), found as the settings find that game (the GOG installation holds both). Its creatures
+are drawn in this game's colours (each colour of its palette onto the nearest here, so lighting and the see-through
+tables hold) and at their size against this game's man as against their own (`CoopOtherGame.Scale`); the first game's
+through `CoopInitialiseForeign`, the second game's through `CoopInitialiseForeignUw2` (a record of their own, as the
+second game draws them). Without its files nothing of it is offered.
 
 **The view** (per user 2026-12-08: "make all human eye heights match the sprite (approx, no need to pixel-match) - same
 for the dwarf"; and "I tried setting my look to a goblin sprite and going short and it didn't match the goblin's

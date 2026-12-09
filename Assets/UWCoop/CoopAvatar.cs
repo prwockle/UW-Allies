@@ -11,7 +11,7 @@ namespace UWCoop
     // facing, and standing or walking by how fast the body moves.
     //
     // Pictures: the original has none for the player, so a creature's pictures stand in - the one the player chose
-    // (CoopLook, in its colours and size), else the usual man or woman (CoopLook.DefaultObjectId). The second game's
+    // (CoopLook, in its colours and size, either game's: CoopOtherGame), else the race's usual figure (CoopLook.FigureOf). The second game's
     // animator draws what a creature's record holds (sequence, frame, facing), so there the figure has a record of its
     // own that belongs to no level.
     //
@@ -126,48 +126,41 @@ namespace UWCoop
                 return null;
             }
 
-            int liObjectId = CoopLook.DefaultObjectId(lbSecond, pbFemale);
-            bool lbChosen = pOLook != null && pOLook.ObjectId != 0 && CoopLook.HasWalkingPictures(lOData, lbSecond, pOLook.ObjectId);
+            // The figure: the chosen one, else the race's usual one (CoopLook.FigureOf) - the other game's creatures from its
+            // files (CoopOtherGame), this game's usual man or woman lending the sorting radius; without those files the
+            // usual man or woman.
+            int liObjectId = CoopLook.FigureOf(lOData, lbSecond, pOLook, pbFemale);
+            bool lbOther = CoopLook.IsOtherGame(liObjectId);
+            int liId = liObjectId & 0xFF;
+            int liRadiusId = lbOther ? CoopLook.DefaultObjectId(lbSecond, pbFemale) : liId;
+            byte[] lyPort = lbOther ? CoopOtherGame.PortMap(lOData.Palettes.GetPalette(0)) : null;
+            UWCritterAnimations lOFirstArt = lbOther && lbSecond ? CoopOtherGame.FirstArt : null;
+            UWCritterArtUw2 lOSecondArt = lbOther && !lbSecond ? CoopOtherGame.SecondArt : null;
 
-            // The mountain folk's usual figure is the first game's mountainman - in the second game from the first game's
-            // files (CoopMountainFolk), this game's usual one lending its sorting radius; without those files the usual one.
-            UWCritterAnimations lOForeign = null;
-            byte[] lyPort = null;
-
-            if (!lbChosen && CoopMountainFolk.IsMountainFolk(pOLook))
+            if (lbOther && (lyPort == null || (lOFirstArt == null && lOSecondArt == null)))
             {
-                if (!lbSecond)
-                {
-                    liObjectId = CoopMountainFolk.ObjectId;
-                }
-                else
-                {
-                    lOForeign = CoopMountainFolk.FirstGameArt();
-                    lyPort = lOForeign != null ? CoopMountainFolk.PortMap(lOData.Palettes.GetPalette(0)) : null;
-
-                    if (lyPort == null)
-                    {
-                        lOForeign = null;
-                        Debug.LogWarning("[Coop] mountain folk: the first game's mountainman could not be read; the usual figure stands in");
-                    }
-                }
+                Debug.LogWarning("[Coop] the other game's creature 0x" + liId.ToString("X2") + " could not be read; the usual figure stands in");
+                lbOther = false;
+                lOFirstArt = null;
+                lOSecondArt = null;
+                liId = liRadiusId = CoopLook.DefaultObjectId(lbSecond, pbFemale);
             }
 
-            if (lbChosen)
-                liObjectId = pOLook.ObjectId;
-
-            if (lbSecond)
+            if (lbOther)
             {
-                // (The ported mountainman needs no picture of this game's: liObjectId only lends the sorting radius.)
-                if (lOForeign == null && lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId) == UWCritterArtUw2.NoMap)
-                    liObjectId = -1;
+                // (Its pictures are the other game's: liRadiusId only lends the sorting radius.)
             }
-            else if (lOData.CritterAnimations.GetAnimationForObject(liObjectId) < 0)
+            else if (lbSecond)
             {
-                liObjectId = fFallbackObjectId(lOData);
+                if (lOArt.MapOf(liId - UWCritterAnimations.NpcFirstObjectId) == UWCritterArtUw2.NoMap)
+                    liId = liRadiusId = -1;
+            }
+            else if (lOData.CritterAnimations.GetAnimationForObject(liId) < 0)
+            {
+                liId = liRadiusId = fFallbackObjectId(lOData);
             }
 
-            if (liObjectId < 0)
+            if (liId < 0)
             {
                 psProblem = "no creature with a picture found";
 
@@ -182,8 +175,8 @@ namespace UWCoop
 
             CoopAvatar lOAvatar = lOBody.AddComponent<CoopAvatar>();
 
-            lOAvatar.ObjectId = liObjectId;
-            lOAvatar.ObjectName = UWText.ObjectName(lOData, liObjectId);
+            lOAvatar.ObjectId = liId;
+            lOAvatar.ObjectName = lbOther ? UWText.ObjectName(CoopOtherGame.Data, liId) + " (" + CoopOtherGame.Name + ")" : UWText.ObjectName(lOData, liId);
             lOAvatar.Female = pbFemale;
             lOAvatar.Invisible = pbInvisible;
             lOAvatar.Appearance = pOLook != null ? pOLook.Copy() : null;
@@ -195,34 +188,42 @@ namespace UWCoop
                 : pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
             float lfSize = CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage);
 
-            // The first game's colours onto this palette first, then the tints or the ghost's.
-            if (lOForeign != null)
+            // The other game's colours onto this palette first, then the tints or the ghost's; its size against this
+            // game's man as against its own.
+            if (lbOther)
             {
-                lyRecolour = CoopMountainFolk.Then(lyPort, lyRecolour) ?? lyPort;
-                lfSize *= CoopMountainFolk.SecondGameScale;
+                lyRecolour = CoopOtherGame.Then(lyPort, lyRecolour) ?? lyPort;
+                lfSize *= CoopOtherGame.Scale;
             }
 
             int liNumber = fRecolourNumber(lyRecolour);
 
             lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, lfSize);
 
-            if (lOForeign != null)
+            if (lOFirstArt != null)
             {
-                lOAvatar.ObjectId = CoopMountainFolk.ObjectId;
-                lOAvatar.ObjectName = "mountainman (the first game's)";
-                lOAvatar.mOAnimator.CoopInitialiseForeign(lOData, lOForeign, CoopMountainFolk.ObjectId, liObjectId, lOOpaque, lOTranslucent);
+                lOAvatar.mOAnimator.CoopInitialiseForeign(lOData, lOFirstArt, liId, liRadiusId, lOOpaque, lOTranslucent);
+            }
+            else if (lOSecondArt != null)
+            {
+                // The second game's creature in the first game: played from a record of its own as in the second game.
+                lOAvatar.mOArtUw2 = lOSecondArt;
+                lOAvatar.miMapUw2 = lOSecondArt.MapOf(liId - UWCritterAnimations.NpcFirstObjectId);
+                lOAvatar.mORecordUw2 = new UWNpc((ushort)liId) { RawNpcBytes = new byte[Uw2RecordBytes] };
+                lOAvatar.mOAnimator.CoopDrive(0);
+                lOAvatar.mOAnimator.CoopInitialiseForeignUw2(lOData, lOSecondArt, lOAvatar.mORecordUw2, liRadiusId, lOOpaque, lOTranslucent);
             }
             else if (lbSecond)
             {
                 lOAvatar.mOArtUw2 = lOArt;
-                lOAvatar.miMapUw2 = lOArt.MapOf(liObjectId - UWCritterAnimations.NpcFirstObjectId);
-                lOAvatar.mORecordUw2 = new UWNpc((ushort)liObjectId) { RawNpcBytes = new byte[Uw2RecordBytes] };
+                lOAvatar.miMapUw2 = lOArt.MapOf(liId - UWCritterAnimations.NpcFirstObjectId);
+                lOAvatar.mORecordUw2 = new UWNpc((ushort)liId) { RawNpcBytes = new byte[Uw2RecordBytes] };
                 lOAvatar.mOAnimator.CoopDrive(0);
                 lOAvatar.mOAnimator.InitialiseUw2(lOData, lOAvatar.mORecordUw2, lOOpaque, lOTranslucent);
             }
             else
             {
-                lOAvatar.mOAnimator.Initialise(lOData, liObjectId, lOOpaque, lOTranslucent);
+                lOAvatar.mOAnimator.Initialise(lOData, liId, lOOpaque, lOTranslucent);
             }
 
             lOAvatar.mOAnimator.CoopDrive(0);

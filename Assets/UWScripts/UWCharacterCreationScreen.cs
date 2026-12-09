@@ -692,11 +692,12 @@ public class UWCharacterCreationScreen : MonoBehaviour
             mOTextColour, UWClassicFit.Creation.SexClassWidth, false);
         UWScreenUi.SetText(mOClass, mOFont, mOGeneration.ClassName, mOTextColour, UWClassicFit.Creation.SexClassWidth, false);
 
-        // Co-op: the body chosen with Body (UWCoop.CoopCreationPortrait), on the portrait page as soon as it is chosen.
-        if (leStage > UWCharacterGeneration.Stage.Portrait
-            || (leStage == UWCharacterGeneration.Stage.Portrait && UWCoop.CoopCreationPortrait.BodyChosen(mOGeneration.Race)))
+        // Co-op: the body on the portrait page already (the faces that showed it are hidden): the one chosen with Body
+        // (UWCoop.CoopCreationPortrait), else the one Done would choose.
+        if (leStage >= UWCharacterGeneration.Stage.Portrait)
         {
-            int liBody = (mOGeneration.IsFemale ? FemaleBodyImage : MaleBodyImage) + mOGeneration.Body;
+            int liBody = (mOGeneration.IsFemale ? FemaleBodyImage : MaleBodyImage)
+                + (leStage == UWCharacterGeneration.Stage.Portrait ? UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale) : mOGeneration.Body);
             UWScreenUi.SetTexture(mOBody, UWCoop.CoopCreationPortrait.LeftPageBody(mOData, false, mOGeneration.Race, mOGeneration.IsFemale,
                 piAt => fGetImage(piAt, true), MaleBodyImage, fGetImage(liBody, true)));
         }
@@ -755,13 +756,15 @@ public class UWCharacterCreationScreen : MonoBehaviour
         {
             case UWCharacterGeneration.Stage.Portrait:
                 UWTextLabel.Hide(mOQuestion);
-                fBuildPortraitButtons();
 
-                // Co-op: the Portrait button (all the game's faces) in the second column, level with the middle face.
-                UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, false, SecondColumnLeft,
+                // Co-op: the five faces hidden (fBuildPortraitButtons; per user 2026-12-08: "hide those so we just have our
+                // portrait button, body button, and done button"): Portrait, Body and Done (UWCoop.CoopCreationPortrait)
+                // in the faces' column, level with the middle face; Done chooses as a face did.
+                miColumns = 1;
+                UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, false, SingleColumnLeft + ((PortraitSize - ButtonWidth) / 2),
                     PortraitCentre + ((PortraitSize - ButtonHeight) / 2), fGetImage(ButtonImage, false), fGetImage(ButtonFocusImage, true), true,
                     fGetImage(PortraitFrameImage, false), mOFont, mOTextColour, mOGeneration.Race, mOGeneration.IsFemale,
-                    () => fChoose(Mathf.Clamp(miHover, 0, UWCharacterGeneration.PortraitCount - 1)), fRefresh);
+                    () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale)), fRefresh);
                 break;
 
             case UWCharacterGeneration.Stage.Name:

@@ -171,6 +171,13 @@ namespace UWDataImport
 			LoadGame(psSavegamePath);
 		}
 
+		/// <summary>Co-op: the other game's pictures, names and tables beside the running game's (UWCoop.CoopOtherGame,
+		/// 2026-12-08) - its static data only, no world: Session stays null.</summary>
+		public DataImport(UWGameData pOGameData)
+		{
+			GameData = pOGameData;
+		}
+
 		/// <summary>
 		/// (Re)loads everything that belongs to one game: world (LEV.ARK with automaps and map
 		/// notes), character (PLAYER.DAT) and conversation memory (BGLOBALS.DAT), into a new

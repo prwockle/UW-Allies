@@ -129,7 +129,21 @@ namespace UnderworldRevisited.Build
             if (lOArt == null || !lOArt.IsLoaded)
                 return null;
 
-            UWPalette lOPalette = pOData.Palettes.GetPalette(0);
+            return BuildUw2(pOData, lOArt, pOData.Palettes.GetPalette(0), piMap, piPalette, peFilterMode, piSpritePasses, pyRecolour);
+        }
+
+        /// <summary>Co-op: the second game's creature art from pOArt drawn in pOPalette - in the first game the other
+        /// game's figures (2026-12-08), pyRecolour taking the second game's colour slots onto the nearest of this palette.
+        /// pOData gives the running game's see-through tables.</summary>
+        public static UWCritterAtlas BuildUw2(DataImport pOData, UWCritterArtUw2 pOArt, UWPalette pOPalette, int piMap, int piPalette,
+            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null)
+        {
+            UWCritterArtUw2 lOArt = pOArt;
+
+            if (pOData == null || lOArt == null || !lOArt.IsLoaded || pOPalette == null)
+                return null;
+
+            UWPalette lOPalette = pOPalette;
             UWCritterAtlas lOAtlas = new UWCritterAtlas();
             List<Texture2D> lOPieces = new List<Texture2D>();
             List<Texture2D> lOIndexPieces = new List<Texture2D>();
