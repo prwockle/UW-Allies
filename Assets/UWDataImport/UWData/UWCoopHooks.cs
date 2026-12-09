@@ -83,6 +83,20 @@ namespace UWDataImport.UWData
 
 		// The night two players sleep at once, while it runs on this machine; null otherwise (UWSleepRules.Sleep).
 		public static UWCoopNight Night;
+
+		// THE RACES (CoopRaces, 2026-12-08: goblins and Trilkhai). True: the local player's race cannot put this thing in this
+		// place (UWInventoryModel.Fits): the goblins' armour, the Trilkhai's weapons and shields.
+		public static Func<UWObject, UWArmorItemMap.BodySlot, bool> CannotEquip;
+
+		// What the race adds to the maximum vitality, at the character's creation and at every level (UWPlayerVitals).
+		public static Func<int> MaxHealthBonus;
+
+		// The race's share of the walking speed and of the jump's push, 1 for none (UWPlayerMotion).
+		public static Func<float> SpeedFactor;
+		public static Func<float> JumpFactor;
+
+		// What the bite adds to a blow without a weapon (UWPlayerAttack.ResolveMelee).
+		public static Func<int> UnarmedBonus;
 	}
 
 	// Co-op: a night two players sleep at once. The host's night runs first and writes down here what it was; the other

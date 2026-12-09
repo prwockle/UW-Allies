@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UWDataImport;
 using UWDataImport.UWData;
@@ -115,11 +116,17 @@ namespace UWCoop
             msOData = pOData;
             msbSecond = pbSecondGame;
 
-            msOButtons.Add(fButton(pOFrame, "Portrait", piLeft, piTop, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, Open));
-            msOButtons.Add(fButton(pOFrame, "Body", piLeft, piTop + ButtonStep, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, OpenBodies));
+            // The buttons the race has: the Trilkhai choose neither face nor body, the goblins no body (CoopRaces).
+            int liPlace = 0;
+
+            if (CoopRaces.ChoosesPortrait((byte)piRace))
+                msOButtons.Add(fButton(pOFrame, "Portrait", piLeft, piTop + (liPlace++ * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, Open));
+
+            if (CoopRaces.ChoosesBody((byte)piRace))
+                msOButtons.Add(fButton(pOFrame, "Body", piLeft, piTop + (liPlace++ * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, OpenBodies));
 
             if (pODone != null)
-                msOButtons.Add(fButton(pOFrame, "Done", piLeft, piTop + (2 * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, pODone));
+                msOButtons.Add(fButton(pOFrame, "Done", piLeft, piTop + (liPlace * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, pODone));
 
             // The chosen face at its own size, in the creation's frame (stretched by its edges round the second game's
             // 64x70), centred above the Portrait button.
@@ -143,8 +150,133 @@ namespace UWCoop
             fShowPreview();
         }
 
+        // ------------------------------------------------------------------ the race's warning
+
+        // THE WARNING (UWCharacterGeneration.Stage.RaceWarning; per user 2026-12-08: "Pop up a warning that says ... Play as a
+        // Goblin? YES/NO"): the text wrapped in the creation's font into the right page's column (piLeft, piWidth, from piTop),
+        // Yes and No under it in the book's buttons. pFWidth: the width of a line in the screen's font. pOAnswer: 0 Yes, 1 No
+        // (Y and Enter, N and Escape answer too). It goes with the page (HideButton).
+        private static readonly List<BookButton> msOWarning = new List<BookButton>();
+        private static readonly List<RawImage> msOWarningLines = new List<RawImage>();
+        private static Action<int> msOWarningAnswer;
+
+        public static bool WarningShown => msOWarning.Count > 0;
+        public static int WarningLines => msOWarningLines.Count;
+
+        public static void ShowWarning(RectTransform pOFrame, string psText, int piLeft, int piTop, int piWidth, Func<string, int> pFWidth,
+            Texture2D pOPlain, Texture2D pOLitOrFocus, bool pbFocusOver, UWFont pOFont, Color32 pOInk, Action<int> pOAnswer)
+        {
+            HideWarning();
+
+            if (pOFrame == null || pOPlain == null || pOFont == null || pFWidth == null || string.IsNullOrEmpty(psText))
+                return;
+
+            msOWarningAnswer = pOAnswer;
+
+            // The words onto lines no wider than the column.
+            List<string> lsLines = new List<string>();
+            string lsLine = string.Empty;
+
+            foreach (string lsWord in psText.Split(' '))
+            {
+                string lsTry = lsLine.Length == 0 ? lsWord : lsLine + " " + lsWord;
+
+                if (lsLine.Length > 0 && pFWidth(lsTry) > piWidth)
+                {
+                    lsLines.Add(lsLine);
+                    lsLine = lsWord;
+                }
+                else
+                    lsLine = lsTry;
+            }
+
+            if (lsLine.Length > 0)
+                lsLines.Add(lsLine);
+
+            int liY = piTop;
+
+            foreach (string lsText in lsLines)
+            {
+                RawImage lOLabel = UWUiKit.CreateRawImageAt(pOFrame, "Coop warning", piLeft, liY);
+
+                UWScreenUi.SetText(lOLabel, pOFont, lsText, pOInk, pFWidth(lsText) + 1, false);
+                msOWarningLines.Add(lOLabel);
+                liY += pOFont.Height + 1;
+            }
+
+            int liLeft = piLeft + ((piWidth - pOPlain.width) / 2);
+
+            liY += 8;
+            msOWarning.Add(fButton(pOFrame, WarningAnswer(0), liLeft, liY, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningAnswered(0)));
+            msOWarning.Add(fButton(pOFrame, WarningAnswer(1), liLeft, liY + ButtonStep, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningAnswered(1)));
+        }
+
+        private static string WarningAnswer(int piAnswer)
+        {
+            return UWCharacterGeneration.CoopRaceWarningAnswers != null && piAnswer < UWCharacterGeneration.CoopRaceWarningAnswers.Length
+                ? UWCharacterGeneration.CoopRaceWarningAnswers[piAnswer] : (piAnswer == 0 ? "Yes" : "No");
+        }
+
+        private static void fWarningAnswered(int piAnswer)
+        {
+            Action<int> lOAnswer = msOWarningAnswer;
+
+            if (lOAnswer != null)
+                lOAnswer(piAnswer);
+        }
+
+        public static void HideWarning()
+        {
+            foreach (BookButton lOButton in msOWarning)
+            {
+                if (lOButton.Image != null)
+                    Object.Destroy(lOButton.Image.gameObject);
+            }
+
+            foreach (RawImage lOLine in msOWarningLines)
+            {
+                if (lOLine != null)
+                    Object.Destroy(lOLine.gameObject);
+            }
+
+            msOWarning.Clear();
+            msOWarningLines.Clear();
+            msOWarningAnswer = null;
+        }
+
+        // The answer's keys and buttons while the warning stands (TakesInput).
+        private static void fWarningTick()
+        {
+            Keyboard lOKeys = Keyboard.current;
+
+            if (lOKeys != null)
+            {
+                if (lOKeys.yKey.wasPressedThisFrame || lOKeys.enterKey.wasPressedThisFrame || lOKeys.numpadEnterKey.wasPressedThisFrame)
+                {
+                    fWarningAnswered(0);
+
+                    return;
+                }
+
+                if (lOKeys.nKey.wasPressedThisFrame || lOKeys.escapeKey.wasPressedThisFrame)
+                {
+                    fWarningAnswered(1);
+
+                    return;
+                }
+            }
+
+            foreach (BookButton lOButton in msOWarning.ToArray())
+            {
+                if (fClicked(lOButton))
+                    return;
+            }
+        }
+
         public static void HideButton()
         {
+            HideWarning();
+
             foreach (BookButton lOButton in msOButtons)
             {
                 if (lOButton.Image != null)
@@ -203,7 +335,7 @@ namespace UWCoop
         // First thing in the creation's Update, the name's page too: true when Back was clicked (and went back).
         public static bool BackTakesInput()
         {
-            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null)
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null || WarningShown)
                 return false;
 
             return fClicked(msOBack);
@@ -212,6 +344,13 @@ namespace UWCoop
         // Next in the creation's Update: true when the input was this one's - a grid is open, or a button was clicked.
         public static bool TakesInput()
         {
+            if (WarningShown)
+            {
+                fWarningTick();
+
+                return true;
+            }
+
             if (msGrid.IsOpen)
             {
                 msGrid.Tick();
@@ -312,7 +451,7 @@ namespace UWCoop
             if (msLeftFigureKey != lsKey)
             {
                 fDrop(ref msOLeftFigure);
-                msOLeftFigure = liOther >= 0 ? CoopBodies.NewOtherBodyTexture(liOther, pOUsual.width, pOUsual.height)
+                msOLeftFigure = liOther >= 0 ? CoopBodies.NewOtherBodyTexture(msyBody, pOUsual.width, pOUsual.height)
                     : CoopBodies.NewFigureTexture(pOData, pbSecondGame, lOLook, pbFemale, pOUsual.width, pOUsual.height);
                 msLeftFigureKey = lsKey;
             }
@@ -324,7 +463,7 @@ namespace UWCoop
         {
             return new CoopLook
             {
-                Race = piRace == CoopLook.RaceMountainFolk ? CoopLook.RaceMountainFolk : CoopLook.RaceHuman,
+                Race = piRace >= CoopLook.RaceHuman && piRace <= CoopLook.RaceTrilkhai ? (byte)piRace : CoopLook.RaceHuman,
                 Body = msyBody
             };
         }
@@ -337,19 +476,27 @@ namespace UWCoop
                 return;
 
             CoopLook lOLook = CoopLook.Load(psName);
-            byte lyRace = piRace == CoopLook.RaceMountainFolk ? CoopLook.RaceMountainFolk : CoopLook.RaceHuman;
+            byte lyRace = piRace >= CoopLook.RaceHuman && piRace <= CoopLook.RaceTrilkhai ? (byte)piRace : CoopLook.RaceHuman;
 
-            if (lOLook.Race == lyRace && lOLook.Body == msyBody && lOLook.PortraitSet == msySet
-                && (msySet == CoopPortraits.SetNone || lOLook.PortraitIndex == msyIndex))
+            // The race's own face and body where it has no choice (the Trilkhai's face, the goblins' and Trilkhai's paperdoll).
+            byte lyBody = CoopRaces.ChoosesBody(lyRace) ? msyBody : CoopBodies.Usual;
+            byte lySet = CoopRaces.ChoosesPortrait(lyRace) ? msySet : CoopPortraits.SetNone;
+
+            if (lOLook.Race == lyRace && lOLook.Body == lyBody && lOLook.PortraitSet == lySet
+                && (lySet == CoopPortraits.SetNone || lOLook.PortraitIndex == msyIndex))
                 return;
 
-            lOLook.Body = msyBody;
-            lOLook.PortraitSet = msySet;
-            lOLook.PortraitIndex = msyIndex;
+            // (Another race's figure does not stay.)
+            if (lOLook.Race != lyRace)
+                lOLook.ObjectId = 0;
+
+            lOLook.Body = lyBody;
+            lOLook.PortraitSet = lySet;
+            lOLook.PortraitIndex = lySet == CoopPortraits.SetNone ? (byte)0 : msyIndex;
             lOLook.Race = lyRace;
             CoopLook.Save(psName, lOLook);
-            Debug.Log("[Coop] portraits: " + psName + " keeps " + CoopPortraits.SetName(msySet) + (msySet != CoopPortraits.SetNone ? " " + msyIndex : "")
-                + ", body " + CoopBodies.Name(msyBody) + ", race " + CoopMountainFolk.RaceName(lyRace));
+            Debug.Log("[Coop] portraits: " + psName + " keeps " + CoopPortraits.SetName(lySet) + (lySet != CoopPortraits.SetNone ? " " + msyIndex : "")
+                + ", body " + CoopBodies.Name(lyBody) + ", race " + CoopRaces.Name(lyRace));
         }
 
         // ------------------------------------------------------------------ inside

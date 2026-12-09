@@ -204,6 +204,11 @@ namespace UWCoop
         private void Start()
         {
             mfStartedAt = Time.unscaledTime;
+
+            // The Japanese PlayStation disc's pieces for the first game's music (-coop-ps1-music), rendered in the background.
+            if (CoopPs1Music.Wanted)
+                CoopPs1Music.Start();
+
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
             UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);

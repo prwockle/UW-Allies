@@ -189,6 +189,10 @@ namespace UWDataImport.UWData
 
 			pOData.ObjectClassProperties.TryGetCritter(UWCritterCombat.PlayerCritterObjectId, out lOOwnRow);
 
+			// Co-op: a race's bite (Trilkhai, CoopRaces) adds to a blow without a weapon.
+			if (lbUnarmed && UWCoopHooks.UnarmedBonus != null)
+				piEnchantDamage += UWCoopHooks.UnarmedBonus();
+
 			int liBase = UWCombat.GetRawBaseDamage(UWCombat.GetWeaponDamage(lOMelee, peKind), lbUnarmed, piStrength, piUnarmedSkill, piEnchantDamage);
 
 			liBase += (liBase * piPoisonShare) / PoisonShareDivisor;

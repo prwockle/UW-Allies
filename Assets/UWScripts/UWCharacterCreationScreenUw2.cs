@@ -561,6 +561,16 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         if (leStage == UWCharacterGeneration.Stage.Done)
             return;
 
+        // Co-op: the race's warning in the right page's column, Yes and No under it (UWCoop.CoopCreationPortrait).
+        if (leStage == UWCharacterGeneration.Stage.RaceWarning)
+        {
+            UWCoop.CoopCreationPortrait.ShowWarning(mOFrame, mOGeneration.QuestionText, UWClassicLayoutUw2.Chargen.QuestionLeft, 36,
+                UWClassicLayoutUw2.Chargen.QuestionWidth, fWidth, fImage(UWClassicLayoutUw2.Chargen.AnswerPicture, false),
+                fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false), false, mOFont, mOTextColour, fChoose);
+
+            return;
+        }
+
         bool lbPortraits = leStage == UWCharacterGeneration.Stage.Portrait;
         int liPicture = lbPortraits ? UWClassicLayoutUw2.Chargen.PortraitFrame : UWClassicLayoutUw2.Chargen.AnswerPicture;
         Texture2D lOPlain = fImage(liPicture, false);

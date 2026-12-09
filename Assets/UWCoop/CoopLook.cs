@@ -79,11 +79,13 @@ namespace UWCoop
         public byte PortraitSet;
         public byte PortraitIndex;
 
-        // 0 human; 1 mountain folk (the character creation's race, 2026-12-08).
+        // 0 human; 1 mountain folk; 2 goblin; 3 Trilkhai (the character creation's race, 2026-12-08; CoopRaces).
         public byte Race;
 
         public const byte RaceHuman = 0;
         public const byte RaceMountainFolk = 1;
+        public const byte RaceGoblin = 2;
+        public const byte RaceTrilkhai = 3;
 
         // The paperdoll's body (CoopBodies, 2026-12-08): CoopBodies.Usual, a BODIES.GR picture + 1, or CoopBodies.Figure.
         public byte Body;
@@ -106,20 +108,56 @@ namespace UWCoop
         }
 
         // The usual figure of a race: the game's man or woman; the mountain folk the first game's mountainman (the other
-        // game's in the second game).
-        public static int UsualFigure(bool pbSecondGame, bool pbFemale, byte pyRace)
+        // game's in the second game); a goblin the first goblin of the choices (the running game's, else the other's), the
+        // Trilkhai the second game's leopard man (the other game's in the first game).
+        public static int UsualFigure(DataImport pOData, bool pbSecondGame, bool pbFemale, byte pyRace)
         {
-            return pyRace == RaceMountainFolk ? CoopMountainFolk.ObjectId | (pbSecondGame ? OtherGame : 0) : DefaultObjectId(pbSecondGame, pbFemale);
+            if (pyRace == RaceMountainFolk)
+                return CoopMountainFolk.ObjectId | (pbSecondGame ? OtherGame : 0);
+
+            if (pyRace == RaceGoblin || pyRace == RaceTrilkhai)
+            {
+                int liKey = (pbSecondGame ? 1 : 0) | (pyRace << 1);
+
+                if (msRaceFigures.TryGetValue(liKey, out int liKept))
+                    return liKept;
+
+                List<Choice> lOChoices = Choices(pOData, pbSecondGame, pyRace);
+
+                if (lOChoices.Count > 0)
+                {
+                    msRaceFigures[liKey] = lOChoices[0].ObjectId;
+
+                    return lOChoices[0].ObjectId;
+                }
+            }
+
+            return DefaultObjectId(pbSecondGame, pbFemale);
+        }
+
+        // The goblin's and the Trilkhai's first figure by game and race (found once; the first lookup that finds one).
+        private static readonly Dictionary<int, int> msRaceFigures = new Dictionary<int, int>();
+
+        // The names that make a creature a goblin and a Trilkhai ("Trilkhun" in the second game's object names).
+        public static bool IsGoblinName(string psName)
+        {
+            return psName != null && psName.IndexOf("goblin", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsTrilkhaiName(string psName)
+        {
+            return psName != null && psName.IndexOf("trilkh", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // The figure a look is drawn as: the chosen one where it has pictures, else the race's usual one, else the
         // game's man or woman (the other game's files missing).
         public static int FigureOf(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale)
         {
-            if (pOLook != null && pOLook.ObjectId != 0 && HasWalkingPictures(pOData, pbSecondGame, pOLook.ObjectId))
+            // (The Trilkhai have no figure to choose.)
+            if (pOLook != null && pOLook.ObjectId != 0 && pOLook.Race != RaceTrilkhai && HasWalkingPictures(pOData, pbSecondGame, pOLook.ObjectId))
                 return pOLook.ObjectId;
 
-            int liUsual = UsualFigure(pbSecondGame, pbFemale, pOLook != null ? pOLook.Race : RaceHuman);
+            int liUsual = UsualFigure(pOData, pbSecondGame, pbFemale, pOLook != null ? pOLook.Race : RaceHuman);
 
             return HasWalkingPictures(pOData, pbSecondGame, liUsual) ? liUsual : DefaultObjectId(pbSecondGame, pbFemale);
         }
@@ -237,7 +275,7 @@ namespace UWCoop
             {
                 lOLook.PortraitSet = pyData[piAt + BytesBeforePortrait] > CoopPortraits.SetLast ? CoopPortraits.SetNone : pyData[piAt + BytesBeforePortrait];
                 lOLook.PortraitIndex = pyData[piAt + BytesBeforePortrait + 1];
-                lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceMountainFolk ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
+                lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceTrilkhai ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
             }
 
             if (pyData.Length >= piAt + Bytes)
@@ -268,6 +306,8 @@ namespace UWCoop
 
             if (Race == RaceMountainFolk)
                 lOText.Append(", mountain folk");
+            else if (Race != RaceHuman)
+                lOText.Append(", ").Append(CoopRaces.Name(Race).ToLowerInvariant());
 
             if (Body != CoopBodies.Usual)
                 lOText.Append(", body ").Append(CoopBodies.Name(Body));
@@ -603,7 +643,7 @@ namespace UWCoop
 
             foreach (Choice lOChoice in Choices(pOData, pbSecondGame, RaceAny))
             {
-                if (!fTakes(pyRace, lOChoice.Person, IsOtherGame(lOChoice.ObjectId) ? !pbSecondGame : pbSecondGame, lOChoice.ObjectId & 0xFF))
+                if (!fTakes(pyRace, lOChoice.Person, IsOtherGame(lOChoice.ObjectId) ? !pbSecondGame : pbSecondGame, lOChoice.ObjectId & 0xFF, lOChoice.Name))
                     lONames.Add(lOChoice.Name);
             }
 
@@ -627,11 +667,10 @@ namespace UWCoop
 
                 int liRace = fRace(pOData, liId);
                 bool lbPerson = liRace >= 0 && (liRace == liManRace || liRace == liWomanRace);
-
-                if (pyRace != RaceAny && !fTakes(pyRace, lbPerson, pbSecondGame, liId))
-                    continue;
-
                 string lsName = UWText.ObjectName(pOData, liId);
+
+                if (pyRace != RaceAny && !fTakes(pyRace, lbPerson, pbSecondGame, liId, lsName))
+                    continue;
 
                 if (string.IsNullOrEmpty(lsName))
                     continue;
@@ -652,11 +691,17 @@ namespace UWCoop
             }
         }
 
-        // Whether a race takes a creature of a game: the mountain folk the first game's mountainmen only, a human the
-        // people but those.
-        private static bool fTakes(byte pyRace, bool pbPerson, bool pbSecondGame, int piId)
+        // Whether a race takes a creature of a game: the mountain folk the first game's mountainmen only, a goblin the goblins,
+        // a Trilkhai the Trilkhai, a human the people but the mountainmen.
+        private static bool fTakes(byte pyRace, bool pbPerson, bool pbSecondGame, int piId, string psName)
         {
             bool lbMountainman = !pbSecondGame && System.Array.IndexOf(CoopMountainFolk.ObjectIds, piId) >= 0;
+
+            if (pyRace == RaceGoblin)
+                return IsGoblinName(psName);
+
+            if (pyRace == RaceTrilkhai)
+                return IsTrilkhaiName(psName);
 
             return pyRace == RaceMountainFolk ? lbMountainman : pbPerson && !lbMountainman;
         }

@@ -160,6 +160,9 @@ public sealed class UWWeaponView
 
     private int miShownFrameVersion = -1;
 
+    /// <summary>Co-op: 1 no hand (a bite), 2 green hands (a goblin's) the shown pictures were made with.</summary>
+    private int miShownRaceHands;
+
     /// <summary>The colour help the shown pictures were taken with (UWColourVision.Version).</summary>
     private int miShownColours = -1;
 
@@ -172,9 +175,11 @@ public sealed class UWWeaponView
     {
         bool lbColours = UWColourVision.Version != miShownColours;
         int liPasses = UWSpriteXbr.WeaponPasses;
+        int liRaceHands = UWCoop.CoopRaces.HidesHands ? 1 : UWCoop.CoopRaces.GreenHands ? 2 : 0; // Co-op: the race's hands
 
-        if (mOSwing.FrameVersion != miShownFrameVersion || lbColours || liPasses != miShownPasses)
+        if (mOSwing.FrameVersion != miShownFrameVersion || lbColours || liPasses != miShownPasses || liRaceHands != miShownRaceHands)
         {
+            miShownRaceHands = liRaceHands;
             miShownFrameVersion = mOSwing.FrameVersion;
             miShownPasses = liPasses;
             fGetCurrentWeaponTexture();
@@ -201,6 +206,12 @@ public sealed class UWWeaponView
     private void fGetCurrentWeaponTexture()
     {
         UWTexture lOFrame = mOSwing.Frame;
+
+        // Co-op: the Trilkhai show no hand, the goblins' are green (UWCoop.CoopRaces, CoopRaceHands).
+        if (miShownRaceHands == 1)
+            lOFrame = null;
+        else if (miShownRaceHands == 2)
+            lOFrame = UWCoop.CoopRaceHands.Green(lOFrame);
 
         CurrentWeaponTexture = fGetCachedTexture(lOFrame);
         CurrentWeaponSize = lOFrame != null ? new Vector2(lOFrame.Width, lOFrame.Height) : Vector2.zero;

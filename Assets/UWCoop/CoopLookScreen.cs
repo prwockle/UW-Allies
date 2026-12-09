@@ -393,26 +393,48 @@ namespace UWCoop
             {
                 case PageEnum.Main:
                     // Figure and Portrait, Size and the four colour fields, Body beside the last, Done and Cancel in the last row.
+                    // What the race may not change is left out (CoopRaces: the Trilkhai's figure, face and body, the goblins'
+                    // body, the paperdoll their figure's front), the others closing up; piLit names an answer by its place
+                    // above.
                     miColumns = 2;
                     fQuestion("Your appearance", 5);
-                    fAnswer(0, "Figure", () => fShowPage(PageEnum.Figure, fFigureLit()));
-                    fAnswer(1, "Portrait", fOpenPortraits);
-                    fAnswer(2, "Size", () => fShowPage(PageEnum.Size, mOLook.Size));
+
+                    int liNext = 0;
+                    int liLitAt = 0;
+
+                    void lAdd(int piPlace, string psText, Action pOChosen, Color32? pOSwatch = null)
+                    {
+                        if (piPlace == piLit)
+                            liLitAt = liNext;
+
+                        fAnswer(liNext++, psText, pOChosen, pOSwatch);
+                    }
+
+                    if (CoopRaces.ChoosesFigure(mOLook.Race))
+                        lAdd(0, "Figure", () => fShowPage(PageEnum.Figure, fFigureLit()));
+
+                    if (CoopRaces.ChoosesPortrait(mOLook.Race))
+                        lAdd(1, "Portrait", fOpenPortraits);
+
+                    lAdd(MainSize, "Size", () => fShowPage(PageEnum.Size, mOLook.Size));
 
                     for (int liField = 0; liField < CoopLook.FieldCount; liField++)
                     {
                         int liThis = liField;
 
-                        fAnswer(MainFirstField + liField, CoopLook.FieldNames[liField], () =>
+                        lAdd(MainFirstField + liField, CoopLook.FieldNames[liField], () =>
                         {
                             miField = liThis;
                             fShowPage(PageEnum.Field, fSwatchOf(mOLook.Tints[liThis]));
                         }, fTintSwatch(mOLook.Tints[liField]));
                     }
 
-                    fAnswer(MainBody, "Body", fOpenBodies);
-                    fAnswer(8, "Done", () => Close(true));
-                    fAnswer(9, "Cancel", () => Close(false));
+                    if (CoopRaces.ChoosesBody(mOLook.Race))
+                        lAdd(MainBody, "Body", fOpenBodies);
+
+                    lAdd(8, "Done", () => Close(true));
+                    lAdd(9, "Cancel", () => Close(false));
+                    piLit = liLitAt;
                     break;
 
                 case PageEnum.Figure:

@@ -198,6 +198,11 @@ public sealed class UWWorldUse
             return false;
 
         UWNpc lONpc = pOTarget.ObjectData as UWNpc;
+
+        // Co-op: a Trilkhai speaks to no one (UWCoop.CoopRaces).
+        if (lONpc != null && UWObjectIds.IsCreature(lONpc.ID) && UWCoop.CoopRaces.TalkRefused())
+            return true;
+
         int liSlot = GetConversationSlot(lONpc);
 
         if (fRefusesTalk(lONpc, liSlot))
@@ -596,6 +601,10 @@ public sealed class UWWorldUse
         UWNpc lONpc = pONpcData as UWNpc;
 
         if (mOInteraction.ConversationScreen == null || UWConversationController.IsAnyOpen)
+            return false;
+
+        // Co-op: no one talks to a Trilkhai either.
+        if (UWCoop.CoopRaces.Local == UWCoop.CoopRaces.Trilkhai)
             return false;
 
         int liSlot = GetConversationSlot(lONpc);

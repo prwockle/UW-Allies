@@ -31,9 +31,8 @@ namespace UWCoop
     {
         public const string Question = "Choose thy race:";
 
-        // The answers: the book's answer buttons hold about ten letters of the creation's font in both games, so
-        // "Mountain-folk" came out "Mountain-f" (shots of 2026-12-08); the user's other name for them fits.
-        public static readonly string[] Names = { "Human", "Dwarf" };
+        // The answers (CoopRaces.Names): the book's answer buttons hold about ten letters of the creation's font in both
+        // games, so "Mountain-folk" came out "Mountain-f" (shots of 2026-12-08); the user's other name for them fits.
 
         // Strength, dexterity, intelligence.
         public static readonly int[] Change = { 3, -2, -1 };
@@ -68,15 +67,13 @@ namespace UWCoop
 
         public static string RaceName(byte pyRace)
         {
-            return pyRace < Names.Length ? Names[pyRace] : Names[0];
+            return CoopRaces.Name(pyRace);
         }
 
-        // The creation asks for the race in both games once the co-op layer is there.
+        // The creation asks for the race in both games once the co-op layer is there (CoopRaces).
         public static void Install()
         {
-            UWCharacterGeneration.CoopRaceQuestion = Question;
-            UWCharacterGeneration.CoopRaceNames = Names;
-            UWCharacterGeneration.CoopRaceAttributes = new[] { null, Change };
+            CoopRaces.Install();
         }
     }
 }

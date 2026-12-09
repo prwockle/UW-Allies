@@ -126,6 +126,7 @@ namespace UWCoop
                 fMusicScenario();
                 fPortraitScenario(mOSession.Loader);
                 fDwarfScenario();
+                fRaceScenario();
                 fHealScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
@@ -546,20 +547,35 @@ namespace UWCoop
                     if (leStage == UWCharacterGeneration.Stage.Sex || leStage == UWCharacterGeneration.Stage.Race)
                         Debug.Log("[Coop] autostart: " + leStage + " question \"" + lOGeneration.QuestionText + "\": " + string.Join(", ", lOGeneration.Choices));
 
-                    if (mOOptions.Dwarf && leStage == UWCharacterGeneration.Stage.Race)
+                    if (mOOptions.Race != 0 && leStage == UWCharacterGeneration.Stage.Race)
                         fNamedShot("race", true);
 
-                    if (mOOptions.Dwarf && leStage == UWCharacterGeneration.Stage.Portrait)
+                    if (mOOptions.Race != 0 && leStage == UWCharacterGeneration.Stage.Portrait)
                     {
                         fRaceCheck(lOGeneration);
                         fNamedShot("creation", true);
                     }
 
                     // The first answer to every question, except -coop-female: the second one to "Choose character sex", and
-                    // -coop-dwarf: the second one to the race question.
-                    bool lbSecondAnswer = (leStage == UWCharacterGeneration.Stage.Sex && mOOptions.Female) || (leStage == UWCharacterGeneration.Stage.Race && mOOptions.Dwarf);
+                    // -coop-dwarf, -coop-goblin, -coop-trilkhai: the race's place in the race question; a race's warning
+                    // answered No once (it must ask for the race again), then Yes.
+                    int liAnswer = leStage == UWCharacterGeneration.Stage.Sex ? (mOOptions.Female ? 1 : 0)
+                        : leStage == UWCharacterGeneration.Stage.Race ? mOOptions.Race : 0;
 
-                    lOChoose.Invoke(lOScreen, new object[] { lbSecondAnswer ? 1 : 0 });
+                    if (leStage == UWCharacterGeneration.Stage.RaceWarning && !mbWarningRefused)
+                    {
+                        mbWarningRefused = true;
+                        liAnswer = 1;
+                        Debug.Log("[Coop] scenario: races: the warning \"" + lOGeneration.QuestionText + "\" " + string.Join("/", lOGeneration.Choices)
+                            + " (shown " + CoopCreationPortrait.WarningShown + ", " + CoopCreationPortrait.WarningLines + " lines)");
+                        fNamedShot("warning", true);
+                    }
+
+                    lOChoose.Invoke(lOScreen, new object[] { liAnswer });
+
+                    if (leStage == UWCharacterGeneration.Stage.RaceWarning && liAnswer == 1)
+                        Debug.Log("[Coop] scenario: races: No went back to " + lOGeneration.CurrentStage + " with race " + lOGeneration.Race
+                            + (lOGeneration.CurrentStage == UWCharacterGeneration.Stage.Race && lOGeneration.Race == 0 ? " ok" : " FAILED"));
 
                     if (leStage == UWCharacterGeneration.Stage.Confirm)
                     {
@@ -2826,6 +2842,74 @@ namespace UWCoop
         private string msWentBack;
 
         private bool mbDwarfEyeLogged;
+        private bool mbWarningRefused;
+        private bool mbRaceLogged;
+
+        // -coop-goblin / -coop-trilkhai in the game: what the race can and cannot do, checked where it plays.
+        private float mfRaceHandsAt;
+
+        private void fRaceScenario()
+        {
+            // The first-person hands: the weapon hand drawn (the fight stance), shot a few seconds later.
+            if (mfRaceHandsAt > 0f && Time.unscaledTime >= mfRaceHandsAt)
+            {
+                mfRaceHandsAt = 0f;
+                fNamedShot("hands");
+                Debug.Log("[Coop] scenario: races: the fight stance shot");
+
+                return;
+            }
+
+            if (mOOptions.Race < CoopLook.RaceGoblin || mbRaceLogged || Time.unscaledTime - mOSession.InGameSince < 10f || !mOSession.HelloOk)
+                return;
+
+            mbRaceLogged = true;
+
+            byte lyRace = CoopRaces.Local;
+            bool lbTrilkhai = lyRace == CoopLook.RaceTrilkhai;
+            UWInventoryModel lOInventory = CoopGame.WeaponHand(out UWArmorItemMap.BodySlot leHand);
+            bool lbArmour = CoopRaces.CannotEquip(new UWObject(0x20), UWArmorItemMap.BodySlot.Helmet);
+            bool lbWeapon = lOInventory != null && !lOInventory.Fits(new UWObject(0x01), leHand);
+            float lfSpeed = UWCoopHooks.SpeedFactor != null ? UWCoopHooks.SpeedFactor() : 1f;
+            float lfJump = UWCoopHooks.JumpFactor != null ? UWCoopHooks.JumpFactor() : 1f;
+            int liBite = UWCoopHooks.UnarmedBonus != null ? UWCoopHooks.UnarmedBonus() : 0;
+            int liVitality = UWCoopHooks.MaxHealthBonus != null ? UWCoopHooks.MaxHealthBonus() : 0;
+            UWDataImport.DataImport lOData = mOSession.Loader != null ? mOSession.Loader.UWDataImporter : null;
+            List<CoopLook.Choice> lOChoices = CoopLook.Choices(lOData, CoopGame.IsUw2, lyRace);
+            int liFaces = CoopPortraits.All(lOData, CoopGame.IsUw2, lyRace).Count;
+            UWDataImport.DataImport lOOtherData = CoopOtherGame.Data;
+            Debug.Log("[Coop] scenario: races: the other game's data " + (lOOtherData != null) + ", its GHED 1 " + (lOOtherData != null && lOOtherData.Textures != null
+                && lOOtherData.Textures.Find(UWTexture.TextureTypes.GHED, 1) != null) + ", its GHED 0x15 " + (lOOtherData != null && lOOtherData.Textures != null
+                && lOOtherData.Textures.Find(UWTexture.TextureTypes.GHED, 0x15) != null) + ", this game's GHED 0x15 " + (lOData != null && lOData.Textures != null
+                && lOData.Textures.Find(UWTexture.TextureTypes.GHED, 0x15) != null));
+            bool lbTalk = lbTrilkhai && CoopRaces.TalkRefused();
+            bool lbOk = lbArmour && lbWeapon == lbTrilkhai && (lbTrilkhai ? lfSpeed > 1f && lfJump > 1f && liBite > 0 && CoopRaces.HidesHands && lbTalk
+                : lfSpeed == 1f && lfJump == 1f && liBite == 0 && !CoopRaces.HidesHands && CoopRaces.GreenHands)
+                && liVitality == CoopRaces.Vitality[lyRace] && lOChoices.Count > 0 && liFaces > 0;
+
+            Debug.Log("[Coop] scenario: races: " + CoopRaces.Name(lyRace).ToLowerInvariant() + " checks " + (lbOk ? "ok" : "FAILED") + ": plays as " + mOSession.LocalLook.Describe()
+                + "; armour refused " + lbArmour + ", a weapon in the hand refused " + lbWeapon + "; speed x" + lfSpeed.ToString("F2") + ", jump x" + lfJump.ToString("F2")
+                + ", bite +" + liBite + ", vitality +" + liVitality + " (maximum " + (CoopGame.Vitals != null ? CoopGame.Vitals.MaxHP : -1) + "); hands hidden "
+                + CoopRaces.HidesHands + ", green " + CoopRaces.GreenHands + "; talk refused " + lbTalk + "; " + lOChoices.Count + " figures ("
+                + (lOChoices.Count > 0 ? lOChoices[0].Name : "none") + "), " + liFaces + " faces; the paperdoll shows the figure " + CoopBodies.ShowsFigure
+                + "; eye raise " + UWCoopHooks.EyeRaise.ToString("F2"));
+            fNamedShot("race");
+
+            // The stance: UW1 its combat mode, UW2 the game's own Fight command.
+            if (CoopGame.IsUw2)
+            {
+                System.Reflection.PropertyInfo lOCommand = typeof(UWGameScreenUw2).GetProperty("Command", BindingFlags.Static | BindingFlags.Public);
+
+                if (lOCommand != null && lOCommand.GetSetMethod(true) != null)
+                    lOCommand.GetSetMethod(true).Invoke(null, new object[] { UWGameScreenUw2.CommandEnum.Fight });
+            }
+            else if (UWScene.Interaction != null)
+            {
+                UWScene.Interaction.IsCombatModeActive = true;
+            }
+
+            mfRaceHandsAt = Time.unscaledTime + 3f;
+        }
 
         // -coop-dwarf in the game (the mountain folk's own copy): the look it plays in and its eye, once it stands still in
         // the world (the camera's height above the body's origin against the game's).
@@ -2860,17 +2944,19 @@ namespace UWCoop
                 return;
             }
 
-            int[] liChange = CoopMountainFolk.Change;
+            int[] liChange = CoopRaces.Change[pOGeneration.Race];
             int liS = Mathf.Clamp(liStrength + liChange[0], 1, 30);
             int liD = Mathf.Clamp(liDexterity + liChange[1], 1, 30);
             int liI = Mathf.Clamp(liIntelligence + liChange[2], 1, 30);
             bool lbCapped = pOGeneration.Strength == 30 || pOGeneration.Dexterity == 30 || pOGeneration.Intelligence == 30;
-            bool lbOk = pOGeneration.Race == CoopLook.RaceMountainFolk && pOGeneration.Strength >= liS && pOGeneration.Dexterity >= liD && pOGeneration.Intelligence >= liI
+            int liVitality = CoopRaces.Vitality[pOGeneration.Race];
+            bool lbOk = pOGeneration.Race != CoopLook.RaceHuman && pOGeneration.Strength >= liS && pOGeneration.Dexterity >= liD && pOGeneration.Intelligence >= liI
                 && (lbCapped || pOGeneration.Strength + pOGeneration.Dexterity + pOGeneration.Intelligence == liS + liD + liI + liBonus);
 
             Debug.Log("[Coop] scenario: dwarf: race check " + (lbOk ? "ok" : "FAILED") + ": race " + pOGeneration.Race + ", " + pOGeneration.ClassName
-                + " base " + liStrength + "/" + liDexterity + "/" + liIntelligence + " + " + liBonus + " points; mountain folk base " + liS + "/" + liD + "/" + liI
-                + "; dealt " + pOGeneration.Strength + "/" + pOGeneration.Dexterity + "/" + pOGeneration.Intelligence + ", vitality " + pOGeneration.MaxVitality);
+                + " base " + liStrength + "/" + liDexterity + "/" + liIntelligence + " + " + liBonus + " points; " + CoopRaces.Name((byte)pOGeneration.Race) + " base " + liS + "/" + liD + "/" + liI
+                + "; dealt " + pOGeneration.Strength + "/" + pOGeneration.Dexterity + "/" + pOGeneration.Intelligence + ", vitality " + pOGeneration.MaxVitality
+                + " (the race adds " + liVitality + " on " + UWExperience.GetMaximumHealth(pOGeneration.Strength, 1) + ")");
         }
 
         private void fCreationPortrait()

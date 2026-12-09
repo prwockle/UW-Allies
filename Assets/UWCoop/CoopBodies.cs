@@ -31,7 +31,8 @@ namespace UWCoop
         public const int Pictures = 10;
         public const byte Figure = Pictures + 1;
         public const byte OtherFirst = Figure + 1;
-        public const byte Last = OtherFirst + Pictures - 1;
+        public const byte PsxFirst = OtherFirst + Pictures;
+        public const byte Last = PsxFirst + Pictures - 1;
 
         // The grid's set for bodies (CoopPortraitGrid), apart from the portraits' sets.
         public const byte GridSet = 16;
@@ -46,7 +47,7 @@ namespace UWCoop
             int liOther = OtherPictureOf(pyBody);
 
             if (liOther >= 0)
-                return CoopOtherGame.Name + " " + fPictureName(liOther);
+                return (IsPsx(pyBody) ? "PlayStation" : CoopOtherGame.Name) + " " + fPictureName(liOther);
 
             return pyBody == Figure ? "figure" : liPicture < 0 ? "usual" : fPictureName(liPicture);
         }
@@ -56,10 +57,16 @@ namespace UWCoop
             return piPicture < BodyTypes ? "man " + (piPicture + 1) : "woman " + (piPicture - BodyTypes + 1);
         }
 
-        // The other game's BODIES.GR picture a body choice is, -1 for none.
+        // The picture a body choice of the other game's, or of the Japanese PlayStation disc's (CoopPs1: its ten bodies stand
+        // where the other game's do, 36x69 in the same pose), is - 0 to 9, the men's five first - -1 for neither.
         public static int OtherPictureOf(byte pyBody)
         {
-            return pyBody >= OtherFirst && pyBody <= Last ? pyBody - OtherFirst : -1;
+            return pyBody >= OtherFirst && pyBody <= Last ? (pyBody - OtherFirst) % Pictures : -1;
+        }
+
+        public static bool IsPsx(byte pyBody)
+        {
+            return pyBody >= PsxFirst && pyBody <= Last;
         }
 
         // The BODIES.GR picture a body choice is, -1 for none (Usual, Figure).
@@ -75,17 +82,23 @@ namespace UWCoop
 
         public static bool WantsFigure(CoopLook pOLook)
         {
-            return pOLook != null && (pOLook.Body == Figure || (pOLook.Body == Usual && CoopMountainFolk.IsMountainFolk(pOLook)));
+            return pOLook != null && (pOLook.Body == Figure || (pOLook.Body == Usual && CoopMountainFolk.IsMountainFolk(pOLook))
+                || CoopRaces.FixedFigureBody(pOLook.Race));
         }
 
-        // The grid's bodies: the ten pictures, the figure, then the other game's ten (where its files are).
+        // The grid's bodies: the ten pictures, the figure, then the other game's ten (where its files are) and the PlayStation
+        // disc's ten (where the disc is).
         public static List<CoopPortraits.Face> All()
         {
             List<CoopPortraits.Face> lOList = new List<CoopPortraits.Face>();
-            int liLast = CoopOtherGame.Available ? Last : Figure;
 
-            for (int liBody = 1; liBody <= liLast; liBody++)
+            for (int liBody = 1; liBody <= Last; liBody++)
+            {
+                if ((liBody >= OtherFirst && liBody < PsxFirst && !CoopOtherGame.Available) || (liBody >= PsxFirst && !CoopPs1.Available))
+                    continue;
+
                 lOList.Add(new CoopPortraits.Face { Set = GridSet, Index = (byte)liBody });
+            }
 
             return lOList;
         }
@@ -129,7 +142,7 @@ namespace UWCoop
             int liOther = pOLook != null ? OtherPictureOf(pOLook.Body) : -1;
 
             // The other game's body: drawn over this game's of the same number, whose sex the armour takes.
-            if (liOther >= 0 && fOtherBodyPixels(liOther, out msOFigure, out miFigureWidth, out miFigureHeight, out msOFigureHotspot))
+            if (liOther >= 0 && fOtherBodyPixels(liOther, IsPsx(pOLook.Body), out msOFigure, out miFigureWidth, out miFigureHeight, out msOFigureHotspot))
             {
                 ChosenPicture = liOther;
                 mbOtherBody = true;
@@ -316,6 +329,9 @@ namespace UWCoop
             if (liPicture >= 0)
                 return UWTextureFactory.FromPicture(lOBare, FilterMode.Point, "Coop body " + liPicture);
 
+            if (liOther >= 0 && IsPsx(pyBody))
+                return NewOtherBodyTexture(pyBody, lOBare.Width, lOBare.Height);
+
             if (liOther >= 0)
             {
                 UWPicture lOOther = fOtherBody(liOther);
@@ -335,9 +351,9 @@ namespace UWCoop
 
         // A new picture of the other game's body piOther (the caller's to destroy) in a box piWidth x piHeight, its feet
         // at a body's feet: the creation's left page.
-        public static Texture2D NewOtherBodyTexture(int piOther, int piWidth, int piHeight)
+        public static Texture2D NewOtherBodyTexture(byte pyBody, int piWidth, int piHeight)
         {
-            if (!fOtherBodyPixels(piOther, out Color32[] lOPixels, out int liWidth, out int liHeight, out Vector2Int lOHotspot))
+            if (!fOtherBodyPixels(OtherPictureOf(pyBody), IsPsx(pyBody), out Color32[] lOPixels, out int liWidth, out int liHeight, out Vector2Int lOHotspot))
                 return null;
 
             return fPlace(lOPixels, liWidth, liHeight, lOHotspot, piWidth, piHeight, FilterMode.Point, "Coop body (other game, creation)");
@@ -368,11 +384,38 @@ namespace UWCoop
 
         // Its pixels as fFigurePixels gives a figure's (rows bottom up), the hotspot such that fPlace lays it on a box of
         // its own size exactly (the bodies of both games lie at the same place on their pages).
-        private static bool fOtherBodyPixels(int piOther, out Color32[] pOPixels, out int piWidth, out int piHeight, out Vector2Int pOHotspot)
+        private static bool fOtherBodyPixels(int piOther, bool pbPsx, out Color32[] pOPixels, out int piWidth, out int piHeight, out Vector2Int pOHotspot)
         {
             pOPixels = null;
             piWidth = piHeight = 0;
             pOHotspot = Vector2Int.zero;
+
+            // The disc's body: its picture's rows top down, the colour 0 clear.
+            if (pbPsx)
+            {
+                CoopPs1.Image lOPsx = CoopPs1.Body(piOther);
+
+                if (lOPsx == null)
+                    return false;
+
+                piWidth = lOPsx.Width;
+                piHeight = lOPsx.Height;
+                pOPixels = new Color32[piWidth * piHeight];
+
+                for (int liY = 0; liY < piHeight; liY++)
+                {
+                    for (int liX = 0; liX < piWidth; liX++)
+                    {
+                        int liFrom = ((liY * piWidth) + liX) * 4;
+
+                        pOPixels[((piHeight - 1 - liY) * piWidth) + liX] = new Color32(lOPsx.Rgba[liFrom], lOPsx.Rgba[liFrom + 1], lOPsx.Rgba[liFrom + 2], lOPsx.Rgba[liFrom + 3]);
+                    }
+                }
+
+                pOHotspot = new Vector2Int(piWidth / 2, piHeight - FeetRoom);
+
+                return true;
+            }
 
             UWPicture lOBody = fOtherBody(piOther);
 

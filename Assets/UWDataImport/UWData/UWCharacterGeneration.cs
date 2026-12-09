@@ -43,6 +43,8 @@ namespace UWDataImport.UWData
 			Sex,
 			/// <summary>Co-op: the race (CoopRaceNames), only where a co-op build offers races; skipped otherwise.</summary>
 			Race,
+			/// <summary>Co-op: a race with a warning (CoopRaceWarnings) asks whether the player means it: Yes goes on, No goes back to the race.</summary>
+			RaceWarning,
 			Handedness,
 			Class,
 			/// <summary>Only with ManualAttributes: the player deals the class's bonus points.</summary>
@@ -177,6 +179,13 @@ namespace UWDataImport.UWData
 		public static string CoopRaceQuestion;
 		public static string[] CoopRaceNames;
 		public static int[][] CoopRaceAttributes;
+
+		/// <summary>Co-op: per race the warning shown before the sex's next question (null: none) and the two answers.</summary>
+		public static string[] CoopRaceWarnings;
+		public static string[] CoopRaceWarningAnswers;
+
+		/// <summary>Co-op: per race what it adds to the maximum vitality (CoopRaces).</summary>
+		public static int[] CoopRaceVitality;
 
 		/// <summary>Co-op: the answer to the race question, 0 (the game's own people) without one.</summary>
 		public int Race { get; private set; }
@@ -336,7 +345,30 @@ namespace UWDataImport.UWData
 
 				case Stage.Race: // Co-op
 					Race = piChoice;
-					fEnter(Stage.Handedness);
+					fEnter(CoopRaceWarnings != null && Race > 0 && Race < CoopRaceWarnings.Length && !string.IsNullOrEmpty(CoopRaceWarnings[Race])
+						? Stage.RaceWarning : Stage.Handedness);
+					break;
+
+				case Stage.RaceWarning: // Co-op: Yes goes on; No asks for the race again (one page back)
+					if (piChoice == 0)
+					{
+						fEnter(Stage.Handedness);
+						break;
+					}
+
+					if (mOCoopPages.Count > 0)
+					{
+						CoopPage lOPageRace = mOCoopPages[mOCoopPages.Count - 1];
+
+						mOCoopPages.RemoveAt(mOCoopPages.Count - 1);
+						fCoopRestore(lOPageRace);
+						mOCoopPageNow = lOPageRace;
+
+						return;
+					}
+
+					Race = 0;
+					fEnter(Stage.Race);
 					break;
 
 				case Stage.Handedness:
@@ -541,6 +573,11 @@ namespace UWDataImport.UWData
 
 					QuestionText = CoopRaceQuestion ?? string.Empty;
 					mOChoices.AddRange(CoopRaceNames);
+					break;
+
+				case Stage.RaceWarning: // Co-op
+					QuestionText = Race < CoopRaceWarnings.Length ? CoopRaceWarnings[Race] : string.Empty;
+					mOChoices.AddRange(CoopRaceWarningAnswers);
 					break;
 
 				case Stage.Handedness:
@@ -834,7 +871,8 @@ namespace UWDataImport.UWData
 
 		private void fRecalculate()
 		{
-			MaxVitality = UWExperience.GetMaximumHealth(Strength, 1);
+			MaxVitality = UWExperience.GetMaximumHealth(Strength, 1)
+				+ (CoopRaceVitality != null && Race > 0 && Race < CoopRaceVitality.Length ? CoopRaceVitality[Race] : 0); // Co-op: the race's
 			MaxMana = UWExperience.GetMaximumMana(miSkills[(int)UWPlayerData.Skill.Mana + 2], Intelligence);
 		}
 

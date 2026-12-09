@@ -1433,8 +1433,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         UWWeaponAnimations lOAnimations = mOData.WeaponAnimations;
         int liRecord = ((mbWeaponLefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.KindsPerHand) + miWeaponKind;
 
+        // Co-op: the Trilkhai show no hand (UWCoop.CoopRaces).
         if (meWeapon == WeaponStateEnum.Hidden || miWeaponKind < 0 || lOAnimations == null || lOAnimations.Uw2Records == null
-            || liRecord >= lOAnimations.Uw2Records.Count)
+            || liRecord >= lOAnimations.Uw2Records.Count || UWCoop.CoopRaces.HidesHands)
         {
             fHideWeapon();
 
@@ -1510,7 +1511,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         int liSet = mOShownPlayer != null && UWPlayerRecordUw2.Body(mOShownPlayer) == UWClassicLayoutUw2.Weapon.SecondColourMapBody ? 1 : 0;
         // The sprites' xBR (UWSpriteXbr.WeaponPasses, per user 2026-11-22): the scaled pictures under keys of their own.
         int liPasses = UnderworldRevisited.Build.UWSpriteXbr.WeaponPasses;
-        int liKey = (liPasses << 20) | (liSet << 16) | piIndex;
+        bool lbGreen = UWCoop.CoopRaces.GreenHands; // Co-op: a goblin's hands are green (UWCoop.CoopRaceHands)
+        int liKey = (liPasses << 20) | (liSet << 16) | piIndex | (lbGreen ? 1 << 28 : 0);
 
         if (mOWeaponPictures.TryGetValue(liKey, out Sprite lOSprite))
             return lOSprite;
@@ -1543,6 +1545,13 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                     continue;
 
                 UWColor32 lOColour = lOPalette.GetUWColor(lyMap[liAux]);
+
+                if (lbGreen && UWCoop.CoopRaceHands.IsSkin(lOColour.R, lOColour.G, lOColour.B))
+                {
+                    Color32 lOGreen = UWCoop.CoopRaceHands.GreenColour(new Color32(lOColour.R, lOColour.G, lOColour.B, 255));
+
+                    lOColour = new UWColor32(lOGreen.r, lOGreen.g, lOGreen.b, 255);
+                }
 
                 lyRgba[liAt + 0] = lOColour.R;
                 lyRgba[liAt + 1] = lOColour.G;
@@ -3080,6 +3089,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         }
 
         UWObject lOThing = pOEntity.ObjectData;
+
+        // Co-op: a Trilkhai speaks to no one (UWCoop.CoopRaces).
+        if (UWObjectIds.IsCreature(lOThing.ID) && UWCoop.CoopRaces.TalkRefused())
+            return;
 
         if (UWTalkRulesUw2.IsWisp(lOThing))
             lOThing = UWTalkRulesUw2.WispSpeaker();

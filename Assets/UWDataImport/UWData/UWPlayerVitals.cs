@@ -430,7 +430,8 @@ namespace UWDataImport.UWData
 		/// </summary>
 		private void fApplyLevel()
 		{
-			MaxHP = UWExperience.GetMaximumHealth(Strength, mOExperience.Level);
+			MaxHP = UWExperience.GetMaximumHealth(Strength, mOExperience.Level)
+				+ (UWCoopHooks.MaxHealthBonus != null ? UWCoopHooks.MaxHealthBonus() : 0); // Co-op: the race's
 
 			fApplyMaximumMana();
 

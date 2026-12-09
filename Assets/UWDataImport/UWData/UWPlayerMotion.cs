@@ -1134,6 +1134,10 @@ namespace UWDataImport.UWData
 
 			p.Vz = lORules.Speed;
 
+			// Co-op: a race that jumps further (Trilkhai, CoopRaces).
+			if (UWCoopHooks.JumpFactor != null)
+				p.Vz = (int)(p.Vz * UWCoopHooks.JumpFactor());
+
 			if (p.Z > 0x280)
 			{
 				p.Vz = I16(p.Vz * 5) / 6;
@@ -1627,6 +1631,17 @@ namespace UWDataImport.UWData
 			ForwardSpeed = lIMotion.ScaleSpeed(lORules.Speed, lORules.Speed.Forward, liState, SwimmingSkill);
 			SlideSpeed = lIMotion.ScaleSpeed(lORules.Speed, lORules.Speed.Slide, liState, SwimmingSkill);
 			BackSpeed = lIMotion.ScaleSpeed(lORules.Speed, lORules.Speed.Back, liState, SwimmingSkill);
+
+			// Co-op: a race that runs faster (Trilkhai, CoopRaces). The factor stays where the original's 16-bit products
+			// (walk / 4 * speed) still fit.
+			float lfRace = UWCoopHooks.SpeedFactor != null ? UWCoopHooks.SpeedFactor() : 1f;
+
+			if (lfRace != 1f)
+			{
+				ForwardSpeed = (int)(ForwardSpeed * lfRace);
+				SlideSpeed = (int)(SlideSpeed * lfRace);
+				BackSpeed = (int)(BackSpeed * lfRace);
+			}
 
 			if (MaxWeight != 0 && CarriedWeight * 2 > MaxWeight)
 				MotionWeight = lORules.MotionWeight - ((CarriedWeight * lORules.MotionWeight) / (MaxWeight * 2));

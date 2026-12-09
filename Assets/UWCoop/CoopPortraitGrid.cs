@@ -39,7 +39,8 @@ namespace UWCoop
         public const byte SetOtherPlayer = 5;
         public const byte SetOtherNamed = 6;
         public const byte SetOtherGeneric = 7;
-        public const byte SetLast = SetOtherGeneric;
+        public const byte SetPsx = 8;      // the Japanese PlayStation disc's faces (CoopPs1), the user's own disc, where it is found
+        public const byte SetLast = SetPsx;
 
         public struct Face
         {
@@ -52,6 +53,50 @@ namespace UWCoop
         // dark horned helmet; CHARHEAD 0x01 is GENHEAD's white-bearded one again).
         private static readonly byte[] DwarfGeneric = { CoopMountainFolk.FaceIndex, 0x14 };
         private static readonly byte[] DwarfNamed = { 0x01, 0x02, 0x14 };
+
+        // The faces a race has of its own, by game and file (the pictures repeated are met once; the list's first is the
+        // race's usual face). The goblins': the first game's GENHEAD (the grinning teal one and the green) and CHARHEAD
+        // 8 and 9; the second game's GHED 1-10 and CHARHEAD's goblins (0, the empty entry, is skipped as such). The
+        // Trilkhai's: the leopard's GHED 0x15 of the second game, no other.
+        private struct RaceFaces
+        {
+            public bool Second;
+            public bool Named;
+            public byte[] Indices;
+        }
+
+        private static readonly RaceFaces[] DwarfRaceFaces =
+        {
+            new RaceFaces { Second = false, Named = false, Indices = DwarfGeneric },
+            new RaceFaces { Second = false, Named = true, Indices = DwarfNamed }
+        };
+
+        private static readonly RaceFaces[] GoblinRaceFaces =
+        {
+            new RaceFaces { Second = false, Named = false, Indices = new byte[] { 0x00, 0x08, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x0B } },
+            new RaceFaces { Second = false, Named = true, Indices = new byte[] { 0x08, 0x09 } },
+            new RaceFaces { Second = true, Named = false, Indices = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A } },
+            new RaceFaces { Second = true, Named = true, Indices = new byte[] { 0x00, 0x01, 0x02, 0x04, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x8F, 0x90, 0x91 } }
+        };
+
+        private static readonly RaceFaces[] TrilkhaiRaceFaces =
+        {
+            new RaceFaces { Second = true, Named = false, Indices = new byte[] { 0x15 } }
+        };
+
+        private static RaceFaces[] fRaceFaces(byte pyRace)
+        {
+            return pyRace == CoopLook.RaceMountainFolk ? DwarfRaceFaces : pyRace == CoopLook.RaceGoblin ? GoblinRaceFaces
+                : pyRace == CoopLook.RaceTrilkhai ? TrilkhaiRaceFaces : null;
+        }
+
+        // The set a race's entry is in the running game's terms (the other game's files are the other sets).
+        private static byte fSetOf(RaceFaces pOEntry, bool pbRunningSecond)
+        {
+            bool lbOther = pOEntry.Second != pbRunningSecond;
+
+            return pOEntry.Named ? (lbOther ? SetOtherNamed : SetNamed) : (lbOther ? SetOtherGeneric : SetGeneric);
+        }
 
         // Hidden from humans, by game and file. The first game: CHARHEAD the mountainmen, ghouls, goblins, lizardmen,
         // trolls, the stone golem, the door and Garamon's ghost; GENHEAD the goblins, mountainmen, lizardman, trolls,
@@ -71,6 +116,14 @@ namespace UWCoop
         // A set's file and whose game it is (pbOther: the other game's).
         private static UWTexture.TextureTypes fFile(byte pySet, bool pbSecondGame, out bool pbOther)
         {
+            // The disc's faces are in no game's files.
+            if (pySet == SetPsx)
+            {
+                pbOther = true;
+
+                return UWTexture.TextureTypes.HEADS;
+            }
+
             pbOther = pySet >= SetOtherPlayer || (pySet == SetMountain && pbSecondGame);
 
             bool lbSecondFile = pbOther ? !pbSecondGame : pbSecondGame;
@@ -102,16 +155,25 @@ namespace UWCoop
         {
             return pySet == SetPlayer ? "player" : pySet == SetNamed ? "named" : pySet == SetGeneric ? "generic"
                 : pySet == SetMountain ? "mountain folk" : pySet == SetOtherPlayer ? "other game's player"
-                : pySet == SetOtherNamed ? "other game's named" : pySet == SetOtherGeneric ? "other game's generic" : "the body's";
+                : pySet == SetOtherNamed ? "other game's named" : pySet == SetOtherGeneric ? "other game's generic" : pySet == SetPsx ? "PlayStation" : "the body's";
         }
 
         // The face a race has when none is chosen: the mountain folk the red-bearded mountainman's (the first game's
         // GENHEAD), a human the body's own (SetNone).
         public static Face UsualFace(byte pyRace, bool pbSecondGame)
         {
-            return pyRace == CoopLook.RaceMountainFolk
-                ? new Face { Set = pbSecondGame ? SetOtherGeneric : SetGeneric, Index = CoopMountainFolk.FaceIndex }
-                : new Face { Set = SetNone };
+            if (pyRace == CoopLook.RaceMountainFolk)
+                return new Face { Set = pbSecondGame ? SetOtherGeneric : SetGeneric, Index = CoopMountainFolk.FaceIndex };
+
+            // A goblin the running game's own goblin (the first game's GENHEAD 0, the second game's GHED 1); the Trilkhai the
+            // leopard's of the second game's.
+            if (pyRace == CoopLook.RaceGoblin)
+                return new Face { Set = SetGeneric, Index = pbSecondGame ? (byte)0x01 : (byte)0x00 };
+
+            if (pyRace == CoopLook.RaceTrilkhai)
+                return new Face { Set = fSetOf(TrilkhaiRaceFaces[0], pbSecondGame), Index = TrilkhaiRaceFaces[0].Indices[0] };
+
+            return new Face { Set = SetNone };
         }
 
         // The face a look shows: the chosen one, else its race's usual one.
@@ -132,19 +194,26 @@ namespace UWCoop
             if (pOData == null || pOData.Textures == null)
                 return lOFaces;
 
-            bool lbDwarf = pyRace == CoopLook.RaceMountainFolk;
+            // The mountain folk's, the goblins' and the Trilkhai's: their own, the running game's first.
+            RaceFaces[] lORaceFaces = fRaceFaces(pyRace);
 
-            // The mountain folk's: the first game's - in the second game the other game's.
-            if (lbDwarf)
+            if (lORaceFaces != null)
             {
-                byte lyGeneric = pbSecondGame ? SetOtherGeneric : SetGeneric;
-                byte lyNamed = pbSecondGame ? SetOtherNamed : SetNamed;
+                for (int liPass = 0; liPass < 2; liPass++)
+                {
+                    foreach (RaceFaces lOEntry in lORaceFaces)
+                    {
+                        if ((lOEntry.Second == pbSecondGame) != (liPass == 0))
+                            continue;
 
-                foreach (byte lyIndex in DwarfGeneric)
-                    fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lyGeneric, lyIndex, false);
+                        byte lySet = fSetOf(lOEntry, pbSecondGame);
 
-                foreach (byte lyIndex in DwarfNamed)
-                    fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lyNamed, lyIndex, false);
+                        foreach (byte lyIndex in lOEntry.Indices)
+                            fAdd(lOFaces, lOSeen, pOData, pbSecondGame, lySet, lyIndex, false);
+                    }
+                }
+
+                fAddPsx(lOFaces, pyRace);
 
                 return lOFaces;
             }
@@ -177,7 +246,19 @@ namespace UWCoop
                 }
             }
 
+            fAddPsx(lOFaces, pyRace);
+
             return lOFaces;
+        }
+
+        // The disc's faces for a race, after the games' own (nothing without the disc).
+        private static void fAddPsx(List<Face> pOFaces, byte pyRace)
+        {
+            foreach (int liFace in CoopPs1.FacesOf(pyRace))
+            {
+                if (CoopPs1.Face(liFace) != null)
+                    pOFaces.Add(new Face { Set = SetPsx, Index = (byte)liFace });
+            }
         }
 
         private static readonly HashSet<ulong> msHiddenPictures = new HashSet<ulong>();
@@ -191,7 +272,8 @@ namespace UWCoop
             if (lOPicture == null)
                 return false;
 
-            if (lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0
+            // A human's list leaves the slots that only repeat the next entry's picture (a race's list names them on purpose).
+            if ((pbHuman && lOPicture.IsEmptyEntry) || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0
                 || fOneColour(lOPicture.PaletteIndices))
                 return true;
 
@@ -235,9 +317,14 @@ namespace UWCoop
         // in the first game's conversation).
         public static Texture2D Picture(DataImport pOData, bool pbSecondGame, byte pySet, byte pyIndex, bool pbHalf)
         {
+            if (pySet == SetPsx)
+                return fPsxPicture(pyIndex, pbSecondGame, pbHalf);
+
             UWTexture lOPicture = fPicture(pOData, pbSecondGame, pySet, pyIndex);
 
-            if (lOPicture == null || lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+            // (An entry that shares its offset with the next - IsEmptyEntry - is the same picture as that one; the files use such
+            // slots for faces the game names by several indices: the goblin's GHED 1, the leopard's GHED 0x15. It draws.)
+            if (lOPicture == null || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
                 return null;
 
             fFile(pySet, pbSecondGame, out bool lbOther);
@@ -279,6 +366,35 @@ namespace UWCoop
                 "Coop portrait " + pySet + " " + pyIndex + (pbHalf ? " half" : ""));
         }
 
+        // The disc's face as the running game draws one: the first game's size as it is (34x34, as its own faces); the second game's
+        // doubled into its 64x70 as the first game's faces are. The party panel's and the conversation's smaller sizes are the
+        // callers' (pbHalf is the second game's faces in the first game's conversation: the disc's are that size already).
+        private static Texture2D fPsxPicture(byte pyIndex, bool pbSecondGame, bool pbHalf)
+        {
+            CoopPs1.Image lOFace = CoopPs1.Face(pyIndex);
+
+            if (lOFace == null)
+                return null;
+
+            byte[] lyRgba = new byte[lOFace.Rgba.Length];
+
+            // Rows bottom up, as Unity keeps them.
+            for (int liRow = 0; liRow < lOFace.Height; liRow++)
+                Array.Copy(lOFace.Rgba, liRow * lOFace.Width * 4, lyRgba, (lOFace.Height - 1 - liRow) * lOFace.Width * 4, lOFace.Width * 4);
+
+            int liWidth = lOFace.Width;
+            int liHeight = lOFace.Height;
+
+            if (pbSecondGame)
+            {
+                lyRgba = fDoubled(lyRgba, liWidth, liHeight, CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight);
+                liWidth = CoopMountainFolk.SecondFaceWidth;
+                liHeight = CoopMountainFolk.SecondFaceHeight;
+            }
+
+            return UWTextureFactory.Upload(lyRgba, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Clamp, "Coop portrait PlayStation " + pyIndex);
+        }
+
         // A picture doubled, then cut or stretched at the edges to piWidth x piHeight (the edge rows repeat).
         private static byte[] fDoubled(byte[] pyRgba, int piWidth, int piHeight, int piToWidth, int piToHeight)
         {
@@ -316,9 +432,13 @@ namespace UWCoop
         // A face's size as Picture draws it whole (zero where it is missing).
         public static Vector2Int SizeOf(DataImport pOData, bool pbSecondGame, Face pOFace)
         {
+            if (pOFace.Set == SetPsx)
+                return CoopPs1.Face(pOFace.Index) == null ? Vector2Int.zero
+                    : pbSecondGame ? new Vector2Int(CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight) : new Vector2Int(CoopPs1.FaceWidth, CoopPs1.FaceHeight);
+
             UWTexture lOPicture = fPicture(pOData, pbSecondGame, pOFace.Set, pOFace.Index);
 
-            if (lOPicture == null || lOPicture.IsEmptyEntry)
+            if (lOPicture == null)
                 return Vector2Int.zero;
 
             fFile(pOFace.Set, pbSecondGame, out bool lbOther);

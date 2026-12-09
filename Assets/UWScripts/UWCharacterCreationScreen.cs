@@ -144,6 +144,9 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
     private const int QuestionWidth = UWClassicFit.Creation.QuestionWidth;
 
+    /// <summary>Co-op: where the race's warning starts, from the top of the right page.</summary>
+    private const int WarningTop = 36;
+
     private const int LabelWidth = UWClassicFit.Creation.LabelWidth;
 
     /// <summary>Up to this many answers one column, above that two (reference).</summary>
@@ -784,6 +787,14 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
             case UWCharacterGeneration.Stage.Done:
                 UWTextLabel.Hide(mOQuestion);
+                break;
+
+            case UWCharacterGeneration.Stage.RaceWarning:
+                // Co-op: the race's warning in the right page's column, Yes and No under it (UWCoop.CoopCreationPortrait).
+                UWTextLabel.Hide(mOQuestion);
+                UWCoop.CoopCreationPortrait.ShowWarning(mOFrame, mOGeneration.QuestionText, QuestionLeft, WarningTop, QuestionWidth,
+                    psText => mOFont.MeasureText(psText, 0, UWFontRenderer.CharacterSpacing), fGetImage(ButtonImage, false),
+                    fGetImage(ButtonFocusImage, true), true, mOFont, mOTextColour, fChoose);
                 break;
 
             default:

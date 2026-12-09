@@ -14,7 +14,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Link | TCP, host + client, either may start first, auto-reconnect |
 | Other player | drawn as a human creature picture where they stand: a man (object 0x7F "adventurer") or a woman (0x5D "fighter") by the other character's sex, or the look that player chose (see "Appearance"); faces the way their view points (seen from the side, back or front as you walk round them) and shows the walking pictures while they move; their footsteps sound where they walk (the game's two step sounds in turn, as loud as the original's attenuation leaves them at that distance) |
 | Appearance | L opens a screen on the character creation's book where each player chooses how the other sees them: any creature with walking pictures, four colour fields and a size (see "Appearance") |
-| Race | the character creation asks for it after the sex: Human or Dwarf, the mountain folk (the first game's mountainmen: strength +3, dexterity -2, intelligence -1, the mountainman's figure and face, a lower eye; in the second game ported from the first game's files; see "Mountain folk") |
+| Race | the character creation asks for it after the sex: Human, Dwarf (the mountain folk: the first game's mountainmen: strength +3, dexterity -2, intelligence -1, the mountainman's figure and face, a lower eye; in the second game ported from the first game's files; see "Mountain folk"), Goblin or Trilkhai (a warning to answer Yes or No first; see "Goblins and Trilkhai") |
 | Portrait | any face of the game as the player's own (first game 65, second game 103: the creation's ten, the named characters', the creature kinds'), chosen in a scrollable grid from the character creation's Portrait button or the appearance screen's; drawn where the game draws the player's face (the conversations) and in the other player's party panel (see "Appearance") |
 | Chat | Y opens a line, Enter sends; lines go into the game's message scroll |
 | Creatures | host runs every brain; client has none and mirrors the host's records (30 B each, delta, 10 Hz) |
@@ -167,6 +167,49 @@ collides is the game's own.
 goes all the way back to the start"): in co-op launches the creation keeps every page it turned
 (`UWCharacterGeneration.GoBack`, a snapshot of its state a page), and a short Back button at the right page's foot and
 Escape go one page back; Escape on the first page leaves as before.
+
+## Goblins and Trilkhai
+
+Per user 2026-12-08 ("NEW RACES: 1. Goblin ... 2. Trilkhai"); `CoopRaces`, `CoopRaceHands`. The race question has four answers; the goblin and the
+Trilkhai first show a warning in the creation's own font in the right page's column - the user's words - with Yes and No under it
+(`UWCharacterGeneration.Stage.RaceWarning`, drawn by `CoopCreationPortrait.ShowWarning`; Y/Enter and N/Escape answer too). No goes back to the race
+question, Yes goes on. Everything else is the creation's as ever.
+
+- **Goblins**: strength +3, dexterity +1, intelligence -6 on the class's base values, and +5 on the maximum vitality at the creation and at every level
+  (`UWCoopHooks.MaxHealthBonus`). They wear no armour: the five armour places refuse (`UWCoopHooks.CannotEquip`, from `UWInventoryModel.Fits`). Their figures are
+  the goblins of both games (the creatures named goblin, the running game's first, then the other game's), their faces the goblins' (first game GENHEAD and
+  CHARHEAD, second game GHED and CHARHEAD, repeats met once), their paperdoll the front of the goblin figure (no body to choose). Their first-person hands are the
+  human's with the skin tones turned green of the same lightness (`CoopRaceHands`; the first game's pictures through the weapon palette, the second game's through
+  its weapon colour map).
+- **Trilkhai** (the second game's leopard people, "Trilkhun" in its object names; in the first game from the second game's files): strength +4, dexterity +4,
+  intelligence -5, +4 vitality. They walk on all fours (the figure is the cat, so the eye is low, `CoopEye`), wear no armour and no weapon or shield in a hand, and
+  the conversations refuse them ("Trilkhai can't talk to NPCs."; a creature that comes to talk is not let). They run 20 % faster (the original's 16-bit products
+  keep the factor below 1.24) and jump 35 % harder (`UWCoopHooks.SpeedFactor`, `JumpFactor`). Their one weapon is the bite: a blow without a weapon with +4 on the
+  fist's damage (`UnarmedBonus`), and no hand in the first-person view. The appearance screen leaves them only the colours and the size: no figure, face (the
+  leopard's, GHED 0x15) or body (the cat's front) to choose.
+- Both are in the look's race byte (`CoopLook.Race` 2 and 3; protocol 23); the others see them as the figure.
+
+## The Japanese PlayStation disc
+
+Per user 2026-12-08 ("How challenging would it be to extract the portrait art, paperdoll art, and music from the PS1 version ... on
+install, the game can look for the presence of the PS1 ISO as a requirement"; "the disc images are in the folder"). The disc is the user's own
+and is read where it lies; nothing of it is copied into the repository or the build, and nothing is offered without it.
+
+- **Finding it** (`CoopPs1`): `-coop-ps1 PATH` (a .cue, .bin or .iso, or a folder holding one), else the `ps1` folder beside the project and the `PS1`
+  folder of the user folder. Track 1 is read as a raw MODE2/2352 or plain 2048 byte image, as an ISO 9660 volume; the file `AVATAR` on it is one archive of
+  231 entries (a table of 32-bit offsets). Several images in the folder: the first with an `AVATAR` is used.
+- **Faces and bodies** (`CoopPs1.Face`, `Body`, `CoopPortraitGrid.SetPsx`, `CoopBodies`): the entries are Sony TIM pictures (4 or 8 bits, with a palette
+  of 16 bit colours, bit 15 the transparency). The 102 faces are 34x34 and appear in the portrait grid after the others (the human, the mountain folk's and
+  the goblins' lists have PlayStation entries too, so the goblin's face choice has the disc's goblins); the 10 bodies (36x69) in the body grid. Both games
+  draw them (the second game doubles a face into its 64x70). Armour sheets are in the archive too (not used yet).
+- **Music** (`CoopPs1Music`, `-coop-ps1-music`): not recorded but sequenced. Entry 0 is a VAB bank (53 programs, 137 tones), entry 1 its 63 ADPCM samples,
+  entry 2 forty `pQES` sequences: the first 25 are sound effects, the others the pieces. The renderer plays them as the SPU would (sample rate from the
+  note against the tone's centre, the SPU's own ADSR, tone, program and channel volumes and pans, pitch bend) with a small reverb in place of the SPU's,
+  into 16-bit stereo WAV files in `PS1Music/UW1/NN.wav` of the user folder, once, in a background thread (log line "the PlayStation disc's music: N of 9
+  pieces"). The nine long sequences are the PC game's pieces arranged anew (pitch content 0.89-0.999 against the PC pieces, lengths within a second):
+  25 -> 02, 26 -> 03, 27 -> 04, 28 -> 06, 29 -> 10, 30 -> 11, 31 -> 05, 32 -> 07, 33 -> 15. `UWAudioMixer.PlayPiece` asks `CoopPs1Music.Find(piece)` before the
+  port's recordings folder; where the disc has no version the port's music plays as ever. The first game only; the CD's tracks 2 and 3 (two long
+  pieces) and the shorter pieces (the other sequences) are not used yet. Not heard by the author: the quality of the rendering is for the user's ear.
 
 ## Mountain folk
 
@@ -446,7 +489,10 @@ the guest's look with that portrait; both games). `dwarf` (the client answers th
 `client_race.png`, and its creation's attributes must carry the change, shot `client_creation.png` with the
 mountainman on the left page; in the game it logs its view and that the paperdoll shows the figure, shot
 `client_paperdoll.png`; it stands 2 squares east and both face each other: the host must draw it as the mountainman
-and shoots it; both games).
+and shoots it; both games). `races` (the host answers Goblin, the client Trilkhai, each after the warning (shots `_warning`, `_race`, `_creation`);
+in the game the rules are checked and logged - armour, weapon, speed, jump, bite, talk, the figures and faces offered - and the fight stance shot
+as `_hands.png`: green hands for the goblin, none for the Trilkhai; both games). `ps1` (as `portraits` with the disc: the last face and the last body are the
+disc's; the host must draw them) and `ps1music` (the host renders the disc's nine pieces; the files are looked at afterwards) need the disc.
 
 Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
 (`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`). v0.30.2 cost three

@@ -30,6 +30,10 @@ namespace UWCoop
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
     //   -coop-callkey KEY          calls out to the other player, who hears where from (default Period, the full stop)
+    //   -coop-ps1 PATH             the Japanese PlayStation disc (a .cue, .bin or .iso, or a folder holding one; default: the
+    //                              PS1 folder of the user folder): its faces and bodies are offered in the appearance screen
+    //   -coop-ps1-music            with the disc: the first game's pieces 02-07, 10, 11 and 15 play as the disc's music (rendered
+    //                              once into the PS1Music folder of the user folder; the other pieces stay as they are)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -144,6 +148,12 @@ namespace UWCoop
         public bool Portraits;
         public bool Dwarf;
 
+        // -coop-goblin and -coop-trilkhai: the race the character is made as (with -coop-dwarf: the mountain folk).
+        public bool Goblin;
+        public bool Trilkhai;
+
+        public byte Race => Dwarf ? CoopLook.RaceMountainFolk : Goblin ? CoopLook.RaceGoblin : Trilkhai ? CoopLook.RaceTrilkhai : CoopLook.RaceHuman;
+
         // -coop-healother (test): the client is hurt, the host casts a heal at it (CoopTest.fHealScenario).
         public bool HealOther;
 
@@ -211,7 +221,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -267,8 +277,12 @@ namespace UWCoop
             lOOptions.Warm = fHas(pyArgs, "-coop-warm");
             lOOptions.Effects = fHas(pyArgs, "-coop-effects");
             lOOptions.Music = fHas(pyArgs, "-coop-music");
+            CoopPs1.Path = fValue(pyArgs, "-coop-ps1");
+            CoopPs1Music.Wanted = fHas(pyArgs, "-coop-ps1-music");
             lOOptions.Portraits = fHas(pyArgs, "-coop-portraits");
             lOOptions.Dwarf = fHas(pyArgs, "-coop-dwarf");
+            lOOptions.Goblin = fHas(pyArgs, "-coop-goblin");
+            lOOptions.Trilkhai = fHas(pyArgs, "-coop-trilkhai");
             lOOptions.HealOther = fHas(pyArgs, "-coop-healother");
 
             if (float.TryParse(fValue(pyArgs, "-coop-bring-after"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfBringAfter) && lfBringAfter > 0f)

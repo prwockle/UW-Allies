@@ -398,6 +398,10 @@ namespace UWDataImport.UWData
 
 		private bool fFits(UWObject pOItem, UWArmorItemMap.BodySlot peSlot)
 		{
+			// Co-op: a race that wears no armour or bears no weapons (CoopRaces).
+			if (pOItem != null && UWCoopHooks.CannotEquip != null && UWCoopHooks.CannotEquip(pOItem, peSlot))
+				return false;
+
 			IUWInventoryVariant lOVariant = fVariant;
 
 			// NO SAME-WEAPON TEST HERE: ItemFitsSlot's cont test (uw1 inv/INVPANEL.C:584, the thing already in the hand of
