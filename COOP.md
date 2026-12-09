@@ -197,28 +197,51 @@ Per user 2026-12-08 ("How challenging would it be to extract the portrait art, p
 install, the game can look for the presence of the PS1 ISO as a requirement"; "the disc images are in the folder"). The disc is the user's own
 and is read where it lies; nothing of it is copied into the repository or the build, and nothing is offered without it.
 
+**As a mod: the PSX Content Injector** (per user 2026-12-09, "turn all of the PSX content hooking into a mod ... a 'PSX Content Injector' mod that people
+can download separately to use with their disc image with or without UWCoop"). The port's mod system is data only (no code mods, MOD-SUPPORT-PLAN 1), and
+the disc's pictures and sounds may not be shipped, so the mod as published is a **shell plus a program**: `mod.json`, a readme and `Injector/psxinject`
+(`Tools/PsxInject`, framework-dependent .NET 10; `tools\package_psx_injector.ps1` makes the zip, which holds no picture and no sound). The player runs the
+program once with their own disc (`psxinject --disc PATH`, a few seconds) and it writes the mod's content on their machine:
+
+    <Mods>/prwockle.psx-content-injector/   mod.json, README.md, injected.json
+      Faces/000.png ... 101.png             34x34, the order of CoopPs1.Face (the creation's ten, then entries 138-229)
+      Bodies/00.png ... 09.png              36x69, the background clear
+      Music/uw1/NN.wav, s36, s39, cd2, cd3  and pieces.json (the level pieces 02-04 share the whole pool)
+
+The mod is switched on and off in the port's Mods window like any other. UWCoop makes it by itself where it finds the disc (`-coop-ps1 PATH`, else the
+`ps1` folder of the user folder; the pictures at once, the music with `-coop-ps1-music` or the chat command `/music psx`, in a background thread) and reads
+the faces and bodies from it (`CoopPsx`, in place of the disc), so a player who has the mod needs no disc and none of UWCoop's command line. The same files
+come from the same code either way (`CoopPsxInjector`, `CoopPs1`, `CoopPs1Music` compile engine-free into the tool beside a few shims). The music reaches
+the game through a generic hook, `CoopModMusic` (below), which any mod's `Music/<game>/` may use; it is not PSX specific. Faces and bodies are offered by
+UWCoop's character creation only (the port's own has no portrait list a mod could add to), so without UWCoop the mod brings the music. The mod's
+files are generated, 175 MB of WAV: the player's own, not to be shared.
+
 - **Finding it** (`CoopPs1`): `-coop-ps1 PATH` (a .cue, .bin or .iso, or a folder holding one), else the `ps1` folder beside the project and the `PS1`
   folder of the user folder. Track 1 is read as a raw MODE2/2352 or plain 2048 byte image, as an ISO 9660 volume; the file `AVATAR` on it is one archive of
   231 entries (a table of 32-bit offsets). Several images in the folder: the first with an `AVATAR` is used.
-- **Faces and bodies** (`CoopPs1.Face`, `Body`, `CoopPortraitGrid.SetPsx`, `CoopBodies`): the entries are Sony TIM pictures (4 or 8 bits, with a palette
+- **Faces and bodies** (made by `CoopPsxInjector` from `CoopPs1.Face`, `Body`; read by `CoopPsx.Face`, `Body`, `CoopPortraitGrid.SetPsx`, `CoopBodies`): the entries are Sony TIM pictures (4 or 8 bits, with a palette
   of 16 bit colours, bit 15 the transparency). The 102 faces are 34x34 and appear in the portrait grid after the others (the human, the mountain folk's and
   the goblins' lists have PlayStation entries too, so the goblin's face choice has the disc's goblins); the 10 bodies (36x69) in the body grid. Both games
   draw them (the second game doubles a face into its 64x70). Armour sheets are in the archive too (not used yet).
-- **Music** (`CoopPs1Music`, `-coop-ps1-music`): not recorded but sequenced. Entry 0 is a VAB bank (53 programs, 137 tones), entry 1 its 63 ADPCM samples,
+- **Music** (`CoopPs1Music.Render`, `-coop-ps1-music`, `/music`): not recorded but sequenced. Entry 0 is a VAB bank (53 programs, 137 tones), entry 1 its 63 ADPCM samples,
   entry 2 forty `pQES` sequences: the first 25 are sound effects, the others the pieces. The renderer plays them as the SPU would (sample rate from the
   note against the tone's centre, the SPU's own ADSR, tone, program and channel volumes and pans, pitch bend) with a small reverb in place of the SPU's,
-  into 16-bit stereo WAV files in `PS1Music/UW1/NN.wav` of the user folder, once, in a background thread (log line "the PlayStation disc's music: N of 9
-  pieces"). The nine long sequences are the PC game's pieces arranged anew (pitch content 0.89-0.999 against the PC pieces, lengths within a second):
-  25 -> 02, 26 -> 03, 27 -> 04, 28 -> 06, 29 -> 10, 30 -> 11, 31 -> 05, 32 -> 07, 33 -> 15. `UWAudioMixer.PlayPiece` asks `CoopPs1Music.Find(piece)` before the
-  port's recordings folder; where the disc has no version the port's music plays as ever. The first game only. Not heard by the author: the quality of the
+  into 16-bit stereo WAV files in the mod's `Music/uw1/NN.wav`, once (5 s here; UWCoop in a background thread, log line "PSX Content Injector: music: N pieces"). The nine long sequences are the PC game's pieces arranged anew (pitch content 0.89-0.999 against the PC pieces, lengths within a second):
+  25 -> 02, 26 -> 03, 27 -> 04, 28 -> 06, 29 -> 10, 30 -> 11, 31 -> 05, 32 -> 07, 33 -> 15. `UWAudioMixer.PlayPiece` asks `CoopModMusic.Find(piece)` before the
+  port's recordings folder; where no mod has a version the port's music plays as ever. The first game only. Not heard by the author: the quality of the
   rendering is for the user's ear, and the match of the sequences 31 (to UW05) and 32 (to UW07) rests on length and the three combat loops only (their
   pitch content shows no match, the others' does).
   **Extras** (per user 2026-12-09, "Yes, add them"): the sequences 36 (a slow piece of one instrument, 61 s) and 39 (a full piece with a loop, 47 s)
   and the CD's audio tracks (`CoopPs1.AudioTracks`: the `.cue` beside the data track gives each track's file and where its sound begins, INDEX 01 after the
   three seconds' pause; track 2 runs 184 s, track 3 142 s, track 4 is silence and left out) are written as `s36.wav`, `s39.wav`, `cd2.wav`, `cd3.wav`. They have
   no PC namesake, so they join the level themes: whenever the game asks for a level's piece (themes 2-4, UW02-UW04, which the port picks at random when a piece
-  ends) `CoopPs1Music.Find` chooses at random among the disc's UW02-UW04 and the four extras, never the piece that played last. Not used: the sequences 34,
-  35, 37 and 38 (three to seven seconds: jingles). Log lines: "music: UWnn plays the disc's FILE" at each pick.
+  ends) `CoopModMusic.Find` chooses at random among the files `pieces.json` lists for it (UW02-UW04 and the four extras), never the piece that played last. Not used:
+  the sequences 34, 35, 37 and 38 (three to seven seconds: jingles). Log lines: "[Mods] music: UW02 plays FILE from prwockle.psx-content-injector" at each pick.
+- **Music from mods** (`CoopModMusic`): a mod in force for the game (the Mods window's switch; a folder mod, not a zip) may hold `Music/<game>/` (`uw1`, `uw2`):
+  files named by the game's piece number (`02.ogg`, `02.wav`), or a `pieces.json` mapping a piece number to a list of files (`{"02": ["a.wav", "b.wav"]}`; several files
+  take their turns at random, never the same twice running). The later mod in the load order wins; the player's own recordings and the device come after.
+- **`/music`** in the chat: `/music psx` makes the music from the disc if the mod lacks it (and says so when ready) and starts a level piece from it, `/music pc` leaves
+  the mod's pieces out for this run (the mod stays as the Mods window has it, and its faces and bodies stay), `/music` alone says which is playing.
 
 ## Mountain folk
 
@@ -486,7 +509,7 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    (`fShowBody`, the armour's sex, about 30 lines); both creation screens (the left page's body, 3 lines each).
 34. The swing (`UWCoopHooks.PlayerSwing`): `UWPlayerAttackState.Release`, `UWMissileWorld.LaunchFromPlayer` and `UWSpellCasting` (`CastRunes`,
    `CastFromObject`) each call it once (3 lines in all, 1-2 lines each); `CoopAvatar` and `CoopSession` do the rest.
-35. The disc's music: `UWScripts/UWAudioMixer.cs` `PlayPiece` asks `CoopPs1Music.Find` before the recordings folder (1 line).
+35. Music from mods (the PSX Content Injector's): `UWScripts/UWAudioMixer.cs` `PlayPiece` asks `CoopModMusic.Find` before the recordings folder (1 line).
 36. Voice: `Packages/com.adrenak.unityopus` (embedded package, copied unchanged from DFU Allies' project) and `Packages/manifest.json` need nothing else; no core
    file is touched.
 

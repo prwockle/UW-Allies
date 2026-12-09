@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
-using UnityEngine;
 
 namespace UWCoop
 {
@@ -19,8 +18,8 @@ namespace UWCoop
     // This renders them as the SPU would, near enough: each note starts the tone's sample at the pitch of the note (the sample
     // rate 44100 at the tone's centre note), its ADSR envelope (the SPU's own formulas), the volumes and pans of tone, program,
     // channel and velocity, the pitch wheel (two semitones) - and a small reverb the SPU's own is a stand-in for. The result is
-    // written once per disc as 16-bit stereo WAV files in the PS1Music folder of the user folder and offered to the music
-    // player as its recordings (only in co-op launches that ask for it: -coop-ps1-music).
+    // written once per disc as 16-bit stereo WAV files, into the Music folder of the PSX Content Injector mod (CoopPsxInjector),
+    // which the music player reads as the mod's recordings (CoopModMusic).
     public static class CoopPs1Music
     {
         public const int Rate = 44100;
@@ -69,9 +68,6 @@ namespace UWCoop
             public int Value;
         }
 
-        // Asked for by -coop-ps1-music.
-        public static bool Wanted;
-
         // The sequences that are no piece of the first game's list and are long enough to stand on their own (36: a slow piece of one
         // instrument, 61 s; 39: a full piece with a loop, 47 s), by the names of their files. The short ones (34, 35, 37, 38: three to
         // seven seconds each) are jingles and left out.
@@ -79,121 +75,34 @@ namespace UWCoop
         private static readonly string[] ExtraNames = { "s36", "s39" };
 
         // The pieces the game asks for as "a level's piece" (the themes 2-4: UW02-UW04, which the port picks at random whenever a
-        // piece ends) - the extras and the CD's tracks take their turns among them.
-        private static readonly string[] LevelPieces = { "02", "03", "04" };
+        // piece ends) - the extras and the CD's tracks take their turns among them (PSX Content Injector: the mod's pieces.json).
+        public static readonly string[] LevelPieces = { "02", "03", "04" };
 
-        private static readonly System.Random mORandom = new System.Random();
-        private static string msLastLevelPiece;
+        // The first game's pieces the disc has an arrangement of (the file names are the game's piece numbers).
+        public static string[] Pieces => (string[])PieceOf.Clone();
 
-        // The file of a first-game piece ("02" for UW02.XMI) rendered from the disc, null where the music is not asked for, the
-        // second game runs or the piece is not (yet) there. A level's piece (02-04) is any of those and the extras (the sequences
-        // 36 and 39, the CD's tracks), never the one that played last.
-        public static string Find(string psPiece)
-        {
-            if (!Wanted || msFolder == null || CoopGame.IsUw2 || string.IsNullOrEmpty(psPiece))
-                return null;
-
-            string lsFile = Array.IndexOf(LevelPieces, psPiece) >= 0 ? fLevelPiece() : Path.Combine(msFolder, psPiece + ".wav");
-
-            if (lsFile == null || !File.Exists(lsFile))
-                return null;
-
-            Picks++;
-            Debug.Log("[Coop] music: UW" + psPiece + " plays the disc's " + Path.GetFileName(lsFile));
-
-            return lsFile;
-        }
-
-        // How many times a piece of the disc was chosen (the tests count them).
-        public static int Picks;
-
-        private static string fLevelPiece()
-        {
-            List<string> lOPool = new List<string>();
-
-            foreach (string lsName in LevelPieces)
-                fAddIfThere(lOPool, Path.Combine(msFolder, lsName + ".wav"));
-
-            foreach (string lsName in ExtraNames)
-                fAddIfThere(lOPool, Path.Combine(msFolder, lsName + ".wav"));
-
-            try
-            {
-                foreach (string lsTrack in Directory.GetFiles(msFolder, "cd*.wav"))
-                {
-                    if (lsTrack.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-                        fAddIfThere(lOPool, lsTrack);
-                }
-            }
-            catch (Exception)
-            {
-            }
-
-            if (lOPool.Count == 0)
-                return null;
-
-            if (lOPool.Count > 1 && msLastLevelPiece != null)
-                lOPool.Remove(msLastLevelPiece);
-
-            msLastLevelPiece = lOPool[mORandom.Next(lOPool.Count)];
-
-            return msLastLevelPiece;
-        }
-
-        private static void fAddIfThere(List<string> pOPool, string psFile)
-        {
-            if (File.Exists(psFile) && new FileInfo(psFile).Length > 1000)
-                pOPool.Add(psFile);
-        }
-
-        private static Thread msOThread;
-        private static volatile int miDone;
-        private static volatile string msFolder;
-        private static volatile bool mbRunning;
-
-        // The folder the pieces are written to (null until rendering began).
-        public static string Folder => msFolder;
-
-        public static int PiecesReady => miDone;
+        // The extras' file names (without .wav).
+        public static string[] Extras => (string[])ExtraNames.Clone();
 
         public static int PieceCount => PieceOf.Length + ExtraNames.Length;
 
-        public static bool Running => mbRunning;
-
-        // The folder of the user folder the files go to.
-        public static string OutputFolder()
+        // Renders what is not yet in the folder as 16-bit stereo WAV files, blocking (a minute at most the first time, nothing
+        // after): the pieces (NN.wav, s36.wav, s39.wav) and the CD's audio tracks (cdN.wav). Returns the files there afterwards.
+        public static int Render(string psFolder, Action<string> pOLog)
         {
-            string lsFolder = UWUserFolder.Combine("PS1Music");
+            int liDone = 0;
 
-            return string.IsNullOrEmpty(lsFolder) ? null : Path.Combine(lsFolder, "UW1");
-        }
-
-        // Starts rendering what is not yet written, in the background (a minute at most the first time, nothing after).
-        public static void Start()
-        {
-            if (mbRunning || msOThread != null || !CoopPs1.Available)
-                return;
-
-            string lsFolder = OutputFolder();
-
-            if (lsFolder == null)
-                return;
-
-            Directory.CreateDirectory(lsFolder);
-            msFolder = lsFolder;
-            mbRunning = true;
-            msOThread = new Thread(() => fRun(lsFolder)) { IsBackground = true, Name = "Coop PS1 music" };
-            msOThread.Start();
-        }
-
-        private static void fRun(string psFolder)
-        {
             try
             {
+                Directory.CreateDirectory(psFolder);
+
                 byte[] lyArchive = CoopPs1.Archive;
                 Bank lOBank = null;
                 System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
                 int liRendered = 0;
+
+                if (lyArchive == null)
+                    return 0;
 
                 // The sequences: the nine that are a piece of the first game's list, then the extras.
                 for (int liPiece = 0; liPiece < PieceOf.Length + ExtraNames.Length; liPiece++)
@@ -205,7 +114,7 @@ namespace UWCoop
 
                     if (File.Exists(lsFile) && new FileInfo(lsFile).Length > 1000)
                     {
-                        miDone++;
+                        liDone++;
 
                         continue;
                     }
@@ -226,8 +135,11 @@ namespace UWCoop
 
                     fWriteWave(lsTemp, lfAudio[0], lfAudio[1]);
                     fPublish(lsTemp, lsFile);
-                    miDone++;
+                    liDone++;
                     liRendered++;
+
+                    if (pOLog != null)
+                        pOLog("music: " + lsName + ".wav made (" + liDone + " of " + (PieceOf.Length + ExtraNames.Length) + ")");
                 }
 
                 // The CD's audio tracks (the long recorded pieces; a silent one is left out).
@@ -237,7 +149,7 @@ namespace UWCoop
 
                     if (File.Exists(lsFile) && new FileInfo(lsFile).Length > 1000)
                     {
-                        miDone++;
+                        liDone++;
 
                         continue;
                     }
@@ -248,21 +160,23 @@ namespace UWCoop
                         continue;
 
                     fPublish(lsTemp, lsFile);
-                    miDone++;
+                    liDone++;
                     liRendered++;
+
+                    if (pOLog != null)
+                        pOLog("music: cd" + lOTrack.Number + ".wav made");
                 }
 
-                Debug.Log("[Coop] the PlayStation disc's music: " + miDone + " pieces in " + psFolder + " (" + liRendered + " made now in "
-                    + (lOWatch.ElapsedMilliseconds / 1000) + " s)");
+                if (pOLog != null)
+                    pOLog("music: " + liDone + " pieces in " + psFolder + " (" + liRendered + " made now in " + (lOWatch.ElapsedMilliseconds / 1000) + " s)");
             }
             catch (Exception lOProblem)
             {
-                Debug.LogWarning("[Coop] the PlayStation disc's music could not be rendered: " + lOProblem.Message);
+                if (pOLog != null)
+                    pOLog("music could not be rendered: " + lOProblem.Message);
             }
-            finally
-            {
-                mbRunning = false;
-            }
+
+            return liDone;
         }
 
         private static void fPublish(string psTemp, string psFile)
@@ -996,8 +910,8 @@ namespace UWCoop
 
                 for (int liAt = 0; liAt < liFrames; liAt++)
                 {
-                    lOWriter.Write((short)Mathf.Clamp(Mathf.RoundToInt(pfLeft[liAt] * 32767f), -32768, 32767));
-                    lOWriter.Write((short)Mathf.Clamp(Mathf.RoundToInt(pfRight[liAt] * 32767f), -32768, 32767));
+                    lOWriter.Write((short)Math.Max(-32768, Math.Min(32767, (int)Math.Round(pfLeft[liAt] * 32767f))));
+                    lOWriter.Write((short)Math.Max(-32768, Math.Min(32767, (int)Math.Round(pfRight[liAt] * 32767f))));
                 }
             }
         }

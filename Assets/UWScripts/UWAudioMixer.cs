@@ -330,9 +330,9 @@ public class UWAudioMixer : MonoBehaviour
         bool lbModded = lOModded != null && pOSound != null && UWMusicRecordings.IsChangedByMods(lOModded.Changed, pOSound.Game, psNumber);
         string lsRecording = UWUserSettings.MusicRecordings && !lbModded ? UWMusicRecordings.Find(RecordingFolder, psNumber) : null;
 
-        // Co-op: the Japanese PlayStation disc's rendition of the piece (-coop-ps1-music), where there is one.
+        // Co-op: a mod's recording of the piece (Music/<game>/ in the folder of a mod in force: the PSX Content Injector's), where there is one.
         if (!lbModded)
-            lsRecording = UWCoop.CoopPs1Music.Find(psNumber) ?? lsRecording;
+            lsRecording = UWCoop.CoopModMusic.Find(psNumber) ?? lsRecording;
 
         if (lsRecording != null && !mOFailedRecordings.Contains(lsRecording))
         {

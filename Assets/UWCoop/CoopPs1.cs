@@ -130,6 +130,12 @@ namespace UWCoop
             if (!Available)
                 return new int[0];
 
+            return FaceNumbersOf(pyRace);
+        }
+
+        // The same without asking the disc (the PSX Content Injector's pictures are numbered as these are).
+        public static int[] FaceNumbersOf(byte pyRace)
+        {
             int[] liEntries = pyRace == CoopLook.RaceMountainFolk ? MountainEntries : pyRace == CoopLook.RaceGoblin ? GoblinEntries
                 : pyRace == CoopLook.RaceTrilkhai ? new int[0] : HumanEntries;
             int[] liFaces = new int[liEntries.Length];
@@ -246,7 +252,7 @@ namespace UWCoop
                 int liLength = fI32(pyData, liAtBlock);
                 int liColours = (liLength - 12) / 2;
 
-                luPalette = new ushort[Mathf.Max(0, liColours)];
+                luPalette = new ushort[Math.Max(0, liColours)];
 
                 for (int liColour = 0; liColour < liColours; liColour++)
                     luPalette[liColour] = fU16(pyData, liAtBlock + 12 + (liColour * 2));

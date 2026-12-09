@@ -3244,17 +3244,19 @@ namespace UWCoop
             miVoiceStep++;
         }
 
-        // -coop-ps1-music (the host): once the disc's pieces are written, the music director is asked for the level themes (2, 3 and 4),
-        // the armed and fanfare themes and the three combat themes, one every 4 s; CoopPs1Music logs every piece it hands the mixer,
+        // -coop-ps1-music (the host): once the disc's pieces are written into the PSX Content Injector's mod, the music director is asked for the
+        // level themes (2, 3 and 4), the armed and fanfare themes and the three combat themes, one every 4 s; CoopModMusic logs every piece it hands the mixer,
         // the mixer's state is logged after each, and the last line counts the picks of the disc's music.
         private int miPs1MusicStep;
+        private int miPs1PicksBefore;
         private float mfPs1MusicAt = -100f;
         private static readonly int[] Ps1MusicThemes = { 2, 2, 2, 3, 4, 3, 4, 8, 9, 5, 6, 7 };
 
         private void fPs1MusicScenario()
         {
-            if (!CoopPs1Music.Wanted || !mOSession.IsHost || miPs1MusicStep > Ps1MusicThemes.Length || !mOSession.Join.InWorld || CoopPs1Music.Running
-                || CoopPs1Music.PiecesReady == 0)
+            // After the themes (the first game): /music pc must leave the mod's pieces out, /music psx bring them back.
+            if (!CoopPsx.MusicWanted || !mOSession.IsHost || miPs1MusicStep > Ps1MusicThemes.Length + (CoopGame.IsUw2 ? 0 : 3) || !mOSession.Join.InWorld || CoopPsx.MusicRunning
+                || !CoopPsxInjector.HasMusic(CoopPsx.ModFolder) || !CoopPsx.InForce)
                 return;
 
             UWDataImport.UWData.IUWMusicDirector lIMusic = UWAudioService.Music;
@@ -3264,6 +3266,32 @@ namespace UWCoop
             if (lIMusic == null || lOMixer == null || lfNow - mfPs1MusicAt < 4f)
                 return;
 
+            if (miPs1MusicStep > Ps1MusicThemes.Length)
+            {
+                int liCommand = miPs1MusicStep - Ps1MusicThemes.Length;
+
+                if (liCommand == 1)
+                {
+                    miPs1PicksBefore = CoopModMusic.Picks;
+                    Debug.Log("[Coop] scenario: ps1 music: /music pc -> " + CoopPsx.Command("pc"));
+                }
+                else if (liCommand == 2)
+                {
+                    Debug.Log("[Coop] scenario: ps1 music: with /music pc the picks went " + miPs1PicksBefore + " -> " + CoopModMusic.Picks + " (left out " + (CoopModMusic.Picks == miPs1PicksBefore) + ")");
+                    miPs1PicksBefore = CoopModMusic.Picks;
+                    Debug.Log("[Coop] scenario: ps1 music: /music psx -> " + CoopPsx.Command("psx"));
+                }
+                else
+                {
+                    Debug.Log("[Coop] scenario: ps1 music: with /music psx the picks went " + miPs1PicksBefore + " -> " + CoopModMusic.Picks + " (back " + (CoopModMusic.Picks > miPs1PicksBefore) + ")");
+                }
+
+                mfPs1MusicAt = lfNow;
+                miPs1MusicStep++;
+
+                return;
+            }
+
             if (miPs1MusicStep > 0)
                 Debug.Log("[Coop] scenario: ps1 music: asked theme " + Ps1MusicThemes[miPs1MusicStep - 1] + ", now theme " + lIMusic.CurrentTheme + ", mixer ready " + lOMixer.IsReady
                     + ", music playing " + lOMixer.IsMusicPlaying);
@@ -3271,7 +3299,8 @@ namespace UWCoop
             if (miPs1MusicStep < Ps1MusicThemes.Length)
                 lIMusic.Request(Ps1MusicThemes[miPs1MusicStep]);
             else
-                Debug.Log("[Coop] scenario: ps1 music: done, " + CoopPs1Music.PiecesReady + " pieces, picks " + (CoopGame.IsUw2 ? "none (the second game keeps its own music)" : CoopPs1Music.Picks.ToString()));
+                Debug.Log("[Coop] scenario: ps1 music: done, " + System.IO.Directory.GetFiles(CoopPsxInjector.MusicFolderOf(CoopPsx.ModFolder), "*.wav").Length + " pieces, picks "
+                    + (CoopGame.IsUw2 ? "none (the second game keeps its own music)" : CoopModMusic.Picks.ToString()));
 
             mfPs1MusicAt = lfNow;
             miPs1MusicStep++;

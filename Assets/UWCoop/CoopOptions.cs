@@ -31,10 +31,11 @@ namespace UWCoop
     //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
     //   -coop-callkey KEY          calls out to the other player, who hears where from (default Period, the full stop)
     //   -coop-ps1 PATH             the Japanese PlayStation disc (a .cue, .bin or .iso, or a folder holding one; default: the
-    //                              PS1 folder of the user folder): its faces and bodies are offered in the appearance screen
-    //   -coop-ps1-music            with the disc: the first game's pieces 02-07, 10, 11 and 15 play as the disc's music (rendered
-    //                              once into the PS1Music folder of the user folder; the other pieces stay as they are), and a
-    //                              level's piece may be one of the disc's extras (two more sequences, the CD's two long tracks)
+    //                              PS1 folder of the user folder): the PSX Content Injector makes its mod from it once (faces and
+    //                              bodies, offered in the appearance screen); the mod then needs no disc
+    //   -coop-ps1-music            with the disc: also makes the mod's music (the first game's pieces 02-07, 10, 11 and 15 as the
+    //                              disc arranges them, a level's piece may be one of the extras: two more sequences, the CD's two
+    //                              long tracks); it plays while the mod is on in the Mods window (/music psx and /music pc here)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start
@@ -298,7 +299,7 @@ namespace UWCoop
             lOOptions.Effects = fHas(pyArgs, "-coop-effects");
             lOOptions.Music = fHas(pyArgs, "-coop-music");
             CoopPs1.Path = fValue(pyArgs, "-coop-ps1");
-            CoopPs1Music.Wanted = fHas(pyArgs, "-coop-ps1-music");
+            CoopPsx.MusicWanted = fHas(pyArgs, "-coop-ps1-music");
             lOOptions.Portraits = fHas(pyArgs, "-coop-portraits");
             lOOptions.Dwarf = fHas(pyArgs, "-coop-dwarf");
             lOOptions.Goblin = fHas(pyArgs, "-coop-goblin");

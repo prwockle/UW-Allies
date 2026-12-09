@@ -215,9 +215,9 @@ namespace UWCoop
             mfStartedAt = Time.unscaledTime;
             Voice = new CoopVoice(this);
 
-            // The Japanese PlayStation disc's pieces for the first game's music (-coop-ps1-music), rendered in the background.
-            if (CoopPs1Music.Wanted)
-                CoopPs1Music.Start();
+            // The Japanese PlayStation disc as a mod (the PSX Content Injector): made where the disc is found and the mod lacks it, the
+            // music too with -coop-ps1-music (in the background).
+            CoopPsx.Prepare();
 
             Net.Log = psLine => Debug.Log("[Coop] net: " + psLine);
 
@@ -339,6 +339,8 @@ namespace UWCoop
 
             if (Voice != null)
                 Voice.Tick();
+
+            CoopPsx.Tick(this);
 
             // No poses for a while: menu, loading screen or intro. Their old spot must not stay drawn.
             if (HasRemote && Time.unscaledTime - mfRemoteLastRx > RemoteQuietSeconds)
@@ -889,7 +891,14 @@ namespace UWCoop
                         break;
                     }
 
-                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here), /mic, /mute, /unmute, /volume 0-100, /voice");
+                    if (psCommand == "/music" || psCommand.StartsWith("/music "))
+                    {
+                        mOPendingChat.Enqueue("* " + CoopPsx.Command(psCommand.Substring(6)));
+
+                        break;
+                    }
+
+                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here), /mic, /mute, /unmute, /volume 0-100, /voice, /music psx|pc");
                     break;
             }
         }

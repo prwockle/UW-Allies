@@ -254,9 +254,9 @@ namespace UWCoop
         // The disc's faces for a race, after the games' own (nothing without the disc).
         private static void fAddPsx(List<Face> pOFaces, byte pyRace)
         {
-            foreach (int liFace in CoopPs1.FacesOf(pyRace))
+            foreach (int liFace in CoopPsx.FacesOf(pyRace))
             {
-                if (CoopPs1.Face(liFace) != null)
+                if (CoopPsx.Face(liFace) != null)
                     pOFaces.Add(new Face { Set = SetPsx, Index = (byte)liFace });
             }
         }
@@ -371,7 +371,7 @@ namespace UWCoop
         // callers' (pbHalf is the second game's faces in the first game's conversation: the disc's are that size already).
         private static Texture2D fPsxPicture(byte pyIndex, bool pbSecondGame, bool pbHalf)
         {
-            CoopPs1.Image lOFace = CoopPs1.Face(pyIndex);
+            CoopPs1.Image lOFace = CoopPsx.Face(pyIndex);
 
             if (lOFace == null)
                 return null;
@@ -433,7 +433,7 @@ namespace UWCoop
         public static Vector2Int SizeOf(DataImport pOData, bool pbSecondGame, Face pOFace)
         {
             if (pOFace.Set == SetPsx)
-                return CoopPs1.Face(pOFace.Index) == null ? Vector2Int.zero
+                return CoopPsx.Face(pOFace.Index) == null ? Vector2Int.zero
                     : pbSecondGame ? new Vector2Int(CoopMountainFolk.SecondFaceWidth, CoopMountainFolk.SecondFaceHeight) : new Vector2Int(CoopPs1.FaceWidth, CoopPs1.FaceHeight);
 
             UWTexture lOPicture = fPicture(pOData, pbSecondGame, pOFace.Set, pOFace.Index);

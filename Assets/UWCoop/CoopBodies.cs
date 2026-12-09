@@ -94,7 +94,7 @@ namespace UWCoop
 
             for (int liBody = 1; liBody <= Last; liBody++)
             {
-                if ((liBody >= OtherFirst && liBody < PsxFirst && !CoopOtherGame.Available) || (liBody >= PsxFirst && !CoopPs1.Available))
+                if ((liBody >= OtherFirst && liBody < PsxFirst && !CoopOtherGame.Available) || (liBody >= PsxFirst && !CoopPsx.Available))
                     continue;
 
                 lOList.Add(new CoopPortraits.Face { Set = GridSet, Index = (byte)liBody });
@@ -393,7 +393,7 @@ namespace UWCoop
             // The disc's body: its picture's rows top down, the colour 0 clear.
             if (pbPsx)
             {
-                CoopPs1.Image lOPsx = CoopPs1.Body(piOther);
+                CoopPs1.Image lOPsx = CoopPsx.Body(piOther);
 
                 if (lOPsx == null)
                     return false;
