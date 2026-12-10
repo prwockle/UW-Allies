@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEngine;
@@ -10,44 +10,10 @@ namespace UWCoop
     // How a player wants the other to see them: a creature's pictures, its colours and its size (chosen in
     // CoopLookScreen, kept per character, sent to the other machine).
     //
-    // The colours work as in DFU Allies' appearance menu: four fields - reds, blues, greens, greys - each turned towards
-    // a colour at a brightness. Here they are worked out on the game's palette: every colour of the picture goes to the
-    // palette slot nearest its new colour, so the figure stays pixel art of the game's own colours and is lit like
-    // every other creature in both render modes (UWCritterAtlasBuilder's recolour).
-    //
-    // A tint is a Color32: RGB the colour; alpha 0 no tint, else 1 + brightness (0-100, 50 keeps the picture's own).
+    // The colours are the figure's own parts - skin, hair, armour and so on - each with a hue, a saturation and a brightness
+    // (CoopColours, per user 2026-12-10; before that four fields turned towards flat colours, as DFU Allies has it).
     public sealed class CoopLook
     {
-        public const int FieldCount = 4;
-        public const int FieldReds = 0;
-        public const int FieldBlues = 1;
-        public const int FieldGreens = 2;
-        public const int FieldGreys = 3;
-        public static readonly string[] FieldNames = { "Reds", "Blues", "Greens", "Greys" };
-
-        public const int BrightnessMax = 100;
-        public const int BrightnessDefault = 50;
-        public const int BrightnessStep = 10;
-
-        public static readonly Color32 None = new Color32(0, 0, 0, 0);
-
-        // The menu's colours; the first clears the field.
-        public static readonly Color32[] Swatches =
-        {
-            None,
-            new Color32(255, 40, 40, 255),   // red
-            new Color32(255, 135, 30, 255),  // orange
-            new Color32(255, 230, 45, 255),  // yellow
-            new Color32(90, 255, 75, 255),   // green
-            new Color32(0, 190, 150, 255),   // teal
-            new Color32(90, 170, 255, 255),  // sky
-            new Color32(55, 95, 255, 255),   // blue
-            new Color32(150, 75, 255, 255),  // purple
-            new Color32(255, 85, 200, 255),  // pink
-            new Color32(255, 165, 90, 255),  // tan
-            new Color32(255, 255, 255, 255), // white (takes the colour out)
-        };
-
         public const byte SizeShort = 0;
         public const byte SizeAverage = 1;
         public const byte SizeTall = 2;
@@ -71,7 +37,17 @@ namespace UWCoop
         {
             return (piObjectId & OtherGame) != 0;
         }
-        public readonly Color32[] Tints = { None, None, None, None };
+        public readonly CoopPartColour[] Colours = fDrawn();
+
+        private static CoopPartColour[] fDrawn()
+        {
+            CoopPartColour[] lOColours = new CoopPartColour[CoopColours.Parts];
+
+            for (int liPart = 0; liPart < lOColours.Length; liPart++)
+                lOColours[liPart] = CoopPartColour.AsDrawn;
+
+            return lOColours;
+        }
         public byte Size = SizeAverage;
 
         // The portrait (CoopPortraitGrid, 2026-12-08): which face file (CoopPortraits.Set..., SetNone: the body's own
@@ -90,13 +66,17 @@ namespace UWCoop
         // The paperdoll's body (CoopBodies, 2026-12-08): CoopBodies.Usual, a BODIES.GR picture + 1, or CoopBodies.Figure.
         public byte Body;
 
-        // A record kept before the portrait (the file's older lines) is this long; it reads as the body's face.
-        private const int BytesBeforePortrait = 2 + (FieldCount * 4) + 1;
+        // A record kept before the portrait (the file's older lines) is this long; it reads as the body's face. The sixteen
+        // bytes after the figure were the four colour fields until 2026-12-10: written empty, not read.
+        private const int BytesBeforePortrait = 2 + 16 + 1;
 
         // ... and one kept before the body (2026-12-08) three bytes longer: it reads as the usual body.
         private const int BytesBeforeBody = BytesBeforePortrait + 3;
 
-        public const int Bytes = BytesBeforeBody + 1;
+        // ... and one kept before the parts' colours: as drawn.
+        private const int BytesBeforeColours = BytesBeforeBody + 1;
+
+        public const int Bytes = BytesBeforeColours + (CoopColours.Parts * 3);
 
         // The stand-in figures when nothing is chosen: the original has no picture of the player. First game: object
         // 0x7F "adventurer" (the game's own name for the player's object), a bearded man in chain mail, and 0x5D
@@ -167,8 +147,8 @@ namespace UWCoop
             CoopLook lOCopy = new CoopLook { ObjectId = ObjectId, Size = Size, PortraitSet = PortraitSet, PortraitIndex = PortraitIndex, Race = Race,
                 Body = Body };
 
-            for (int liAt = 0; liAt < FieldCount; liAt++)
-                lOCopy.Tints[liAt] = Tints[liAt];
+            for (int liAt = 0; liAt < CoopColours.Parts; liAt++)
+                lOCopy.Colours[liAt] = Colours[liAt];
 
             return lOCopy;
         }
@@ -179,44 +159,30 @@ namespace UWCoop
                 || pOOther.PortraitIndex != PortraitIndex || pOOther.Race != Race || pOOther.Body != Body)
                 return false;
 
-            for (int liAt = 0; liAt < FieldCount; liAt++)
+            for (int liAt = 0; liAt < CoopColours.Parts; liAt++)
             {
-                if (!SameTint(Tints[liAt], pOOther.Tints[liAt]))
+                if (!Colours[liAt].Same(pOOther.Colours[liAt]))
                     return false;
             }
 
             return true;
         }
 
-        public static bool SameTint(Color32 pOA, Color32 pOB)
+        // Whether any part is not as drawn.
+        public bool HasColours => !System.Array.TrueForAll(Colours, c => c.IsDrawn);
+
+        // The colours as one word, empty where all are as drawn (the avatar's pictures are kept by it).
+        public string ColourKey()
         {
-            return pOA.r == pOB.r && pOA.g == pOB.g && pOA.b == pOB.b && pOA.a == pOB.a;
-        }
+            if (!HasColours)
+                return string.Empty;
 
-        public bool HasTints
-        {
-            get
-            {
-                foreach (Color32 lOTint in Tints)
-                {
-                    if (lOTint.a != 0)
-                        return true;
-                }
+            StringBuilder lOText = new StringBuilder(CoopColours.Parts * 6);
 
-                return false;
-            }
-        }
+            foreach (CoopPartColour lOColour in Colours)
+                lOText.Append(lOColour.Hue.ToString("X2")).Append(lOColour.Saturation.ToString("X2")).Append(lOColour.Brightness.ToString("X2"));
 
-        public static Color32 WithBrightness(Color32 pOColour, int piBrightness)
-        {
-            pOColour.a = (byte)(1 + Mathf.Clamp(piBrightness, 0, BrightnessMax));
-
-            return pOColour;
-        }
-
-        public static int BrightnessOf(Color32 pOTint)
-        {
-            return pOTint.a == 0 ? BrightnessDefault : Mathf.Clamp(pOTint.a - 1, 0, BrightnessMax);
+            return lOText.ToString();
         }
 
         // ------------------------------------------------------------------ the wire and the file
@@ -235,14 +201,15 @@ namespace UWCoop
             pyData[piAt] = (byte)ObjectId;
             pyData[piAt + 1] = (byte)(ObjectId >> 8);
 
-            for (int liField = 0; liField < FieldCount; liField++)
-            {
-                int liOffset = piAt + 2 + (liField * 4);
+            System.Array.Clear(pyData, piAt + 2, 16);
 
-                pyData[liOffset] = Tints[liField].r;
-                pyData[liOffset + 1] = Tints[liField].g;
-                pyData[liOffset + 2] = Tints[liField].b;
-                pyData[liOffset + 3] = Tints[liField].a;
+            for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
+            {
+                int liOffset = piAt + BytesBeforeColours + (liPart * 3);
+
+                pyData[liOffset] = Colours[liPart].Hue;
+                pyData[liOffset + 1] = Colours[liPart].Saturation;
+                pyData[liOffset + 2] = Colours[liPart].Brightness;
             }
 
             pyData[piAt + BytesBeforePortrait - 1] = Size;
@@ -260,13 +227,6 @@ namespace UWCoop
             ushort luObjectId = (ushort)(pyData[piAt] | (pyData[piAt + 1] << 8));
             CoopLook lOLook = new CoopLook { ObjectId = (luObjectId & ~(OtherGame | 0xFF)) != 0 ? (ushort)0 : luObjectId };
 
-            for (int liField = 0; liField < FieldCount; liField++)
-            {
-                int liOffset = piAt + 2 + (liField * 4);
-
-                lOLook.Tints[liField] = new Color32(pyData[liOffset], pyData[liOffset + 1], pyData[liOffset + 2], pyData[liOffset + 3]);
-            }
-
             byte lySize = pyData[piAt + BytesBeforePortrait - 1];
 
             lOLook.Size = lySize > SizeTall ? SizeAverage : lySize;
@@ -278,8 +238,21 @@ namespace UWCoop
                 lOLook.Race = pyData[piAt + BytesBeforePortrait + 2] > RaceTrilkhai ? RaceHuman : pyData[piAt + BytesBeforePortrait + 2];
             }
 
-            if (pyData.Length >= piAt + Bytes)
+            // (The mountain folk have no body of their own to choose: their paperdoll is their figure.)
+            if (pyData.Length >= piAt + BytesBeforeColours && lOLook.Race != RaceMountainFolk)
                 lOLook.Body = pyData[piAt + BytesBeforeBody] > CoopBodies.Last ? CoopBodies.Usual : pyData[piAt + BytesBeforeBody];
+
+            if (pyData.Length >= piAt + Bytes)
+            {
+                for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
+                {
+                    int liOffset = piAt + BytesBeforeColours + (liPart * 3);
+                    CoopPartColour lOColour = new CoopPartColour { Hue = pyData[liOffset], Saturation = pyData[liOffset + 1], Brightness = pyData[liOffset + 2] };
+
+                    if (lOColour.Hue <= CoopColours.HueSteps && lOColour.Saturation <= CoopColours.LevelSteps && lOColour.Brightness <= CoopColours.LevelSteps)
+                        lOLook.Colours[liPart] = lOColour;
+                }
+            }
 
             return lOLook;
         }
@@ -289,14 +262,14 @@ namespace UWCoop
             StringBuilder lOText = new StringBuilder(ObjectId == 0 ? "the usual figure"
                 : "object 0x" + (ObjectId & 0xFF).ToString("X2") + (IsOtherGame(ObjectId) ? " of the other game" : string.Empty));
 
-            for (int liField = 0; liField < FieldCount; liField++)
+            for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
             {
-                Color32 lOTint = Tints[liField];
+                CoopPartColour lOColour = Colours[liPart];
 
-                if (lOTint.a != 0)
-                    lOText.Append(", ").Append(FieldNames[liField].ToLowerInvariant()).Append(' ')
-                        .Append(lOTint.r.ToString("X2")).Append(lOTint.g.ToString("X2")).Append(lOTint.b.ToString("X2"))
-                        .Append('/').Append(BrightnessOf(lOTint));
+                if (!lOColour.IsDrawn)
+                    lOText.Append(", ").Append(CoopColours.PartName(liPart).ToLowerInvariant()).Append(' ')
+                        .Append(lOColour.Hue == 0 ? "-" : ((lOColour.Hue - 1) * 360 / CoopColours.HueSteps).ToString())
+                        .Append('/').Append(lOColour.Saturation - CoopPartColour.Drawn).Append('/').Append(lOColour.Brightness - CoopPartColour.Drawn);
             }
 
             lOText.Append(", ").Append(SizeNames[Size].ToLowerInvariant());
@@ -390,7 +363,7 @@ namespace UWCoop
             return lyData;
         }
 
-        // ------------------------------------------------------------------ the colours on the palette
+        // ------------------------------------------------------------------ on the palette
 
         // An invisible player, as the game draws its ghosts: every colour of the figure goes to one of the game's own
         // see-through slots (UWTransparencyTables; the first game's 0xFB darkens what lies behind, 0xFC brightens it, the
@@ -456,62 +429,7 @@ namespace UWCoop
             return lyMap;
         }
 
-        // Palette slot to palette slot for the tints; null when there is none. The transparent slot, the transparency
-        // marker and the slots of the see-through tables (ghosts) stay as they are, and nothing opaque goes to them.
-        public static byte[] Recolour(UWPalette pOPalette, Color32[] pOTints)
-        {
-            if (pOPalette == null || pOTints == null)
-                return null;
-
-            Vector4[] lOFields = new Vector4[FieldCount];
-            bool lbAny = false;
-
-            for (int liField = 0; liField < FieldCount; liField++)
-            {
-                lOFields[liField] = fFieldVector(pOTints[liField]);
-                lbAny |= lOFields[liField].w > 0f;
-            }
-
-            if (!lbAny)
-                return null;
-
-            byte[] lyMap = new byte[256];
-
-            for (int liSlot = 0; liSlot < 256; liSlot++)
-                lyMap[liSlot] = (byte)liSlot;
-
-            for (int liSlot = 1; liSlot < 256; liSlot++)
-            {
-                if (!fIsColour(pOPalette, liSlot))
-                    continue;
-
-                Color lOOld = new Color32(pOPalette.Red[liSlot], pOPalette.Green[liSlot], pOPalette.Blue[liSlot], 255);
-                Color lONew = fTint(lOOld, lOFields);
-
-                if (lONew == lOOld)
-                    continue;
-
-                lyMap[liSlot] = fNearest(pOPalette, lONew, liSlot);
-            }
-
-            return lyMap;
-        }
-
-        // A tint's colour at its brightness as the nearest colour of the palette (the appearance screen's squares).
-        public static Color32 OnPalette(UWPalette pOPalette, Color32 pOTint)
-        {
-            Vector4 lOField = fFieldVector(pOTint);
-            Color lOColour = Color.HSVToRGB(lOField.x, lOField.y, Mathf.Clamp01(lOField.z));
-
-            if (pOPalette == null)
-                return lOColour;
-
-            byte lySlot = fNearest(pOPalette, lOColour, 1);
-
-            return new Color32(pOPalette.Red[lySlot], pOPalette.Green[lySlot], pOPalette.Blue[lySlot], 255);
-        }
-
-        // The palette's colour slot nearest a colour (as the tints choose them), for the mountain folk's port.
+        // The palette's colour slot nearest a colour: the colours in the original view, and the mountain folk's port.
         public static byte NearestSlot(UWPalette pOPalette, Color pOColour)
         {
             return fNearest(pOPalette, pOColour, 1);
@@ -550,56 +468,6 @@ namespace UWCoop
             }
 
             return (byte)liBest;
-        }
-
-        // DFU Allies' maths (CoopSkinTint): a colour's hue decides its field - reds around 0.97, blues 0.63, greens
-        // 0.33 - and colours without saturation are the greys; each field's share is turned towards its tint.
-        private static Color fTint(Color pOColour, Vector4[] pOFields)
-        {
-            Color.RGBToHSV(pOColour, out float lfHue, out float lfSaturation, out float lfValue);
-
-            float lfColoured = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.10f, 0.20f, lfSaturation));
-            Color lOResult = pOColour;
-
-            lOResult = fRetint(lOResult, lfSaturation, lfValue, pOFields[FieldReds], fHueWeight(lfHue, 0.97f) * lfColoured, false);
-            lOResult = fRetint(lOResult, lfSaturation, lfValue, pOFields[FieldBlues], fHueWeight(lfHue, 0.63f) * lfColoured, false);
-            lOResult = fRetint(lOResult, lfSaturation, lfValue, pOFields[FieldGreens], fHueWeight(lfHue, 0.33f) * lfColoured, false);
-            lOResult = fRetint(lOResult, lfSaturation, lfValue, pOFields[FieldGreys], 1f - lfColoured, true);
-            lOResult.a = 1f;
-
-            return lOResult;
-        }
-
-        private static float fHueWeight(float pfHue, float pfCentre)
-        {
-            float lfDistance = Mathf.Abs(pfHue - pfCentre);
-
-            lfDistance = Mathf.Min(lfDistance, 1f - lfDistance);
-
-            return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.13f, 0.17f, lfDistance));
-        }
-
-        // Greys have no colour to keep: they take the tint's saturation outright.
-        private static Color fRetint(Color pOColour, float pfSaturation, float pfValue, Vector4 pOTint, float pfWeight, bool pbGrey)
-        {
-            if (pOTint.w <= 0f || pfWeight <= 0f)
-                return pOColour;
-
-            float lfSaturation = pbGrey ? pOTint.y : Mathf.Clamp01(pfSaturation * pOTint.y);
-            Color lOTinted = Color.HSVToRGB(pOTint.x, lfSaturation, Mathf.Clamp01(pfValue * pOTint.z));
-
-            return Color.Lerp(pOColour, lOTinted, Mathf.Clamp01(pfWeight));
-        }
-
-        // (hue, saturation, value times the brightness, on)
-        private static Vector4 fFieldVector(Color32 pOTint)
-        {
-            if (pOTint.a == 0)
-                return Vector4.zero;
-
-            Color.RGBToHSV(new Color32(pOTint.r, pOTint.g, pOTint.b, 255), out float lfHue, out float lfSaturation, out float lfValue);
-
-            return new Vector4(lfHue, lfSaturation, lfValue * (BrightnessOf(pOTint) / (float)BrightnessDefault), 1f);
         }
 
         // ------------------------------------------------------------------ what can be chosen

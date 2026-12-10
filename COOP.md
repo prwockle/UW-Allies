@@ -89,8 +89,8 @@ The world is the **host's**; each character belongs to its player.
 ## Appearance
 
 As DFU Allies' appearance menu: L (`-coop-lookkey`) opens the screen, drawn on the character creation's own book, buttons
-and font (`CoopLookScreen`). The left page shows the figure as the other player will see it, walking and turning, its
-four colour fields and its size; the right page asks:
+and font (`CoopLookScreen`). The left page shows the figure as the other player will see it, walking and turning, the
+colours of its parts and its size; the right page asks:
 
 - **Figure**: the usual figure, or a creature with standing and walking pictures from every side, fourteen a page - of
   both games since 2026-12-08 (`CoopOtherGame`, below), the running game's first. What a race may take (per user: "See
@@ -101,9 +101,13 @@ four colour fields and its size; the right page asks:
   button is written in the message font. A figure chosen shows on the left page at once and the list stays until
   **Done** (per user: "make it so the figure list doesn't go away ... until you're 'Done' so you can
   click-click-click through the figures more easily").
-- **Reds, Blues, Greens, Greys**: each field of the picture's colours (by hue; colours without saturation are the greys)
-  turned towards one of eleven colours, two steps brighter or darker at a time; None leaves the field as it is. As in
-  DFU Allies, skin and hair lie in the reds.
+- **Colors** (per user 2026-12-10: "put the color buttons in looks behind a menu opened with a "Colors" button ... a
+  wider range of editable colors + hue/sat/brightness sliders instead of flat color choices"): the figure's own parts -
+  skin, hair, armor, top, sleeves, legs, boots, trim, as it has them and under its own names (a dwarf's beard, a robe, a
+  staff, the Trilkhai's fur and ruff) - and each part's page has three sliders: **Hue** (every 5 degrees; as drawn until
+  moved), **Saturation** and **Brightness** (20 steps down to none, 20 up to double and treble). The bars show what the
+  part would be at every place. **Reset** puts the part back as drawn, **Reset all** (on the list) every part. The
+  pointer drags a knob; the arrows move between the sliders and set them. The preview follows as the slider moves.
 - **Size**: short, average or tall (0.85, 1, 1.15 since 2026-12-08; 0.9 and 1.1 were hard to see): the figure and the
   view (see "The view" below).
 - **Portrait**: the portrait grid (`CoopPortraitGrid`, per user 2026-12-08): every distinct face of both games, the
@@ -123,7 +127,10 @@ four colour fields and its size; the right page asks:
   button and is kept with the character's look when Yes makes the character (`CoopCreationPortrait`). The creation's
   own five faces are hidden (per user: "Those default portraits no longer serve any purpose"): Portrait, Body and Done
   stand in their column, and Done chooses the face of the five whose body is chosen (else the chosen face where it is
-  one of the five, else the first), its body on the left page from the portrait page on.
+  one of the five, else the first), its body on the left page from the portrait page on. Under Body stands **Looks** (per
+  user 2026-12-10: "Can we add the "looks" menu to the chargen screen as well? So they can spawn with the figure they
+  want"): this screen without Portrait and Body, which the creation has itself (and without Figure for the mountain
+  folk, whose figure Body chooses). What is chosen there is kept with the character at Yes.
 - **Body**: the paperdoll's body (`CoopBodies`, per user 2026-12-08: "a body button that lets you pick from all the
   paperdoll options"): the ten of BODIES.GR, either sex, the other game's ten (freed from its page by its own game's
   rule and drawn where this game's body of the same number stands, pixel for pixel - both games' bodies are 36x69 in
@@ -133,7 +140,9 @@ four colour fields and its size; the right page asks:
   the default paperdoll for the dwarf"). The armour's pictures follow the body's sex; none is drawn over the figure (they
   are cut for the human body and would hang in the air round it) - what is worn stays worn, and clicks off the paperdoll
   where it would be drawn. All four paperdolls draw it (both games, classic and modern) and the creation's left page,
-  which shows a chosen body from the portrait page on.
+  which shows a chosen body from the portrait page on. The mountain folk choose between their two figures and nothing
+  else (per user 2026-12-10), which chooses the figure itself; their paperdoll is always the figure, so the appearance
+  screen offers them Figure and no Body.
 - **Done** (or L) keeps it, **Cancel** (or Escape on the first page) does not.
 
 The portrait and the body go with the look (`CoopLook.PortraitSet`/`PortraitIndex`, protocol 20; `CoopLook.Body`,
@@ -285,9 +294,14 @@ goes with the look (`CoopLook.Race`). A mountain man or woman differs in three t
   to his helmet's horns, his eyes 33 up. The view stands at the figure's eyes as every player's does (see "The view" under "Appearance").
 - **The paperdoll**: the mountainman standing, facing the viewer (see **Body** under "Appearance").
 
-The colours are worked out on the game's palette (`CoopLook.Recolour`): every colour of the picture goes to the palette
-colour nearest its new one (by the eye's weighting, "redmean"), so the figure stays pixel art in the game's colours and is lit like every other creature in
-both render modes. The look is kept per character name in `coop-looks.txt` in the user folder and sent to the other
+The colours (`CoopColours`) are laid over the figure's pictures pixel by pixel. Every figure a player can be has its
+parts tagged on the shade ramps of its palette, and where one ramp draws two things (a woman's hair and her trousers)
+the height above the feet tells them apart. A part keeps its drawn shading: the hue is set, saturation and brightness
+scaled. The Remastered view shows the colour as set; the original view takes the nearest of the game's palette, so the
+figure stays pixel art in the game's colours there. In pictures where a figure lies or bends (a death), parts that share
+a ramp can trade colours. The second game draws much of its hair in the palette's black, which the hair rules take only
+about the head; a black given a hue or more brightness is lifted (a plain scaling would leave it black). Its hooded and
+mailed figures show no hair. The look is kept per character name in `coop-looks.txt` in the user folder and sent to the other
 player when greeted and whenever it changes. Escape on the screen goes back a page; the screen counts as a screen menu
 (as the character creation does), so the world, the game's keys and its own menu stay quiet under it. It closes when the
 player goes down.
@@ -321,7 +335,7 @@ Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-co
 `-coop-levels`, `-coop-down`, `-coop-autorevive`, `-coop-world`, `-coop-carry`, `-coop-saveload`, `-coop-notes`,
 `-coop-throw`, `-coop-door-client`, `-coop-lever`, `-coop-slots`, `-coop-quests`, `-coop-talk`, `-coop-travel`, `-coop-party`, `-coop-rest`, `-coop-spawn`, `-coop-pace`, `-coop-level N`, `-coop-swing`, `-coop-jail`,
 `-coop-burst N`, `-coop-sheet PATH`, `-coop-shot PATH`, `-coop-shot-delay S`, `-coop-quit S`, `-coop-look SPEC` (a look for
-the run instead of the saved one, e.g. `0x70,reds=FF2828/60,tall`; nothing is saved), `-coop-lookmenu` (the appearance
+the run instead of the saved one, e.g. `0x70,top=200/0/0,tall`; nothing is saved), `-coop-lookmenu` (the appearance
 screen is driven through its pages and shot).
 
 Wire protocol version 21 (19: the greeting carries which of the two games is being played; poses count only when both
@@ -332,7 +346,8 @@ level, mana (now and most) and the object in the weapon hand. `Revive` (no paylo
 deflated file pack) and `WorldChanged` carry the join; `MapNotes` (notes gone and come, per page) and `Flights`
 (everything in the air now) go both ways, as does `State` (tiles, switches and locks, quest flags, variables changed in
 place; in the second game the record's shared bytes, each as its value and a mask of the bits that changed); `DoorUse` tells the host what the client did to a door; `Jailed` (no payload, second game) tells the host the
-client woke in jail; `Look` (23 bytes: figure, four tints, size, portrait set and index, race, body) is how the sender wants to be seen; `Talked` (both
+client woke in jail; `Look` (47 bytes: figure, 16 unused, size, portrait set and index, race, body, eight parts' hue,
+saturation and brightness; protocol 26) is how the sender wants to be seen; `Talked` (both
 ways) is a finished conversation: its memory, and what it left in its partner (attitude, goal, target, hit points,
 home, talked-to, ally, hunger, where the script sent it, and its things as 8-byte object records). `Rest` (both ways)
 is party rest: a question (`Ask`), its answer (yes, or why not), the host's night for the client to take over (`Night`:
@@ -586,7 +601,7 @@ revives: the game's death follows), `join` (a late joiner keeps character and it
 `saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown
 both ways), `clientdoor` (the second player opens a door), `lever` (both use levers and switches; the two levels must
 match), `slots` (a new host object takes the number of a thing the second player carries), `looks` (the host comes with
-a look of its own; the client drives the appearance screen through its pages, shot as `client_look1.png` to `_look4`,
+a look of its own; the client drives the appearance screen through its pages, shot as `client_look1.png` to `_look5`,
 and the host must draw it in the chosen look; both games), `quests` (both set quest flags and variables at the same
 moment, in the second game bits of one byte; both must end with all of them), `talk` (the client talks to the nearest
 creature with a conversation, gives it a torch and ends the talk; the host's creature and the conversation's memory

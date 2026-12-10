@@ -11,12 +11,13 @@ using Object = UnityEngine.Object;
 
 namespace UWCoop
 {
-    // The appearance screen: how the other player sees this one (CoopLook), as DFU Allies' appearance menu does it -
-    // a creature's pictures, four colour fields each turned towards a colour at a brightness, and a size.
+    // The appearance screen: how the other player sees this one (CoopLook): a creature's pictures, the colours of its parts
+    // (Colors: skin, hair, armour and so on, each with sliders for hue, saturation and brightness - CoopColours) and a size.
+    // The creation screen opens it too (InCreation, CoopCreationPortrait): without Portrait and Body, which that screen has.
     //
     // Drawn as the game's own character creation is: its book (CHARGEN, palette 3), its buttons (CHRBTNS.GR) and its
     // font (FONTCHAR.SYS) in its ink, on the classic 320x200 screen. The left page shows the figure as the other player
-    // will see it, walking and turning, with the colours of each field and the size; the right page asks, its answers
+    // will see it, walking and turning, with the colours of its parts and the size; the right page asks, its answers
     // the book's buttons in two columns. Arrows and Enter or the pointer choose; Escape goes back a page and, on the
     // first, leaves without keeping anything; Done (or the look key) keeps the look.
     public sealed class CoopLookScreen
@@ -33,12 +34,37 @@ namespace UWCoop
         private const int RowCentre = 100;
         private const int FigureRows = 7;
 
-        // The main page's answers in order: Figure, Portrait, Size, the four fields, Body, Done, Cancel.
+        // The main page's answers in order: Figure, Portrait, Size, Colors, Body, Done, Cancel.
         private const int MainSize = 2;
-        private const int MainFirstField = 3;
-        private const int MainBody = 7;
+        private const int MainColours = 3;
+        private const int MainBody = 4;
 
-        private enum PageEnum { Main, Figure, Field, Size }
+        private enum PageEnum { Main, Figure, Colours, Part, Size }
+
+        // A part's three sliders.
+        private const int SliderHue = 0;
+        private const int Sliders = 3;
+        private const int BarHeight = 7;
+        private const int KnobWidth = 3;
+        private const int KnobHeight = 11;
+        private static readonly string[] SliderNames = { "Hue", "Saturation", "Brightness" };
+
+        private sealed class Slider
+        {
+            public RawImage Label;
+            public RawImage Bar;
+            public RawImage Knob;
+            public Texture2D Picture;
+            public int Left, Top, Width;
+        }
+
+        // The creation screen's: its own buttons choose the face and the body (and the mountain folk's figure).
+        public bool InCreation;
+
+        // Whose usual figure is shown, where the game does not know yet (the creation screen).
+        public bool? Female;
+
+        private bool fFemale => Female ?? CoopGame.IsFemale;
 
         // Portrait: every face of the game (the character creation's grid).
         private readonly CoopPortraitGrid mOPortraits = new CoopPortraitGrid();
@@ -52,7 +78,7 @@ namespace UWCoop
 
         private void fOpenBodies()
         {
-            mOBodies.OpenBodies(mOData, mbSecond, mOLook.Body, mOLook, CoopGame.IsFemale, pyBody =>
+            mOBodies.OpenBodies(mOData, mbSecond, mOLook.Body, mOLook, fFemale, pyBody =>
             {
                 mOLook.Body = pyBody;
                 fShowPage(PageEnum.Main, MainBody);
@@ -104,9 +130,6 @@ namespace UWCoop
             FirstColumn = 168, SecondColumn = 243
         };
 
-        private static readonly string[] SwatchNames =
-            { "None", "Red", "Orange", "Yellow", "Green", "Teal", "Sky", "Blue", "Purple", "Pink", "Tan", "White" };
-
         private sealed class Button
         {
             public RawImage Image;
@@ -114,6 +137,7 @@ namespace UWCoop
             public RawImage Swatch;
             public RawImage Focus;
             public Action Chosen;
+            public int Row, Column;
         }
 
         public bool IsOpen { get; private set; }
@@ -121,7 +145,7 @@ namespace UWCoop
         // Done: the look to keep (a copy of its own).
         public Action<CoopLook> Kept;
 
-        // The key that opens and keeps it, as the help names it.
+        // The key that opens and keeps it, as the help names it; none in the creation screen.
         public string KeyName = "L";
 
         private DataImport mOData;
@@ -135,8 +159,17 @@ namespace UWCoop
 
         // The game's message font, for an answer too wide for the button in the creation's font (long creature names).
         private UWFont mOSmallFont;
-        private readonly RawImage[] mOFieldLabels = new RawImage[CoopLook.FieldCount];
-        private readonly RawImage[] mOFieldSwatches = new RawImage[CoopLook.FieldCount];
+        private readonly RawImage[] mOPartLabels = new RawImage[CoopColours.Parts];
+        private readonly RawImage[] mOPartSwatches = new RawImage[CoopColours.Parts];
+
+        // The parts of the figure shown (null: none are tagged), the part and the slider chosen, the slider dragged.
+        private CoopColours.Figure mOParts;
+        private readonly Slider[] mOSliders = new Slider[Sliders];
+        private int miSlider = -1;
+        private int miDrag = -1;
+        private float mfHeldSince;
+        private float mfBuiltAt;
+        private Texture2D mOKnob;
         private readonly List<Button> mOButtons = new List<Button>();
         private readonly Dictionary<int, Texture2D> mOImages = new Dictionary<int, Texture2D>();
         private readonly Dictionary<int, Texture2D> mOSwatchTextures = new Dictionary<int, Texture2D>();
@@ -146,7 +179,7 @@ namespace UWCoop
 
         private CoopLook mOLook;
         private PageEnum mePage;
-        private int miField;
+        private int miPart;
         private int miFigurePage;
         private int miColumns = 2;
         private int miLit = -1;
@@ -186,7 +219,7 @@ namespace UWCoop
             mOSmallFont = pOData.Fonts.Get(UWFonts.FontType.Normal);
             mOInk =UWScreenUi.GetColour(pOData.Palettes, 3, mOLayout.TextIndex);
             mOLook = pOLook != null ? pOLook.Copy() : new CoopLook();
-            msPeer = string.IsNullOrEmpty(psPeer) ? "the other player" : psPeer;
+            msPeer = psPeer;
             mOChoices = CoopLook.Choices(pOData, pbSecondGame, mOLook.Race);
 
             fEnsureCanvas();
@@ -217,6 +250,7 @@ namespace UWCoop
                 return;
 
             IsOpen = false;
+            miDrag = -1;
             mOPortraits.Close();
             mOBodies.Close();
 
@@ -253,6 +287,11 @@ namespace UWCoop
 
             if (mOBook != null)
                 Object.Destroy(mOBook);
+
+            if (mOKnob != null)
+                Object.Destroy(mOKnob);
+
+            mOKnob = null;
 
             if (mOCanvas != null)
                 Object.Destroy(mOCanvas.gameObject);
@@ -297,6 +336,8 @@ namespace UWCoop
             {
                 if (mePage == PageEnum.Main)
                     Close(false);
+                else if (mePage == PageEnum.Part)
+                    fShowPage(PageEnum.Colours, 0);
                 else
                     fShowPage(PageEnum.Main, 0);
 
@@ -313,12 +354,18 @@ namespace UWCoop
             if (UWPointer.HasMouse)
                 mOLastPointer = UWPointer.Position;
 
+            if (mePage == PageEnum.Part && fSlidersTakeInput(lOKeyboard, lbMoved))
+                return;
+
             for (int liAt = 0; liAt < mOButtons.Count; liAt++)
             {
                 if (UWPointer.HasMouse && UWScreenUi.IsMouseOver(mOButtons[liAt].Image))
                 {
                     if (lbMoved)
+                    {
                         liLit = liAt;
+                        fFocusSlider(-1);
+                    }
 
                     if (UWScreenUi.WasLeftClicked())
                     {
@@ -330,9 +377,12 @@ namespace UWCoop
                 }
             }
 
-            if (lOKeyboard != null && mOButtons.Count > 0)
+            // (While a slider has the arrows, no answer takes them.)
+            if (lOKeyboard != null && mOButtons.Count > 0 && miSlider < 0)
             {
-                if (lOKeyboard.downArrowKey.wasPressedThisFrame)
+                if (mePage == PageEnum.Part && lOKeyboard.upArrowKey.wasPressedThisFrame)
+                    fFocusSlider(Sliders - 1);
+                else if (lOKeyboard.downArrowKey.wasPressedThisFrame)
                     liLit = fMove(miColumns);
                 else if (lOKeyboard.upArrowKey.wasPressedThisFrame)
                     liLit = fMove(-miColumns);
@@ -348,7 +398,173 @@ namespace UWCoop
                 }
             }
 
-            fLight(liLit);
+            if (miSlider < 0)
+                fLight(liLit);
+        }
+
+        // ------------------------------------------------------------------ the sliders
+
+        private CoopPartColour fColour => mOLook.Colours[miPart];
+
+        // A slider's range and where its knob stands: the hue from 1 (a part as drawn stands at its own), the others from 0.
+        private static int fLowest(int piSlider)
+        {
+            return piSlider == SliderHue ? 1 : 0;
+        }
+
+        private static int fHighest(int piSlider)
+        {
+            return piSlider == SliderHue ? CoopColours.HueSteps : CoopColours.LevelSteps;
+        }
+
+        private int fValue(int piSlider)
+        {
+            CoopPartColour lOColour = fColour;
+
+            if (piSlider != SliderHue)
+                return piSlider == 1 ? lOColour.Saturation : lOColour.Brightness;
+
+            if (lOColour.Hue > 0)
+                return lOColour.Hue;
+
+            Color.RGBToHSV(mOParts != null ? mOParts.Average[miPart] : (Color32)Color.gray, out float lfHue, out _, out _);
+
+            return 1 + (Mathf.RoundToInt(lfHue * CoopColours.HueSteps) % CoopColours.HueSteps);
+        }
+
+        private static CoopPartColour fWith(CoopPartColour pOColour, int piSlider, int piValue)
+        {
+            byte lyValue = (byte)Mathf.Clamp(piValue, fLowest(piSlider), fHighest(piSlider));
+
+            if (piSlider == SliderHue)
+                pOColour.Hue = lyValue;
+            else if (piSlider == 1)
+                pOColour.Saturation = lyValue;
+            else
+                pOColour.Brightness = lyValue;
+
+            return pOColour;
+        }
+
+        private void fSetSlider(int piSlider, int piValue)
+        {
+            CoopPartColour lOColour = fWith(fColour, piSlider, piValue);
+
+            if (lOColour.Same(fColour))
+                return;
+
+            mOLook.Colours[miPart] = lOColour;
+            mbPreviewStale = true;
+            fDrawSliders();
+            fLeftPage();
+        }
+
+        private void fFocusSlider(int piSlider)
+        {
+            if (mePage != PageEnum.Part || miSlider == piSlider)
+                return;
+
+            miSlider = piSlider;
+
+            // The answers' light goes out while a slider has the arrows, and comes back with them.
+            int liLit = Mathf.Max(0, miLit);
+
+            miLit = -1;
+
+            if (piSlider < 0)
+                fLight(liLit);
+            else
+            {
+                foreach (Button lOButton in mOButtons)
+                {
+                    if (lOButton.Focus != null)
+                        lOButton.Focus.enabled = false;
+                    else
+                        lOButton.Image.texture = fButtonImage(ButtonImage, false);
+                }
+            }
+
+            fDrawSliders();
+        }
+
+        // The pointer drags a knob; the arrows move between the sliders and set the one they are on. True when the input
+        // was a slider's.
+        private bool fSlidersTakeInput(Keyboard pOKeyboard, bool pbMoved)
+        {
+            if (miDrag >= 0)
+            {
+                if (!UWPointer.HasMouse || !UWPointer.LeftHeld)
+                    miDrag = -1;
+                else
+                    fDragTo(miDrag);
+
+                return true;
+            }
+
+            for (int liSlider = 0; liSlider < Sliders && UWPointer.HasMouse; liSlider++)
+            {
+                if (mOSliders[liSlider] == null)
+                    continue;
+
+                // The bar and as far over and under it as the knob stands, and a little more.
+                Rect lORect = UWScreenUi.ScreenRectOf(mOSliders[liSlider].Bar);
+                float lfMore = lORect.height * 0.7f;
+
+                if (UWPointer.Position.x < lORect.xMin || UWPointer.Position.x > lORect.xMax || UWPointer.Position.y < lORect.yMin - lfMore
+                    || UWPointer.Position.y > lORect.yMax + lfMore)
+                    continue;
+
+                if (pbMoved)
+                    fFocusSlider(liSlider);
+
+                if (!UWScreenUi.WasLeftClicked())
+                    return false;
+
+                fFocusSlider(liSlider);
+                miDrag = liSlider;
+                fDragTo(liSlider);
+
+                return true;
+            }
+
+            if (pOKeyboard == null || miSlider < 0)
+                return false;
+
+            if (pOKeyboard.upArrowKey.wasPressedThisFrame)
+                fFocusSlider(Mathf.Max(0, miSlider - 1));
+            else if (pOKeyboard.downArrowKey.wasPressedThisFrame)
+                fFocusSlider(miSlider + 1 < Sliders ? miSlider + 1 : -1);
+            else
+            {
+                int liStep = pOKeyboard.rightArrowKey.isPressed ? 1 : pOKeyboard.leftArrowKey.isPressed ? -1 : 0;
+                bool lbFirst = pOKeyboard.rightArrowKey.wasPressedThisFrame || pOKeyboard.leftArrowKey.wasPressedThisFrame;
+
+                if (lbFirst)
+                    mfHeldSince = Time.unscaledTime;
+
+                // Held: on and on after a moment.
+                if (liStep != 0 && (lbFirst || (Time.unscaledTime - mfHeldSince > 0.35f)))
+                {
+                    if (!lbFirst)
+                        mfHeldSince = Time.unscaledTime - 0.31f;
+
+                    fSetSlider(miSlider, fValue(miSlider) + liStep);
+                }
+            }
+
+            return false;
+        }
+
+        private void fDragTo(int piSlider)
+        {
+            Rect lORect = UWScreenUi.ScreenRectOf(mOSliders[piSlider].Bar);
+
+            if (lORect.width <= 0f)
+                return;
+
+            float lfAt = Mathf.Clamp01((UWPointer.Position.x - lORect.xMin) / lORect.width);
+
+            fSetSlider(piSlider, fLowest(piSlider) + Mathf.RoundToInt(lfAt * (fHighest(piSlider) - fLowest(piSlider))));
         }
 
         // ------------------------------------------------------------------ for the tests
@@ -381,6 +597,19 @@ namespace UWCoop
             return false;
         }
 
+        // Sets a slider of the part page shown, as dragged: the hue in degrees, the others in steps from as drawn.
+        public bool Slide(string psSlider, int piValue)
+        {
+            int liSlider = Array.IndexOf(SliderNames, psSlider);
+
+            if (mePage != PageEnum.Part || liSlider < 0)
+                return false;
+
+            fSetSlider(liSlider, liSlider == SliderHue ? 1 + (piValue * CoopColours.HueSteps / 360) : CoopPartColour.Drawn + piValue);
+
+            return true;
+        }
+
         // ------------------------------------------------------------------ the pages
 
         private void fShowPage(PageEnum pePage, int piLit)
@@ -388,52 +617,51 @@ namespace UWCoop
             mePage = pePage;
             fClearButtons();
             miLit = -1;
+            miSlider = -1;
+            miDrag = -1;
+            mOParts = CoopColours.FigureParts(mOData, mbSecond, CoopLook.FigureOf(mOData, mbSecond, mOLook, fFemale));
 
             switch (pePage)
             {
                 case PageEnum.Main:
-                    // Figure and Portrait, Size and the four colour fields, Body beside the last, Done and Cancel in the last row.
-                    // What the race may not change is left out (CoopRaces: the Trilkhai's figure, face and body, the goblins'
-                    // body, the paperdoll their figure's front), the others closing up; piLit names an answer by its place
-                    // above.
+                    // Figure and Portrait, Size and Colors, Body, Done and Cancel. What the race may not change is left out
+                    // (CoopRaces: the Trilkhai's figure, face and body, the goblins' body), and in the creation screen what
+                    // it chooses itself; the others close up. piLit names an answer by its place above.
                     miColumns = 2;
-                    fQuestion("Your appearance", 5);
+                    fQuestion("Your appearance", 4);
 
                     int liNext = 0;
                     int liLitAt = 0;
+                    bool lbDwarf = mOLook.Race == CoopLook.RaceMountainFolk;
 
-                    void lAdd(int piPlace, string psText, Action pOChosen, Color32? pOSwatch = null)
+                    void lAdd(int piPlace, string psText, Action pOChosen)
                     {
                         if (piPlace == piLit)
-                            liLitAt = liNext;
+                            liLitAt = mOButtons.Count;
 
-                        fAnswer(liNext++, psText, pOChosen, pOSwatch);
+                        fAnswer(liNext++, psText, pOChosen);
                     }
 
-                    if (CoopRaces.ChoosesFigure(mOLook.Race))
+                    // (The mountain folk's figure is their Body in the creation screen.)
+                    if (CoopRaces.ChoosesFigure(mOLook.Race) && !(InCreation && lbDwarf))
                         lAdd(0, "Figure", () => fShowPage(PageEnum.Figure, fFigureLit()));
 
-                    if (CoopRaces.ChoosesPortrait(mOLook.Race))
+                    if (!InCreation && CoopRaces.ChoosesPortrait(mOLook.Race))
                         lAdd(1, "Portrait", fOpenPortraits);
 
                     lAdd(MainSize, "Size", () => fShowPage(PageEnum.Size, mOLook.Size));
 
-                    for (int liField = 0; liField < CoopLook.FieldCount; liField++)
-                    {
-                        int liThis = liField;
+                    if (mOParts != null)
+                        lAdd(MainColours, "Colors", () => fShowPage(PageEnum.Colours, 0));
 
-                        lAdd(MainFirstField + liField, CoopLook.FieldNames[liField], () =>
-                        {
-                            miField = liThis;
-                            fShowPage(PageEnum.Field, fSwatchOf(mOLook.Tints[liThis]));
-                        }, fTintSwatch(mOLook.Tints[liField]));
-                    }
-
-                    if (CoopRaces.ChoosesBody(mOLook.Race))
+                    // (The mountain folk's paperdoll is their figure: Figure chooses it.)
+                    if (!InCreation && !lbDwarf && CoopRaces.ChoosesBody(mOLook.Race))
                         lAdd(MainBody, "Body", fOpenBodies);
 
-                    lAdd(8, "Done", () => Close(true));
-                    lAdd(9, "Cancel", () => Close(false));
+                    // (Done and Cancel side by side.)
+                    liNext += liNext % 2;
+                    lAdd(5, "Done", () => Close(true));
+                    lAdd(6, "Cancel", () => Close(false));
                     piLit = liLitAt;
                     break;
 
@@ -441,8 +669,12 @@ namespace UWCoop
                     fFigurePage();
                     break;
 
-                case PageEnum.Field:
-                    fFieldPage();
+                case PageEnum.Colours:
+                    fColoursPage();
+                    break;
+
+                case PageEnum.Part:
+                    fPartPage();
                     break;
 
                 case PageEnum.Size:
@@ -466,7 +698,15 @@ namespace UWCoop
             }
 
             fLeftPage();
-            fLight(Mathf.Clamp(piLit, 0, Mathf.Max(0, mOButtons.Count - 1)));
+
+            if (pePage == PageEnum.Part)
+            {
+                // The arrows start on the first slider.
+                miSlider = SliderHue;
+                fDrawSliders();
+            }
+            else
+                fLight(Mathf.Clamp(piLit, 0, Mathf.Max(0, mOButtons.Count - 1)));
         }
 
         // Fourteen figures a page, the usual one first; More turns the page. A figure chosen shows on the left page at
@@ -524,61 +764,186 @@ namespace UWCoop
             return Mathf.Max(0, liAt) % (FigureRows * 2);
         }
 
-        // The colours in two columns, then brighter and darker, then back.
-        private void fFieldPage()
+        // The figure's parts, each with its colour as a square, in two columns; Reset all and Done under them.
+        private void fColoursPage()
         {
             miColumns = 2;
+            fQuestion("Which color?", 5);
 
-            Color32 lOTint = mOLook.Tints[miField];
+            int liAt = 0;
 
-            fQuestion(CoopLook.FieldNames[miField] + (lOTint.a != 0 ? ", brightness " + CoopLook.BrightnessOf(lOTint) : ""), 8);
-
-            for (int liSwatch = 0; liSwatch < CoopLook.Swatches.Length; liSwatch++)
+            for (int liPart = 0; mOParts != null && liPart < CoopColours.Parts; liPart++)
             {
-                Color32 lOSwatch = CoopLook.Swatches[liSwatch];
-                int liThis = liSwatch;
+                if (!mOParts.Has[liPart])
+                    continue;
 
-                fAnswer(liSwatch, SwatchNames[liSwatch], () =>
+                int liThis = liPart;
+
+                fAnswer(liAt++, mOParts.Name(liPart), () =>
                 {
-                    Color32 lOOld = mOLook.Tints[miField];
-
-                    mOLook.Tints[miField] = lOSwatch.a == 0 ? CoopLook.None : CoopLook.WithBrightness(lOSwatch, CoopLook.BrightnessOf(lOOld));
-                    mbPreviewStale = true;
-                    fShowPage(PageEnum.Field, liThis);
-                }, fTintSwatch(lOSwatch.a == 0 ? CoopLook.None : CoopLook.WithBrightness(lOSwatch, CoopLook.BrightnessDefault)));
+                    miPart = liThis;
+                    fShowPage(PageEnum.Part, 0);
+                }, fPartSwatch(liPart));
             }
 
-            int liRow = CoopLook.Swatches.Length;
+            int liRow = ((liAt + 1) / 2) * 2;
 
-            fAnswer(liRow, "Brighter", () => fBrightness(CoopLook.BrightnessStep, liRow));
-            fAnswer(liRow + 1, "Darker", () => fBrightness(-CoopLook.BrightnessStep, liRow + 1));
-            fAnswer(liRow + 2, "Back", () => fShowPage(PageEnum.Main, MainFirstField + miField));
-        }
-
-        private void fBrightness(int piStep, int piLit)
-        {
-            Color32 lOTint = mOLook.Tints[miField];
-
-            if (lOTint.a != 0)
+            fAnswer(liRow, "Reset all", () =>
             {
-                mOLook.Tints[miField] = CoopLook.WithBrightness(lOTint, CoopLook.BrightnessOf(lOTint) + piStep);
+                for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
+                    mOLook.Colours[liPart] = CoopPartColour.AsDrawn;
+
                 mbPreviewStale = true;
-            }
-
-            fShowPage(PageEnum.Field, piLit);
+                fShowPage(PageEnum.Colours, mOButtons.Count - 2);
+            });
+            fAnswer(liRow + 1, "Done", () => fShowPage(PageEnum.Main, MainColours));
         }
 
-        private int fSwatchOf(Color32 pOTint)
+        // A part's three sliders, Reset and Done under them.
+        private void fPartPage()
         {
-            for (int liAt = 1; liAt < CoopLook.Swatches.Length; liAt++)
-            {
-                Color32 lOSwatch = CoopLook.Swatches[liAt];
+            miColumns = 2;
+            fQuestion(mOParts != null ? mOParts.Name(miPart) : CoopColours.PartName(miPart), 6);
 
-                if (pOTint.a != 0 && lOSwatch.r == pOTint.r && lOSwatch.g == pOTint.g && lOSwatch.b == pOTint.b)
-                    return liAt;
+            int liPitch = mOFont.Height + BarHeight + 8;
+            int liTop = fRowTop(6, 0);
+
+            for (int liSlider = 0; liSlider < Sliders; liSlider++)
+            {
+                Slider lOSlider = new Slider
+                {
+                    Left = mOLayout.FirstColumn + 2,
+                    Top = liTop + (liSlider * liPitch) + mOFont.Height + 1,
+                    Width = mOLayout.SecondColumn + ButtonWidth - mOLayout.FirstColumn - 4
+                };
+
+                lOSlider.Label = UWUiKit.CreateRawImageAt(mOFrame, "Slider name", lOSlider.Left, lOSlider.Top - mOFont.Height - 1);
+                lOSlider.Bar = UWUiKit.CreateRawImageAt(mOFrame, "Slider", lOSlider.Left, lOSlider.Top);
+                lOSlider.Knob = UWUiKit.CreateRawImageAt(mOFrame, "Slider knob", lOSlider.Left, lOSlider.Top - ((KnobHeight - BarHeight) / 2));
+                lOSlider.Picture = new Texture2D(lOSlider.Width, BarHeight, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                lOSlider.Picture.wrapMode = TextureWrapMode.Clamp;
+                UWScreenUi.SetTexture(lOSlider.Knob, fKnob());
+                mOSliders[liSlider] = lOSlider;
             }
 
-            return 0;
+            fAnswer(10, "Reset", () =>
+            {
+                mOLook.Colours[miPart] = CoopPartColour.AsDrawn;
+                mbPreviewStale = true;
+                fFocusSlider(-1);
+                fDrawSliders();
+                fLeftPage();
+            });
+            fAnswer(11, "Done", () => fShowPage(PageEnum.Colours, fPartPlace(miPart)));
+        }
+
+        private int fPartPlace(int piPart)
+        {
+            int liPlace = 0;
+
+            for (int liPart = 0; mOParts != null && liPart < piPart; liPart++)
+            {
+                if (mOParts.Has[liPart])
+                    liPlace++;
+            }
+
+            return liPlace;
+        }
+
+        // Each bar shows what the part would be at every place of its slider, the others as they stand.
+        private void fDrawSliders()
+        {
+            if (mePage != PageEnum.Part)
+                return;
+
+            CoopPartColour lOColour = fColour;
+            Color32 lOAverage = mOParts != null ? mOParts.Average[miPart] : (Color32)Color.gray;
+            Color32 lOLight = new Color32(255, 255, 255, 255);
+            Color32 lOBlack = new Color32(0, 0, 0, 255);
+
+            for (int liSlider = 0; liSlider < Sliders; liSlider++)
+            {
+                Slider lOSlider = mOSliders[liSlider];
+
+                if (lOSlider == null)
+                    continue;
+
+                Color32[] lOPixels = new Color32[lOSlider.Width * BarHeight];
+                int liSteps = fHighest(liSlider) - fLowest(liSlider);
+
+                for (int liX = 0; liX < lOSlider.Width; liX++)
+                {
+                    int liValue = fLowest(liSlider) + Mathf.RoundToInt(Mathf.Clamp01((liX - 1) / (float)(lOSlider.Width - 3)) * liSteps);
+                    Color32 lOShown = CoopColours.Adjust(lOAverage, fWith(lOColour, liSlider, liValue));
+
+                    // The hues bright enough to be told apart, whatever the part's own darkness.
+                    if (liSlider == SliderHue)
+                    {
+                        Color.RGBToHSV(lOShown, out float lfHue, out float lfSaturation, out float lfValue);
+                        lOShown = Color.HSVToRGB(lfHue, Mathf.Max(0.55f, lfSaturation), Mathf.Max(0.65f, lfValue));
+                    }
+
+                    lOShown = fOnScreen(lOShown);
+
+                    for (int liY = 0; liY < BarHeight; liY++)
+                    {
+                        bool lbEdge = liX == 0 || liX == lOSlider.Width - 1 || liY == 0 || liY == BarHeight - 1;
+
+                        lOPixels[(liY * lOSlider.Width) + liX] = lbEdge ? (liSlider == miSlider ? lOLight : lOBlack) : lOShown;
+                    }
+                }
+
+                lOSlider.Picture.SetPixels32(lOPixels);
+                lOSlider.Picture.Apply(false, false);
+                UWScreenUi.SetTexture(lOSlider.Bar, lOSlider.Picture);
+
+                float lfAt = (fValue(liSlider) - fLowest(liSlider)) / (float)liSteps;
+
+                UWScreenUi.Place(lOSlider.Knob, lOSlider.Left + Mathf.RoundToInt(lfAt * (lOSlider.Width - KnobWidth)),
+                    lOSlider.Top - ((KnobHeight - BarHeight) / 2));
+
+                string lsValue = liSlider != SliderHue ? (fValue(liSlider) - CoopPartColour.Drawn).ToString("+0;-0;0")
+                    : lOColour.Hue == 0 ? "as drawn" : ((lOColour.Hue - 1) * 360 / CoopColours.HueSteps).ToString();
+
+                UWScreenUi.SetText(lOSlider.Label, mOFont, SliderNames[liSlider] + ": " + lsValue, mOInk, lOSlider.Width, false);
+            }
+        }
+
+        private Texture2D fKnob()
+        {
+            if (mOKnob != null)
+                return mOKnob;
+
+            Color32[] lOPixels = new Color32[KnobWidth * KnobHeight];
+
+            for (int liY = 0; liY < KnobHeight; liY++)
+            {
+                for (int liX = 0; liX < KnobWidth; liX++)
+                    lOPixels[(liY * KnobWidth) + liX] = liX == 1 && liY > 0 && liY < KnobHeight - 1 ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 255);
+            }
+
+            mOKnob = new Texture2D(KnobWidth, KnobHeight, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            mOKnob.SetPixels32(lOPixels);
+            mOKnob.Apply(false, false);
+
+            return mOKnob;
+        }
+
+        // A colour as the view draws it: the original view's the nearest of the palette.
+        private Color32 fOnScreen(Color32 pOColour)
+        {
+            if (!CoopColours.IsOriginalView)
+                return pOColour;
+
+            UWPalette lOPalette = mOData.Palettes.GetPalette(0);
+            byte lySlot = CoopLook.NearestSlot(lOPalette, pOColour);
+
+            return new Color32(lOPalette.Red[lySlot], lOPalette.Green[lySlot], lOPalette.Blue[lySlot], 255);
+        }
+
+        private Color32? fPartSwatch(int piPart)
+        {
+            return mOParts == null ? (Color32?)null : fOnScreen(CoopColours.Adjust(mOParts.Average[piPart], mOLook.Colours[piPart]));
         }
 
         private void fChoose(int piAt)
@@ -599,18 +964,51 @@ namespace UWCoop
             Layout lOAt = mOLayout;
             string lsFigure = mOLook.ObjectId == 0 ? "Usual figure" : fFigureName(mOLook.ObjectId);
 
-            UWScreenUi.SetText(mOTitle, mOFont, "As " + msPeer + " sees you", mOInk, lOAt.TitleWidth, true);
+            // (No name to give in the creation screen, and a long one would not fit.)
+            string lsTitle = "As " + msPeer + " sees you";
+
+            if (string.IsNullOrEmpty(msPeer) || fWidth(lsTitle) > lOAt.TitleWidth)
+                lsTitle = "How others see you";
+
+            UWScreenUi.SetText(mOTitle, mOFont, lsTitle, mOInk, lOAt.TitleWidth, true);
             UWScreenUi.SetText(mOName, mOFont, lsFigure, mOInk, lOAt.SizeRight - lOAt.NameLeft, false);
 
-            // Each field's colour as its square (at its brightness); the brightness in numbers is on the field's page.
-            for (int liField = 0; liField < CoopLook.FieldCount; liField++)
+            // The figure's parts, each with its colour as a square, one under the other beside the figure.
+            int liCount = 0;
+
+            for (int liPart = 0; mOParts != null && liPart < CoopColours.Parts; liPart++)
             {
-                UWScreenUi.SetText(mOFieldLabels[liField], mOFont, CoopLook.FieldNames[liField], mOInk, lOAt.SizeRight - lOAt.FieldsLeft - 10, false);
-                fSetTintSwatch(mOFieldSwatches[liField], mOLook.Tints[liField]);
+                if (mOParts.Has[liPart])
+                    liCount++;
             }
 
-            UWScreenUi.SetText(mOHelp, mOFont, new List<string> { "Size: " + CoopLook.SizeNames[mOLook.Size], "", "Enter chooses,", "Escape goes back,", KeyName + " keeps it." },
-                mOInk, lOAt.HelpWidth, false);
+            int liPitch = liCount > 0 ? Mathf.Min(lOAt.FieldPitch, (lOAt.BoxHeight - 2) / liCount) : lOAt.FieldPitch;
+            int liFirst = lOAt.BoxTop + 1 + Mathf.Max(0, (lOAt.BoxHeight - 2 - (liCount * liPitch)) / 2);
+            UWFont lOListFont = mOFont.Height < liPitch || mOSmallFont == null || !mOSmallFont.IsLoaded ? mOFont : mOSmallFont;
+            int liRow = 0;
+
+            for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
+            {
+                bool lbShown = mOParts != null && mOParts.Has[liPart];
+                int liTop = liFirst + (liRow * liPitch);
+
+                UWScreenUi.SetText(mOPartLabels[liPart], lOListFont, lbShown ? mOParts.Name(liPart) : null, mOInk, lOAt.SizeRight - lOAt.FieldsLeft - 10, false);
+                fSetColourSwatch(mOPartSwatches[liPart], lbShown ? fPartSwatch(liPart) : null);
+
+                if (!lbShown)
+                    continue;
+
+                UWScreenUi.Place(mOPartSwatches[liPart], lOAt.FieldsLeft, liTop);
+                UWScreenUi.Place(mOPartLabels[liPart], lOAt.FieldsLeft + 10, liTop);
+                liRow++;
+            }
+
+            List<string> lsHelp = new List<string> { "Size: " + CoopLook.SizeNames[mOLook.Size], "", "Enter chooses,", "Escape goes back," };
+
+            if (!string.IsNullOrEmpty(KeyName))
+                lsHelp.Add(KeyName + " keeps it.");
+
+            UWScreenUi.SetText(mOHelp, mOFont, lsHelp, mOInk, lOAt.HelpWidth, false);
         }
 
         private string fFigureName(ushort puId)
@@ -623,9 +1021,11 @@ namespace UWCoop
         // The figure as the other player will see it: walking, turning one side further every second and a half.
         private void fPreview()
         {
-            if (mbPreviewStale)
+            // (A dragged slider: ten pictures a second are enough.)
+            if (mbPreviewStale && (miDrag < 0 || Time.unscaledTime - mfBuiltAt >= 0.1f))
             {
                 mbPreviewStale = false;
+                mfBuiltAt = Time.unscaledTime;
                 fBuildAtlas();
             }
 
@@ -693,7 +1093,7 @@ namespace UWCoop
         private void fBuildAtlas()
         {
             fDropAtlas();
-            mOAtlas = BuildFigureAtlas(mOData, mbSecond, mOLook, CoopGame.IsFemale, true, out mbForeignAtlas, out _);
+            mOAtlas = BuildFigureAtlas(mOData, mbSecond, mOLook, fFemale, true, out mbForeignAtlas, out _);
         }
 
         // How the preview draws an atlas pixel across and up: the running game's creatures one to one; the other game's
@@ -715,9 +1115,9 @@ namespace UWCoop
         }
 
         // The look's figure's pictures (this screen's preview, CoopEye's measure, CoopBodies' figure): CoopLook.FigureOf,
-        // the other game's (pbForeign) from its files. pbTints: in the look's colours. Null where there are none;
+        // the other game's (pbForeign) from its files. pbColours: in the look's colours. Null where there are none;
         // DropFigureAtlas frees it.
-        public static UWCritterAtlas BuildFigureAtlas(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale, bool pbTints,
+        public static UWCritterAtlas BuildFigureAtlas(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale, bool pbColours,
             out bool pbForeign, out int piObjectId)
         {
             pbForeign = false;
@@ -731,12 +1131,14 @@ namespace UWCoop
             piObjectId = liObjectId;
             pbForeign = CoopLook.IsOtherGame(liObjectId);
 
-            return BuildCreatureAtlas(pOData, pbSecondGame, liObjectId, pbTints ? CoopLook.Recolour(pOData.Palettes.GetPalette(0), pOLook.Tints) : null);
+            return BuildCreatureAtlas(pOData, pbSecondGame, liObjectId, null,
+                pbColours ? CoopColours.PaintFor(pOData, pbSecondGame, liObjectId, pOLook.Colours, CoopColours.IsOriginalView) : null);
         }
 
-        // A creature's atlas in the running game's palette (pyRecolour on it, null for its own colours); the other game's
+        // A creature's atlas in the running game's palette (pyRecolour on it and pOPaint over that, null for its own); the other game's
         // (CoopLook.OtherGame) from its files, its colours first onto the nearest of this palette (CoopOtherGame.PortMap).
-        public static UWCritterAtlas BuildCreatureAtlas(DataImport pOData, bool pbSecondGame, int piObjectId, byte[] pyRecolour)
+        public static UWCritterAtlas BuildCreatureAtlas(DataImport pOData, bool pbSecondGame, int piObjectId, byte[] pyRecolour,
+            UWCritterPaint pOPaint = null)
         {
             if (pOData == null)
                 return null;
@@ -760,14 +1162,14 @@ namespace UWCoop
                     int liAnimation = lOFirst != null ? lOFirst.GetAnimationForObject(liId) : -1;
 
                     return liAnimation < 0 ? null
-                        : UWCritterAtlasBuilder.Build(pOData, lOFirst, lOPalette, liAnimation, lOFirst.GetAuxPaletteForObject(liId), FilterMode.Point, 0, lyMap);
+                        : UWCritterAtlasBuilder.Build(pOData, lOFirst, lOPalette, liAnimation, lOFirst.GetAuxPaletteForObject(liId), FilterMode.Point, 0, lyMap, pOPaint);
                 }
 
                 UWCritterArtUw2 lOSecond = CoopOtherGame.SecondArt;
                 int liOtherMap = lOSecond != null ? lOSecond.MapOf(liType) : UWCritterArtUw2.NoMap;
 
                 return liOtherMap == UWCritterArtUw2.NoMap ? null
-                    : UWCritterAtlasBuilder.BuildUw2(pOData, lOSecond, lOPalette, liOtherMap, lOSecond.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyMap);
+                    : UWCritterAtlasBuilder.BuildUw2(pOData, lOSecond, lOPalette, liOtherMap, lOSecond.DrawPaletteOf(liType, 0), FilterMode.Point, 0, lyMap, pOPaint);
             }
 
             if (pbSecondGame)
@@ -776,14 +1178,14 @@ namespace UWCoop
                 int liMap = lOArt != null && lOArt.IsLoaded ? lOArt.MapOf(liType) : UWCritterArtUw2.NoMap;
 
                 if (liMap != UWCritterArtUw2.NoMap)
-                    return UWCritterAtlasBuilder.BuildUw2(pOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, pyRecolour);
+                    return UWCritterAtlasBuilder.BuildUw2(pOData, liMap, lOArt.DrawPaletteOf(liType, 0), FilterMode.Point, 0, pyRecolour, pOPaint);
             }
             else if (pOData.CritterAnimations != null && pOData.CritterAnimations.IsLoaded)
             {
                 int liAnimation = pOData.CritterAnimations.GetAnimationForObject(liId);
 
                 if (liAnimation >= 0)
-                    return UWCritterAtlasBuilder.Build(pOData, liAnimation, pOData.CritterAnimations.GetAuxPaletteForObject(liId), FilterMode.Point, 0, pyRecolour);
+                    return UWCritterAtlasBuilder.Build(pOData, liAnimation, pOData.CritterAnimations.GetAuxPaletteForObject(liId), FilterMode.Point, 0, pyRecolour, pOPaint);
             }
 
             return null;
@@ -830,7 +1232,8 @@ namespace UWCoop
         {
             int liLeft = miColumns == 1 ? (mOLayout.FirstColumn + mOLayout.SecondColumn) / 2 : piPlace % 2 == 0 ? mOLayout.FirstColumn : mOLayout.SecondColumn;
             int liTop = fRowTop(miRows, piPlace / miColumns);
-            Button lOButton = new Button { Image = UWUiKit.CreateRawImageAt(mOFrame, "Answer", liLeft, liTop), Chosen = pOChosen };
+            Button lOButton = new Button { Image = UWUiKit.CreateRawImageAt(mOFrame, "Answer", liLeft, liTop), Chosen = pOChosen,
+                Row = piPlace / miColumns, Column = piPlace % miColumns };
 
             UWScreenUi.SetTexture(lOButton.Image, fButtonImage(ButtonImage, false));
 
@@ -865,11 +1268,38 @@ namespace UWCoop
             return Mathf.RoundToInt(RowCentre - (((piRows / 2) - piRow) * RowPitch));
         }
 
+        // Sideways the next answer; up and down the answer in the next row that stands nearest the lit one's column.
         private int fMove(int piStep)
         {
-            int liLit = miLit + piStep;
+            if (miLit < 0 || Mathf.Abs(piStep) != miColumns)
+            {
+                int liNext = miLit + piStep;
 
-            return liLit < 0 ? 0 : liLit >= mOButtons.Count ? mOButtons.Count - 1 : liLit;
+                return liNext < 0 ? 0 : liNext >= mOButtons.Count ? mOButtons.Count - 1 : liNext;
+            }
+
+            Button lOFrom = mOButtons[miLit];
+            int liDown = piStep > 0 ? 1 : -1;
+            int liBest = miLit;
+            int liBestCost = int.MaxValue;
+
+            for (int liAt = 0; liAt < mOButtons.Count; liAt++)
+            {
+                int liRows = (mOButtons[liAt].Row - lOFrom.Row) * liDown;
+
+                if (liRows <= 0)
+                    continue;
+
+                int liCost = (liRows * 100) + Mathf.Abs(mOButtons[liAt].Column - lOFrom.Column);
+
+                if (liCost < liBestCost)
+                {
+                    liBestCost = liCost;
+                    liBest = liAt;
+                }
+            }
+
+            return liBest;
         }
 
         // The lit answer: the first game lays its focus frame over it, the second swaps in its lit button.
@@ -900,6 +1330,24 @@ namespace UWCoop
             }
 
             mOButtons.Clear();
+
+            for (int liSlider = 0; liSlider < Sliders; liSlider++)
+            {
+                Slider lOSlider = mOSliders[liSlider];
+
+                if (lOSlider == null)
+                    continue;
+
+                if (lOSlider.Label != null)
+                {
+                    Object.Destroy(lOSlider.Label.gameObject);
+                    Object.Destroy(lOSlider.Bar.gameObject);
+                    Object.Destroy(lOSlider.Knob.gameObject);
+                }
+
+                Object.Destroy(lOSlider.Picture);
+                mOSliders[liSlider] = null;
+            }
         }
 
         // ------------------------------------------------------------------ pictures
@@ -932,12 +1380,10 @@ namespace UWCoop
             mOTitle = UWUiKit.CreateRawImageAt(mOFrame, "Title", lOAt.TitleLeft, lOAt.TitleTop);
             mOName = UWUiKit.CreateRawImageAt(mOFrame, "Name", lOAt.NameLeft, lOAt.NameTop);
 
-            for (int liField = 0; liField < CoopLook.FieldCount; liField++)
+            for (int liPart = 0; liPart < CoopColours.Parts; liPart++)
             {
-                int liTop = lOAt.FieldsTop + (liField * lOAt.FieldPitch);
-
-                mOFieldSwatches[liField] = UWUiKit.CreateRawImageAt(mOFrame, "FieldSwatch", lOAt.FieldsLeft, liTop);
-                mOFieldLabels[liField] = UWUiKit.CreateRawImageAt(mOFrame, "Field", lOAt.FieldsLeft + 10, liTop);
+                mOPartSwatches[liPart] = UWUiKit.CreateRawImageAt(mOFrame, "PartSwatch", lOAt.FieldsLeft, lOAt.FieldsTop);
+                mOPartLabels[liPart] = UWUiKit.CreateRawImageAt(mOFrame, "Part", lOAt.FieldsLeft + 10, lOAt.FieldsTop);
             }
 
             mOHelp = UWUiKit.CreateRawImageAt(mOFrame, "Help", lOAt.HelpLeft, lOAt.HelpTop);
@@ -997,18 +1443,7 @@ namespace UWCoop
             return UWTextureFactory.Upload(lyRgba, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Clamp, "Coop appearance " + peType + " " + piIndex);
         }
 
-        // A tint's colour as a small square, the nearest colour of the game's palette at its brightness; none for no
-        // tint. The squares stay.
-        private Color32? fTintSwatch(Color32 pOTint)
-        {
-            return pOTint.a == 0 ? (Color32?)null : CoopLook.OnPalette(mOData.Palettes.GetPalette(0), pOTint);
-        }
-
-        private void fSetTintSwatch(RawImage pOImage, Color32 pOTint)
-        {
-            fSetColourSwatch(pOImage, fTintSwatch(pOTint));
-        }
-
+        // A colour as a small square. The squares stay.
         private void fSetColourSwatch(RawImage pOImage, Color32? pOColour)
         {
             if (pOImage == null)

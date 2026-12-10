@@ -192,15 +192,27 @@ namespace UWCoop
             switch (miLookStep++)
             {
                 case 0: fLookShot(1); break;
-                case 1: fLookPress("Reds"); fLookShot(2); break;
-                case 2: fLookPress("Blue"); fLookPress("Brighter"); fLookPress("Brighter"); break;
-                case 3: fLookPress("Back"); fLookPress("Greys"); fLookPress("Red"); fLookPress("Back"); break;
+                case 1: fLookPress("Colors"); fLookShot(2); break;
+                case 2:
+                    fLookPress(lOScreen.Answers()[0]);
+                    fLookSlide("Hue", 220);
+                    fLookSlide("Saturation", 6);
+                    break;
+                case 3: fLookShot(5); break;
                 case 4:
+                    fLookPress("Done");
+                    fLookPress(lOScreen.Answers().Count > 3 ? lOScreen.Answers()[1] : lOScreen.Answers()[0]);
+                    fLookSlide("Hue", 0);
+                    fLookSlide("Brightness", 4);
+                    fLookPress("Done");
+                    fLookPress("Done");
+                    break;
+                case 5:
                     fLookPress("Figure");
                     fLookShot(3);
                     Debug.Log("[Coop] scenario: appearance screen, figures: " + string.Join(", ", lOScreen.Answers()));
                     break;
-                case 5:
+                case 6:
                     // Past the usual figure and the first person (often the usual one itself).
                     List<string> lsFigures = lOScreen.Answers();
 
@@ -211,8 +223,8 @@ namespace UWCoop
                         ? "stays after a choice" : "DID NOT STAY"));
                     fLookPress("Done");
                     break;
-                case 6: fLookPress("Size"); fLookPress("Tall"); break;
-                case 7: fLookShot(4); break;
+                case 7: fLookPress("Size"); fLookPress("Tall"); break;
+                case 8: fLookShot(4); break;
                 default:
                     fLookPress("Done");
                     miLookStep = 99;
@@ -225,6 +237,13 @@ namespace UWCoop
             bool lbPressed = mOSession.LookScreen.Press(psAnswer);
 
             Debug.Log("[Coop] scenario: appearance screen, " + psAnswer + (lbPressed ? "" : " NOT THERE (" + string.Join(", ", mOSession.LookScreen.Answers()) + ")"));
+        }
+
+        private void fLookSlide(string psSlider, int piValue)
+        {
+            bool lbSet = mOSession.LookScreen.Slide(psSlider, piValue);
+
+            Debug.Log("[Coop] scenario: appearance screen, " + psSlider + " " + piValue + (lbSet ? "" : " NOT SET"));
         }
 
         private void fLookShot(int piNumber)
@@ -622,6 +641,7 @@ namespace UWCoop
                     if (mOOptions.Race != 0 && leStage == UWCharacterGeneration.Stage.Portrait)
                     {
                         fRaceCheck(lOGeneration);
+                        fCreationLooks(lOGeneration.Race);
                         fNamedShot("creation", true);
                     }
 
@@ -3274,6 +3294,58 @@ namespace UWCoop
                 + " (the race adds " + liVitality + " on " + UWExperience.GetMaximumHealth(pOGeneration.Strength, 1) + ")");
         }
 
+        // The creation's Looks - and the mountain folk's Body first, their two figures and nothing else: a figure, a size and
+        // a colour (shots creationbodies, creationlooks, creationsliders).
+        private void fCreationLooks(int piRace)
+        {
+            if (piRace == CoopLook.RaceMountainFolk)
+            {
+                CoopCreationPortrait.OpenBodies();
+
+                CoopPortraitGrid lOBodies = CoopCreationPortrait.BodyGrid;
+                List<string> lsBodies = lOBodies.Describe();
+
+                lOBodies.LightFace(lsBodies.Count - 1);
+                fNamedShot("creationbodies", true);
+                lOBodies.ChooseLit();
+                Debug.Log("[Coop] scenario: creation looks: the mountain folk's bodies "
+                    + (lsBodies.Count == 2 && lsBodies.TrueForAll(s => s.StartsWith("body dwarf")) ? "ok" : "FAILED") + ": " + string.Join(", ", lsBodies));
+            }
+
+            CoopCreationPortrait.OpenLooks();
+
+            CoopLookScreen lOScreen = CoopCreationPortrait.Looks;
+
+            if (!lOScreen.IsOpen)
+            {
+                Debug.Log("[Coop] scenario: creation looks: DID NOT OPEN");
+
+                return;
+            }
+
+            List<string> lsMain = lOScreen.Answers();
+            bool lbFigure = piRace != CoopLook.RaceMountainFolk && piRace != CoopLook.RaceTrilkhai;
+            bool lbOk = !lsMain.Contains("Body") && !lsMain.Contains("Portrait") && lsMain.Contains("Colors") && lsMain.Contains("Figure") == lbFigure;
+
+            lOScreen.Tick(false);
+            fNamedShot("creationlooks", true);
+
+            if (lOScreen.Press("Figure"))
+            {
+                List<string> lsFigures = lOScreen.Answers();
+
+                lOScreen.Press(lsFigures.Count > 3 ? lsFigures[2] : lsFigures[0]);
+                lOScreen.Press("Done");
+            }
+
+            lbOk &= lOScreen.Press("Size") && lOScreen.Press("Tall") && lOScreen.Press("Colors");
+            lbOk &= lOScreen.Press(lOScreen.Answers()[0]) && lOScreen.Slide("Hue", 220) && lOScreen.Slide("Saturation", 6);
+            lOScreen.Tick(false);
+            fNamedShot("creationsliders", true);
+            lbOk &= lOScreen.Press("Done") && lOScreen.Press("Done") && lOScreen.Press("Done") && !lOScreen.IsOpen;
+            Debug.Log("[Coop] scenario: creation looks " + (lbOk ? "ok" : "FAILED") + ": the first page offers " + string.Join(", ", lsMain));
+        }
+
         private void fCreationPortrait()
         {
             CoopCreationPortrait.Open();
@@ -3303,6 +3375,7 @@ namespace UWCoop
             fNamedShot("creationbodies", true);
             lOBodies.ChooseLit();
             msCreationPortrait += ", body " + CoopBodies.Name(CoopCreationPortrait.ChosenBody) + " of " + lsBodies.Count + " bodies";
+            fCreationLooks(CoopLook.RaceHuman);
             fNamedShot("creation", true);
             Debug.Log("[Coop] scenario: portraits: at the creation chose " + msCreationPortrait + " of " + lsFaces.Count + " faces");
         }

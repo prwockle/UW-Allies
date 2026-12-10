@@ -612,19 +612,31 @@ namespace UWCoop
             if (IsOpen || pOData == null)
                 return;
 
-            // The figure's picture follows the look: built again.
-            int liFigureKey = (CoopBodies.GridSet << 8) | CoopBodies.Figure;
-
-            if (mOFaces.TryGetValue(liFigureKey, out Texture2D lOOld))
+            // The figures' pictures follow the look: built again (the figure, and the mountain folk's own).
+            foreach (byte lyFigure in new[] { CoopBodies.Figure, CoopBodies.DwarfFirst, (byte)(CoopBodies.DwarfFirst + 1) })
             {
-                Object.Destroy(lOOld);
-                mOFaces.Remove(liFigureKey);
+                int liFigureKey = (CoopBodies.GridSet << 8) | lyFigure;
+
+                if (mOFaces.TryGetValue(liFigureKey, out Texture2D lOOld))
+                {
+                    Object.Destroy(lOOld);
+                    mOFaces.Remove(liFigureKey);
+                }
             }
 
             mbBodies = true;
             mOBodyLook = pOLook != null ? pOLook.Copy() : new CoopLook();
             mbBodyFemale = pbFemale;
             msTitle = "Choose a body";
+
+            // The mountain folk's choice is their figure: the one the look has is the one lit.
+            if (CoopMountainFolk.IsMountainFolk(mOBodyLook))
+            {
+                int liAt = CoopBodies.DwarfFigures(pOData, pbSecondGame).IndexOf(mOBodyLook.ObjectId);
+
+                pyAtBody = liAt < 0 ? CoopBodies.Usual : (byte)(CoopBodies.DwarfFirst + liAt);
+            }
+
             fOpen(pOData, pbSecondGame, pyAtBody == CoopBodies.Usual ? CoopPortraits.SetNone : CoopBodies.GridSet, pyAtBody,
                 (pySet, pyIndex) => pOChosen(pySet == CoopPortraits.SetNone ? CoopBodies.Usual : pyIndex));
         }
@@ -649,7 +661,7 @@ namespace UWCoop
             mOFont = lOFont;
             mOInk = UWScreenUi.GetColour(pOData.Palettes, 3, pbSecondGame ? 0xC4 : 0x49);
             mOChosen = pOChosen;
-            mOList = mbBodies ? CoopBodies.All() : CoopPortraits.All(pOData, pbSecondGame, myRace);
+            mOList = mbBodies ? CoopBodies.All(pOData, pbSecondGame, mOBodyLook) : CoopPortraits.All(pOData, pbSecondGame, myRace);
 
             // A layout for these faces: the cells built for another are built again.
             if (fLayOut())

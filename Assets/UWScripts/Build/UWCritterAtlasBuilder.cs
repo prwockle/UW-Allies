@@ -15,6 +15,14 @@ namespace UnderworldRevisited.Build
     /// is not attacking the player does not stand in combat stance in the original, but faces
     /// its own direction.
     /// </summary>
+    // Co-op: the other player's own colors, pixel by pixel (CoopColours). x and the row are counted from the frame's top left,
+    // piSource is the figure's own palette slot; piSlot (the slot after pyRecolour) is changed for the renderer that draws
+    // slots, pOColour is the color for the others. False leaves the pixel as it is.
+    public abstract class UWCritterPaint
+    {
+        public abstract bool Paint(int piX, int piRow, int piHotspotX, int piHotspotY, int piSource, ref int piSlot, out Color32 pOColour);
+    }
+
     public static class UWCritterAtlasBuilder
     {
         private const int Padding = 2;
@@ -37,19 +45,19 @@ namespace UnderworldRevisited.Build
         /// <param name="pyRecolour">Co-op: main palette index to main palette index for every opaque pixel (the other
         /// player's chosen colours); null keeps the colours.</param>
         public static UWCritterAtlas Build(DataImport pOData, int piAnimation, int piAuxPalette, FilterMode peFilterMode, int piSpritePasses = 0,
-            byte[] pyRecolour = null)
+            byte[] pyRecolour = null, UWCritterPaint pOPaint = null)
         {
             if (pOData == null || pOData.CritterAnimations == null || !pOData.CritterAnimations.IsLoaded)
                 return null;
 
-            return Build(pOData, pOData.CritterAnimations, pOData.Palettes.GetPalette(0), piAnimation, piAuxPalette, peFilterMode, piSpritePasses, pyRecolour);
+            return Build(pOData, pOData.CritterAnimations, pOData.Palettes.GetPalette(0), piAnimation, piAuxPalette, peFilterMode, piSpritePasses, pyRecolour, pOPaint);
         }
 
         /// <summary>Co-op: the first game's creature art from pOAnimations drawn in pOPalette - in the second game the
         /// mountain folk (2026-12-08), pyRecolour taking the first game's colour slots onto the nearest of this palette.
         /// pOData gives the running game's see-through tables.</summary>
         public static UWCritterAtlas Build(DataImport pOData, UWCritterAnimations pOAnimations, UWPalette pOPalette, int piAnimation, int piAuxPalette,
-            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null)
+            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null, UWCritterPaint pOPaint = null)
         {
             if (pOData == null || pOAnimations == null || !pOAnimations.IsLoaded || pOPalette == null)
                 return null;
@@ -96,7 +104,7 @@ namespace UnderworldRevisited.Build
                     Texture2D lOIndexPiece;
 
                     Texture2D lOPiece = fCreatePiece(pOData, lOFrame.Width, lOFrame.Height, lOFrame.Pixels, lyAuxPalette, lOPalette,
-                        out lbTranslucent, out lOIndexPiece, pyRecolour);
+                        out lbTranslucent, out lOIndexPiece, pyRecolour, pOPaint, lOFrame.HotspotX, lOFrame.HotspotY);
 
                     lOAtlas.IsTranslucent |= lbTranslucent;
                     lOAtlas.MaxSize = new Vector2Int(Mathf.Max(lOAtlas.MaxSize.x, lOFrame.Width),
@@ -122,21 +130,21 @@ namespace UnderworldRevisited.Build
         /// palette piPalette, as the first game's through its auxiliary palette.
         /// </summary>
         public static UWCritterAtlas BuildUw2(DataImport pOData, int piMap, int piPalette, FilterMode peFilterMode, int piSpritePasses = 0,
-            byte[] pyRecolour = null)
+            byte[] pyRecolour = null, UWCritterPaint pOPaint = null)
         {
             UWCritterArtUw2 lOArt = pOData != null && pOData.GameData != null ? pOData.GameData.CritterArtUw2 : null;
 
             if (lOArt == null || !lOArt.IsLoaded)
                 return null;
 
-            return BuildUw2(pOData, lOArt, pOData.Palettes.GetPalette(0), piMap, piPalette, peFilterMode, piSpritePasses, pyRecolour);
+            return BuildUw2(pOData, lOArt, pOData.Palettes.GetPalette(0), piMap, piPalette, peFilterMode, piSpritePasses, pyRecolour, pOPaint);
         }
 
         /// <summary>Co-op: the second game's creature art from pOArt drawn in pOPalette - in the first game the other
         /// game's figures (2026-12-08), pyRecolour taking the second game's colour slots onto the nearest of this palette.
         /// pOData gives the running game's see-through tables.</summary>
         public static UWCritterAtlas BuildUw2(DataImport pOData, UWCritterArtUw2 pOArt, UWPalette pOPalette, int piMap, int piPalette,
-            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null)
+            FilterMode peFilterMode, int piSpritePasses = 0, byte[] pyRecolour = null, UWCritterPaint pOPaint = null)
         {
             UWCritterArtUw2 lOArt = pOArt;
 
@@ -172,7 +180,7 @@ namespace UnderworldRevisited.Build
                     lOHotspots[lOPair.Key] = new Vector2Int(lOFrame.HotspotX, lOFrame.HotspotY);
 
                     Texture2D lOPiece = fCreatePiece(pOData, lOFrame.Width, lOFrame.Height, lOFrame.Pixels, lyPalette, lOPalette,
-                        out bool lbTranslucent, out Texture2D lOIndexPiece, pyRecolour);
+                        out bool lbTranslucent, out Texture2D lOIndexPiece, pyRecolour, pOPaint, lOFrame.HotspotX, lOFrame.HotspotY);
 
                     lOAtlas.IsTranslucent |= lbTranslucent;
                     lOAtlas.MaxSize = new Vector2Int(Mathf.Max(lOAtlas.MaxSize.x, lOFrame.Width), Mathf.Max(lOAtlas.MaxSize.y, lOFrame.Height));
@@ -304,7 +312,7 @@ namespace UnderworldRevisited.Build
         }
 
         private static Texture2D fCreatePiece(DataImport pOData, int piWidth, int piHeight, byte[] pyFramePixels, byte[] pyAuxPalette, UWPalette pOPalette, out bool pbTranslucent, out Texture2D pOIndexPiece,
-            byte[] pyRecolour = null)
+            byte[] pyRecolour = null, UWCritterPaint pOPaint = null, int piHotspotX = 0, int piHotspotY = 0)
         {
             pbTranslucent = false;
 
@@ -346,9 +354,15 @@ namespace UnderworldRevisited.Build
                     }
 
                     // Co-op: the other player's colours, still slots of the palette - before the see-through test, so that an
-                    // invisible player's figure can go to the ghosts' slots (CoopLook.Ghost); the tints never do.
+                    // invisible player's figure can go to the ghosts' slots (CoopLook.Ghost); the colors never do.
+                    int liOwnSlot = liMainIndex;
+
                     if (pyRecolour != null && liMainIndex < pyRecolour.Length)
                         liMainIndex = pyRecolour[liMainIndex];
+
+                    Color32 lOPainted = default;
+                    bool lbPainted = pOPaint != null
+                        && pOPaint.Paint(x, piHeight - 1 - y, piHotspotX, piHotspotY, liOwnSlot, ref liMainIndex, out lOPainted);
 
                     // Translucent pixels - exactly the case that uw-formats.txt describes for
                     // creatures (ghosts). See UWTransparencyTables.
@@ -382,7 +396,7 @@ namespace UnderworldRevisited.Build
 
                     UWColor32 lOColour = pOPalette.GetUWColor(liMainIndex);
 
-                    lOPixels[liTargetRow + x] = new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
+                    lOPixels[liTargetRow + x] = lbPainted ? lOPainted : new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
                     lOIndexPixels[liTargetRow + x] = new Color32((byte)liMainIndex, 0, 0, 255);
                 }
             }

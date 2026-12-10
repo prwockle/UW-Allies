@@ -18,6 +18,9 @@ namespace UWCoop
     //            face and in the other player's party panel. Nothing chosen: the body's face, as the original.
     //   Body     under it (per user 2026-12-08: "a body button that lets you pick from all the paperdoll options"): the
     //            body grid (CoopBodies), the choice shown on the left page at once and kept with the look.
+    //   Looks    (per user 2026-12-10: "Can we add the "looks" menu to the chargen screen as well? So they can spawn with
+    //            the figure they want"): the appearance screen (CoopLookScreen) - figure, colours, size - without its Portrait
+    //            and Body, which stand here. The mountain folk choose their figure with Body.
     //   Done     (per user 2026-12-08: "After you pick a portrait from the grid, there's no button to click that
     //            confirms"; 2026-12-10: "can we make each 'screen' have a done button to keep things consistent?") at the
     //            right page's lower left on every page: a click or the keys light an answer, Done takes it. The manual
@@ -64,6 +67,13 @@ namespace UWCoop
         private static readonly CoopPortraitGrid msBodyGrid = new CoopPortraitGrid();
         private static byte msyBody;
         private static bool msbFemale;
+
+        // The look chosen in the creation: the figure (and the race it was chosen for), the parts' colours and the size.
+        private static readonly CoopLookScreen msLooks = new CoopLookScreen { InCreation = true, KeyName = null };
+        private static ushort msuFigure;
+        private static int msiFigureRace;
+        private static byte msySize = CoopLook.SizeAverage;
+        private static readonly CoopPartColour[] msColours = new CoopLook().Colours;
         private static Action msOBodyChanged;
         private static Texture2D msOLeftFigure;
         private static string msLeftFigureKey;
@@ -83,6 +93,7 @@ namespace UWCoop
         public static CoopPortraitGrid Grid => msGrid;
         public static CoopPortraitGrid BodyGrid => msBodyGrid;
         public static byte ChosenBody => msyBody;
+        public static CoopLookScreen Looks => msLooks;
 
         public static byte ChosenSet => msySet;
         public static byte ChosenIndex => msyIndex;
@@ -100,6 +111,14 @@ namespace UWCoop
             msGrid.Close();
             msyBody = CoopBodies.Usual;
             msBodyGrid.Close();
+            msLooks.Close(false);
+            msuFigure = 0;
+            msiFigureRace = 0;
+            msySize = CoopLook.SizeAverage;
+
+            for (int liPart = 0; liPart < msColours.Length; liPart++)
+                msColours[liPart] = CoopPartColour.AsDrawn;
+
             fShowPreview();
         }
 
@@ -124,6 +143,7 @@ namespace UWCoop
             {
                 msGrid.Destroy();
                 msBodyGrid.Destroy();
+                msLooks.Destroy();
                 fDrop(ref msOLeftFigure);
                 msLeftFigureKey = null;
 
@@ -144,6 +164,8 @@ namespace UWCoop
 
             if (CoopRaces.ChoosesBody((byte)piRace))
                 msOButtons.Add(fButton(pOFrame, "Body", piLeft, piTop + (liPlace++ * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, OpenBodies));
+
+            msOButtons.Add(fButton(pOFrame, "Looks", piLeft, piTop + (liPlace++ * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, OpenLooks));
 
             if (pODone != null)
                 msOButtons.Add(fButton(pOFrame, "Done", piLeft, piTop + (liPlace * ButtonStep), pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, pODone));
@@ -377,7 +399,7 @@ namespace UWCoop
         // First thing in the creation's Update, the name's page too: true when Back was clicked (and went back).
         public static bool BackTakesInput()
         {
-            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null)
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msLooks.IsOpen || msOBack == null)
                 return false;
 
             return fClicked(msOBack);
@@ -424,7 +446,7 @@ namespace UWCoop
         // Next after Back: true when Done was clicked.
         public static bool DoneTakesInput()
         {
-            if (msGrid.IsOpen || msBodyGrid.IsOpen || msODone == null)
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msLooks.IsOpen || msODone == null)
                 return false;
 
             return fClicked(msODone);
@@ -492,6 +514,13 @@ namespace UWCoop
                 return true;
             }
 
+            if (msLooks.IsOpen)
+            {
+                msLooks.Tick(false);
+
+                return true;
+            }
+
             // (A button may close the page and with it the list.)
             foreach (BookButton lOButton in msOButtons.ToArray())
             {
@@ -526,13 +555,60 @@ namespace UWCoop
             if (msOData == null)
                 return;
 
-            msBodyGrid.OpenBodies(msOData, msbSecond, msyBody, fCreationLook(msiRace), msbFemale, pyBody =>
+            msBodyGrid.OpenBodies(msOData, msbSecond, fBody(msiRace), fCreationLook(msiRace), msbFemale, pyBody =>
             {
-                msyBody = pyBody;
+                // (The mountain folk's choice is their figure: a number past the bodies, or Usual for the usual one.)
+                if (fCreationLook(msiRace).Race == CoopLook.RaceMountainFolk)
+                {
+                    msuFigure = CoopBodies.DwarfFigure(msOData, msbSecond, pyBody);
+                    msiFigureRace = msiRace;
+                    msyBody = CoopBodies.Usual;
+                }
+                else
+                    msyBody = pyBody;
 
                 if (msOBodyChanged != null)
                     msOBodyChanged();
             });
+        }
+
+        // The appearance screen at the figure, colours and size chosen so far (also the test's way in); its Done keeps them
+        // for the character.
+        public static void OpenLooks()
+        {
+            if (msOData == null)
+                return;
+
+            CoopLook lOLook = fCreationLook(msiRace);
+
+            lOLook.PortraitSet = msySet;
+            lOLook.PortraitIndex = msyIndex;
+            msLooks.Female = msbFemale;
+            msLooks.Kept = pOKept =>
+            {
+                msuFigure = pOKept.ObjectId;
+                msiFigureRace = msiRace;
+                msySize = pOKept.Size;
+
+                for (int liPart = 0; liPart < msColours.Length; liPart++)
+                    msColours[liPart] = pOKept.Colours[liPart];
+
+                if (msOBodyChanged != null)
+                    msOBodyChanged();
+            };
+            msLooks.Open(msOData, msbSecond, lOLook, null);
+        }
+
+        // The figure chosen for this race; another race's does not stay.
+        private static ushort fFigure(int piRace)
+        {
+            return msiFigureRace == piRace ? msuFigure : (ushort)0;
+        }
+
+        // The body chosen; the mountain folk have none to choose.
+        private static byte fBody(int piRace)
+        {
+            return piRace == CoopLook.RaceMountainFolk ? CoopBodies.Usual : msyBody;
         }
 
         // Which of the creation's five faces Done chooses - the faces themselves are hidden, and the one chosen is the
@@ -541,11 +617,11 @@ namespace UWCoop
         public static int CreationChoice(bool pbFemale)
         {
             int liCount = UWCharacterGeneration.PortraitCount;
-            int liPicture = CoopBodies.PictureOf(msyBody);
+            int liPicture = CoopBodies.PictureOf(fBody(msiRace));
 
             // (The other game's body stands over this game's of its number.)
             if (liPicture < 0)
-                liPicture = CoopBodies.OtherPictureOf(msyBody);
+                liPicture = CoopBodies.OtherPictureOf(fBody(msiRace));
 
             if (liPicture >= 0 && CoopBodies.IsFemalePicture(liPicture) == pbFemale)
                 return liPicture % liCount;
@@ -562,23 +638,25 @@ namespace UWCoop
         public static Texture2D LeftPageBody(DataImport pOData, bool pbSecondGame, int piRace, bool pbFemale, Func<int, Texture2D> pOPicture, int piFirst,
             Texture2D pOUsual)
         {
-            int liPicture = CoopBodies.PictureOf(msyBody);
+            byte lyBody = fBody(piRace);
+            int liPicture = CoopBodies.PictureOf(lyBody);
 
             if (liPicture >= 0 && pOPicture != null)
                 return pOPicture(piFirst + liPicture) ?? pOUsual;
 
             CoopLook lOLook = fCreationLook(piRace);
-            int liOther = CoopBodies.OtherPictureOf(msyBody);
+            int liOther = CoopBodies.OtherPictureOf(lyBody);
 
             if ((liOther < 0 && !CoopBodies.WantsFigure(lOLook)) || pOUsual == null || pOData == null)
                 return pOUsual;
 
-            string lsKey = msyBody + "/" + piRace + "/" + pbFemale + "/" + pbSecondGame + "/" + pOUsual.width + "x" + pOUsual.height;
+            string lsKey = lyBody + "/" + piRace + "/" + pbFemale + "/" + pbSecondGame + "/" + pOUsual.width + "x" + pOUsual.height + "/"
+                + lOLook.ObjectId + "/" + lOLook.ColourKey();
 
             if (msLeftFigureKey != lsKey)
             {
                 fDrop(ref msOLeftFigure);
-                msOLeftFigure = liOther >= 0 ? CoopBodies.NewOtherBodyTexture(msyBody, pOUsual.width, pOUsual.height)
+                msOLeftFigure = liOther >= 0 ? CoopBodies.NewOtherBodyTexture(lyBody, pOUsual.width, pOUsual.height)
                     : CoopBodies.NewFigureTexture(pOData, pbSecondGame, lOLook, pbFemale, pOUsual.width, pOUsual.height);
                 msLeftFigureKey = lsKey;
             }
@@ -588,42 +666,44 @@ namespace UWCoop
 
         private static CoopLook fCreationLook(int piRace)
         {
-            return new CoopLook
-            {
-                Race = piRace >= CoopLook.RaceHuman && piRace <= CoopLook.RaceTrilkhai ? (byte)piRace : CoopLook.RaceHuman,
-                Body = msyBody
-            };
+            byte lyRace = piRace >= CoopLook.RaceHuman && piRace <= CoopLook.RaceTrilkhai ? (byte)piRace : CoopLook.RaceHuman;
+            CoopLook lOLook = new CoopLook { Race = lyRace, Body = fBody(piRace), ObjectId = fFigure(piRace), Size = msySize };
+
+            for (int liPart = 0; liPart < msColours.Length; liPart++)
+                lOLook.Colours[liPart] = msColours[liPart];
+
+            return lOLook;
         }
 
-        // Yes at the end of the creation: the chosen face, the body and the race kept with the character's look. A look
-        // kept before under the same name loses an old choice the new character did not make.
+        // Yes at the end of the creation: the chosen face, body, figure, colours, size and the race kept with the character's
+        // look. A look kept before under the same name loses what the new character did not choose.
         public static void Keep(string psName, int piRace)
         {
             if (string.IsNullOrEmpty(psName))
                 return;
 
-            CoopLook lOLook = CoopLook.Load(psName);
-            byte lyRace = piRace >= CoopLook.RaceHuman && piRace <= CoopLook.RaceTrilkhai ? (byte)piRace : CoopLook.RaceHuman;
+            CoopLook lOKept = CoopLook.Load(psName);
+            CoopLook lOLook = fCreationLook(piRace);
 
-            // The race's own face and body where it has no choice (the Trilkhai's face, the goblins' and Trilkhai's paperdoll).
-            byte lyBody = CoopRaces.ChoosesBody(lyRace) ? msyBody : CoopBodies.Usual;
-            byte lySet = CoopRaces.ChoosesPortrait(lyRace) ? msySet : CoopPortraits.SetNone;
-
-            if (lOLook.Race == lyRace && lOLook.Body == lyBody && lOLook.PortraitSet == lySet
-                && (lySet == CoopPortraits.SetNone || lOLook.PortraitIndex == msyIndex))
-                return;
-
-            // (Another race's figure does not stay.)
-            if (lOLook.Race != lyRace)
+            // The race's own figure, face and body where it has no choice (the Trilkhai's figure and face, the goblins' and
+            // Trilkhai's paperdoll).
+            if (!CoopRaces.ChoosesFigure(lOLook.Race))
                 lOLook.ObjectId = 0;
 
-            lOLook.Body = lyBody;
-            lOLook.PortraitSet = lySet;
-            lOLook.PortraitIndex = lySet == CoopPortraits.SetNone ? (byte)0 : msyIndex;
-            lOLook.Race = lyRace;
+            if (!CoopRaces.ChoosesBody(lOLook.Race))
+                lOLook.Body = CoopBodies.Usual;
+
+            if (CoopRaces.ChoosesPortrait(lOLook.Race) && msySet != CoopPortraits.SetNone)
+            {
+                lOLook.PortraitSet = msySet;
+                lOLook.PortraitIndex = msyIndex;
+            }
+
+            if (lOLook.Same(lOKept))
+                return;
+
             CoopLook.Save(psName, lOLook);
-            Debug.Log("[Coop] portraits: " + psName + " keeps " + CoopPortraits.SetName(lySet) + (lySet != CoopPortraits.SetNone ? " " + msyIndex : "")
-                + ", body " + CoopBodies.Name(lyBody) + ", race " + CoopRaces.Name(lyRace));
+            Debug.Log("[Coop] portraits: " + psName + " keeps " + lOLook.Describe());
         }
 
         // ------------------------------------------------------------------ inside

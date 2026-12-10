@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using UnderworldRevisited.Build;
 using UWDataImport;
 using UWDataImport.UWData;
 
@@ -106,12 +107,12 @@ namespace UWCoop
         // run): the same colours, the same number.
         private static readonly Dictionary<string, int> msRecolourNumbers = new Dictionary<string, int>();
 
-        private static int fRecolourNumber(byte[] pyMap)
+        private static int fRecolourNumber(byte[] pyMap, string psColours)
         {
-            if (pyMap == null)
+            if (pyMap == null && string.IsNullOrEmpty(psColours))
                 return 0;
 
-            string lsKey = System.Convert.ToBase64String(pyMap);
+            string lsKey = (pyMap != null ? System.Convert.ToBase64String(pyMap) : string.Empty) + "/" + psColours;
 
             if (!msRecolourNumbers.TryGetValue(lsKey, out int liNumber))
             {
@@ -213,11 +214,10 @@ namespace UWCoop
             lOAvatar.mOAnimator = lOBody.AddComponent<UWCritterAnimator>();
 
             // Invisible: the game's own see-through colours instead (CoopLook.Ghost), as its ghosts are drawn.
-            byte[] lyRecolour = pbInvisible ? CoopLook.Ghost(lOData, lOData.Palettes.GetPalette(0))
-                : pOLook != null ? CoopLook.Recolour(lOData.Palettes.GetPalette(0), pOLook.Tints) : null;
+            byte[] lyRecolour = pbInvisible ? CoopLook.Ghost(lOData, lOData.Palettes.GetPalette(0)) : null;
             float lfSize = CoopLook.SizeFactor(pOLook != null ? pOLook.Size : CoopLook.SizeAverage);
 
-            // The other game's colours onto this palette first, then the tints or the ghost's; its size against this
+            // The other game's colours onto this palette first, then the ghost's; its size against this
             // game's man as against its own.
             if (lbOther)
             {
@@ -225,9 +225,12 @@ namespace UWCoop
                 lfSize *= CoopOtherGame.Scale;
             }
 
-            int liNumber = fRecolourNumber(lyRecolour);
+            // The player's own colours (CoopColours), part by part over the figure's pixels; a ghost has none.
+            UWCritterPaint lOPaint = pbInvisible || pOLook == null ? null
+                : CoopColours.PaintFor(lOData, lbSecond, lbOther ? liId | CoopLook.OtherGame : liId, pOLook.Colours, false);
+            int liNumber = fRecolourNumber(lyRecolour, lOPaint != null ? pOLook.ColourKey() : null);
 
-            lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, lfSize);
+            lOAvatar.mOAnimator.CoopAppearance(liNumber > 0 ? lyRecolour : null, liNumber, lfSize, liNumber > 0 ? lOPaint : null);
 
             if (lOFirstArt != null)
             {

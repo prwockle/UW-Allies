@@ -34,6 +34,24 @@ namespace UWCoop
         public const byte PsxFirst = OtherFirst + Pictures;
         public const byte Last = PsxFirst + Pictures - 1;
 
+        // The mountain folk's choices in the body grid, their own figures and nothing else (per user 2026-12-10: "make it so
+        // the dwarf's only 'body' options are the only two dwarf sprites we have"). The grid's numbers only, never a look's
+        // Body: choosing one chooses the look's figure.
+        public const byte DwarfFirst = Last + 1;
+
+        public static List<ushort> DwarfFigures(DataImport pOData, bool pbSecondGame)
+        {
+            return CoopLook.Choices(pOData, pbSecondGame, CoopLook.RaceMountainFolk).ConvertAll(c => c.ObjectId);
+        }
+
+        // The figure a grid number past the bodies stands for; 0 (the usual one) for any other.
+        public static ushort DwarfFigure(DataImport pOData, bool pbSecondGame, byte pyChoice)
+        {
+            List<ushort> luFigures = pyChoice >= DwarfFirst ? DwarfFigures(pOData, pbSecondGame) : null;
+
+            return luFigures != null && pyChoice - DwarfFirst < luFigures.Count ? luFigures[pyChoice - DwarfFirst] : (ushort)0;
+        }
+
         // The grid's set for bodies (CoopPortraitGrid), apart from the portraits' sets.
         public const byte GridSet = 16;
 
@@ -43,6 +61,9 @@ namespace UWCoop
 
         public static string Name(byte pyBody)
         {
+            if (pyBody >= DwarfFirst)
+                return "dwarf " + (pyBody - DwarfFirst + 1);
+
             int liPicture = PictureOf(pyBody);
             int liOther = OtherPictureOf(pyBody);
 
@@ -82,15 +103,26 @@ namespace UWCoop
 
         public static bool WantsFigure(CoopLook pOLook)
         {
-            return pOLook != null && (pOLook.Body == Figure || (pOLook.Body == Usual && CoopMountainFolk.IsMountainFolk(pOLook))
-                || CoopRaces.FixedFigureBody(pOLook.Race));
+            return pOLook != null && (pOLook.Body == Figure || CoopMountainFolk.IsMountainFolk(pOLook) || CoopRaces.FixedFigureBody(pOLook.Race));
         }
 
         // The grid's bodies: the ten pictures, the figure, then the other game's ten (where its files are) and the PlayStation
         // disc's ten (where the disc is).
-        public static List<CoopPortraits.Face> All()
+        // The mountain folk get their figures alone (where there are none to be had, the bodies).
+        public static List<CoopPortraits.Face> All(DataImport pOData, bool pbSecondGame, CoopLook pOLook)
         {
             List<CoopPortraits.Face> lOList = new List<CoopPortraits.Face>();
+
+            if (CoopMountainFolk.IsMountainFolk(pOLook))
+            {
+                int liCount = DwarfFigures(pOData, pbSecondGame).Count;
+
+                for (int liAt = 0; liAt < liCount; liAt++)
+                    lOList.Add(new CoopPortraits.Face { Set = GridSet, Index = (byte)(DwarfFirst + liAt) });
+
+                if (lOList.Count > 0)
+                    return lOList;
+            }
 
             for (int liBody = 1; liBody <= Last; liBody++)
             {
@@ -135,11 +167,14 @@ namespace UWCoop
         // pictures are loaded there).
         public static void Apply(DataImport pOData, bool pbSecondGame, CoopLook pOLook, bool pbFemale)
         {
-            ChosenPicture = pOLook != null ? PictureOf(pOLook.Body) : -1;
+            // (The mountain folk's paperdoll is their figure, whatever body a record names.)
+            byte lyBody = pOLook == null || CoopMountainFolk.IsMountainFolk(pOLook) ? Usual : pOLook.Body;
+
+            ChosenPicture = PictureOf(lyBody);
             msOFigure = null;
             mbOtherBody = false;
 
-            int liOther = pOLook != null ? OtherPictureOf(pOLook.Body) : -1;
+            int liOther = OtherPictureOf(lyBody);
 
             // The other game's body: drawn over this game's of the same number, whose sex the armour takes.
             if (liOther >= 0 && fOtherBodyPixels(liOther, IsPsx(pOLook.Body), out msOFigure, out miFigureWidth, out miFigureHeight, out msOFigureHotspot))
@@ -340,6 +375,9 @@ namespace UWCoop
             }
 
             CoopLook lOLook = pOLook != null ? pOLook.Copy() : new CoopLook();
+
+            if (pyBody >= DwarfFirst)
+                lOLook.ObjectId = DwarfFigure(pOData, pbSecondGame, pyBody);
 
             lOLook.Body = Figure;
 

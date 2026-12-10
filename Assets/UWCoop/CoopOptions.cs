@@ -115,8 +115,9 @@ namespace UWCoop
     //                              easy-movement steps, from 12 s after the start); the other window sees the walking figure
     //   -coop-burst N              with -coop-shot: N shots 0.4 s apart (PATH_2.png ...), to catch a walking figure
     //   -coop-look SPEC            this player's look for the run instead of the saved one (nothing is saved): comma
-    //                              separated - an object id (0x70), a field and its tint (reds=FF2828/60, also blues,
-    //                              greens, greys; brightness 0-100) and a size (short, average, tall)
+    //                              separated - an object id (0x70), a part and its colour (top=200/0/0: the hue in degrees
+    //                              or -, then saturation and brightness in the sliders' steps, -20 to 20; parts: skin,
+    //                              hair, armor, top, sleeves, legs, boots, trim) and a size (short, average, tall)
     //   -coop-lookmenu             8 s in the appearance screen opens, steps through its choices and is shot
     //                              (PATH_look.png next to -coop-shot), then closes
     //   -coop-sheet PATH           write a contact sheet of every creature's standing and walking pictures (+ PATH.txt)
@@ -461,7 +462,7 @@ namespace UWCoop
             return lOOptions;
         }
 
-        // "0x70,reds=FF2828/60,tall"; null when there is nothing usable.
+        // "0x70,top=200/0/0,tall"; null when there is nothing usable.
         private static CoopLook fParseLook(string psSpec)
         {
             if (string.IsNullOrEmpty(psSpec))
@@ -488,15 +489,26 @@ namespace UWCoop
                 else if (lsPart.Contains("="))
                 {
                     string[] lsField = lsPart.Split('=');
-                    int liField = Array.FindIndex(CoopLook.FieldNames, n => n.ToLowerInvariant() == lsField[0]);
-                    string[] lsTint = lsField[1].Split('/');
-                    int liBrightness = CoopLook.BrightnessDefault;
+                    int liPart = 0;
 
-                    if (liField < 0 || lsTint[0].Length != 6 || !int.TryParse(lsTint[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int liRgb)
-                        || (lsTint.Length > 1 && !int.TryParse(lsTint[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out liBrightness)))
+                    while (liPart < CoopColours.Parts && CoopColours.PartName(liPart).ToLowerInvariant() != lsField[0])
+                        liPart++;
+
+                    string[] lsValues = lsField[1].Split('/');
+                    int liHue = -1, liSaturation = 0, liBrightness = 0;
+
+                    if (liPart >= CoopColours.Parts
+                        || (lsValues[0] != "-" && !int.TryParse(lsValues[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out liHue))
+                        || (lsValues.Length > 1 && !int.TryParse(lsValues[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out liSaturation))
+                        || (lsValues.Length > 2 && !int.TryParse(lsValues[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out liBrightness)))
                         continue;
 
-                    lOLook.Tints[liField] = CoopLook.WithBrightness(new UnityEngine.Color32((byte)(liRgb >> 16), (byte)(liRgb >> 8), (byte)liRgb, 255), liBrightness);
+                    lOLook.Colours[liPart] = new CoopPartColour
+                    {
+                        Hue = (byte)(liHue < 0 ? 0 : 1 + ((liHue % 360) * CoopColours.HueSteps / 360)),
+                        Saturation = (byte)Math.Max(0, Math.Min(CoopColours.LevelSteps, CoopPartColour.Drawn + liSaturation)),
+                        Brightness = (byte)Math.Max(0, Math.Min(CoopColours.LevelSteps, CoopPartColour.Drawn + liBrightness))
+                    };
                     lbAny = true;
                 }
             }

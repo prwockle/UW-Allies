@@ -91,11 +91,13 @@ public class UWCritterAnimator : MonoBehaviour
     private byte[] myCoopRecolour;
     private int miCoopRecolourKey;
     private float mfCoopSize = 1f;
+    private UWCritterPaint mOCoopPaint;
 
-    public void CoopAppearance(byte[] pyMap, int piNumber, float pfSize)
+    public void CoopAppearance(byte[] pyMap, int piNumber, float pfSize, UWCritterPaint pOPaint = null)
     {
         myCoopRecolour = pyMap;
-        miCoopRecolourKey = pyMap != null ? (piNumber & 0x3F) << 25 : 0;
+        mOCoopPaint = pOPaint;
+        miCoopRecolourKey = pyMap != null || pOPaint != null ? (piNumber & 0x3F) << 25 : 0;
         mfCoopSize = pfSize > 0f ? pfSize : 1f;
     }
 
@@ -167,13 +169,14 @@ public class UWCritterAnimator : MonoBehaviour
         miPaletteUw2 = liPalette;
 
         byte[] lyRecolour = myCoopRecolour;
+        UWCritterPaint lOPaint = mOCoopPaint;
         UWCritterArtUw2 lOForeign = mOCoopArtUw2;
         bool lbShown = lOForeign != null
             ? fInitialiseWith(lOData, miCoopRadiusObjectId, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey | CoopForeignAtlasKey,
                 () => UWCritterAtlasBuilder.BuildUw2(lOData, lOForeign, lOData.Palettes.GetPalette(0), liMap, liPalette, fGetFilterMode(),
-                    UWLevelLoader.SpriteScalePasses, lyRecolour), mOTemplateUw2, mOTranslucentTemplateUw2)
+                    UWLevelLoader.SpriteScalePasses, lyRecolour, lOPaint), mOTemplateUw2, mOTranslucentTemplateUw2)
             : fInitialiseWith(lOData, mONpcUw2.ID, (liMap << 8) | liPalette | Uw2AtlasKey | miCoopRecolourKey,
-            () => UWCritterAtlasBuilder.BuildUw2(lOData, liMap, liPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour), mOTemplateUw2, mOTranslucentTemplateUw2);
+            () => UWCritterAtlasBuilder.BuildUw2(lOData, liMap, liPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour, lOPaint), mOTemplateUw2, mOTranslucentTemplateUw2);
 
         if (lbChange)
         {
@@ -241,10 +244,11 @@ public class UWCritterAnimator : MonoBehaviour
 
         int liAuxPalette = pOAnimations.GetAuxPaletteForObject(piObjectId);
         byte[] lyRecolour = myCoopRecolour;
+        UWCritterPaint lOPaint = mOCoopPaint;
         UWPalette lOPalette = pOData.Palettes.GetPalette(0);
 
         if (!fInitialiseWith(pOData, piRadiusObjectId, (liAnimation << 8) | liAuxPalette | miCoopRecolourKey | CoopForeignAtlasKey,
-                () => UWCritterAtlasBuilder.Build(pOData, pOAnimations, lOPalette, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour),
+                () => UWCritterAtlasBuilder.Build(pOData, pOAnimations, lOPalette, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour, lOPaint),
                 pOTemplate, pOTranslucentTemplate))
             return;
 
@@ -296,9 +300,10 @@ public class UWCritterAnimator : MonoBehaviour
         int liAuxPalette = pOData.CritterAnimations.GetAuxPaletteForObject(piObjectId);
 
         byte[] lyRecolour = myCoopRecolour;
+        UWCritterPaint lOPaint = mOCoopPaint;
 
         if (!fInitialiseWith(pOData, piObjectId, (liAnimation << 8) | liAuxPalette | miCoopRecolourKey,
-                () => UWCritterAtlasBuilder.Build(pOData, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour), pOTemplate, pOTranslucentTemplate))
+                () => UWCritterAtlasBuilder.Build(pOData, liAnimation, liAuxPalette, fGetFilterMode(), UWLevelLoader.SpriteScalePasses, lyRecolour, lOPaint), pOTemplate, pOTranslucentTemplate))
             return;
 
         // The first game's creature: its stored animation, else standing (below).
