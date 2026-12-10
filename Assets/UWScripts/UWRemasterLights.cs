@@ -75,6 +75,11 @@ public sealed class UWRemasterLights : IUWRemasterFeature
     /// <summary>Warm light mod: the warmth the lights were built with (UWWarmLight.Version).</summary>
     private int miBuiltWarmth;
 
+    // Co-op: a light source put into the level after its lights were built (the start campfire) counts this up, and the
+    // lights are built anew.
+    public static int ObjectsAdded;
+    private int miBuiltObjectsAdded;
+
     private bool mbBuilt;
 
     public UWRemasterLights(UWRenderPathHost pOHost)
@@ -103,7 +108,8 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         if (!mbBuilt || miBuiltLevel != mOLevelLoader.CurrentLevelIndex
             || miBuiltParticleState != fGetParticleState(lOSettings) || miBuiltTone != UWUserSettings.LightTone
-            || miBuiltWarmth != UWWarmLight.Version)
+            || miBuiltWarmth != UWWarmLight.Version
+            || miBuiltObjectsAdded != ObjectsAdded) // Co-op:
         {
             fClear();
             fBuild(lOSettings);
@@ -192,6 +198,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         miBuiltParticleState = fGetParticleState(pOSettings);
         miBuiltTone = UWUserSettings.LightTone;
         miBuiltWarmth = UWWarmLight.Version;
+        miBuiltObjectsAdded = ObjectsAdded; // Co-op:
         mbBuilt = true;
 
         fRefreshPlayerLight();

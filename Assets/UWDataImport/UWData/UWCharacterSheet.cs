@@ -144,7 +144,7 @@ namespace UWDataImport.UWData
 		{
 			get
 			{
-				string lsClass = UWCharacterText.ClassName(mOStrings, mOPlayer);
+				string lsClass = UWCoopHooks.ClassShown?.Invoke() ?? UWCharacterText.ClassName(mOStrings, mOPlayer); // Co-op: the race's
 
 				return fIsOriginal ? UWText.AllCaps(lsClass) : UWCharacterText.TitleCase(lsClass);
 			}

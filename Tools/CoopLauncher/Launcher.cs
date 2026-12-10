@@ -163,6 +163,7 @@ public sealed class Settings
     public bool Ps1Faces = true;
     public bool Ps1Music = false;
     public string Ps1Path = "";
+    public bool StartFire = true;
     public string Voice = "off";
     public int VoiceVolume = 100;
     public int VoiceSensitivity = 70;
@@ -369,6 +370,9 @@ internal static class Launch
         List<string> a = new List<string> { "-portable", "-logFile", Path.Combine(dst, "player.log") };
 
         if (!s.Ps1Music) a.Add("-psx-music-off");
+
+        // a campfire where a new character starts in the first game (a joining player has the host's world)
+        if (s.StartFire && s.Game == "uw1" && s.Mode != "join") a.Add("-start-fire");
 
         if (s.Mode == "single") return a;
 
@@ -1194,6 +1198,8 @@ internal sealed class LauncherForm : Form
             int[] steps = { 0, 25, 50, 75, 100 };
             CopyFiles.SetWarmth(paths, Next(steps, (warmth + 12) / 25 * 25, step));
         });
+
+        Option(5, "Campfire at the start (first game)", OnOff(settings.StartFire), delegate { settings.StartFire = !settings.StartFire; });
 
         Middle(small, Fit(disc, 270), 160, 124, Dim);
         Middle(small, "The disc is your own Japanese PlayStation copy.", 160, 142, Dim);

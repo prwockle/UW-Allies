@@ -180,6 +180,14 @@ namespace UWDataImport.UWData
 
 		public int Intelligence { get; private set; }
 
+		// Co-op: a race that grows by itself adds to the attributes at a level, none above the ceiling (CoopTrilkhai).
+		public void CoopRaiseAttributes(int piStrength, int piDexterity, int piIntelligence, int piCeiling)
+		{
+			Strength = Math.Max(Strength, Math.Min(piCeiling, Strength + piStrength));
+			Dexterity = Math.Max(Dexterity, Math.Min(piCeiling, Dexterity + piDexterity));
+			Intelligence = Math.Max(Intelligence, Math.Min(piCeiling, Intelligence + piIntelligence));
+		}
+
 		/// <summary>The character's attack value, a separate field next to the skills in
 		/// PLAYER.DAT.</summary>
 		public int Attack { get; private set; }
@@ -377,7 +385,10 @@ namespace UWDataImport.UWData
 		private void fExperienceChanged(int piLevels)
 		{
 			if (piLevels > 0)
+			{
+				UWCoopHooks.LevelsGained?.Invoke(this, mOExperience.Level - piLevels, mOExperience.Level); // Co-op: the race's growth
 				fApplyLevel();
+			}
 
 			ExperienceChanged?.Invoke(piLevels > 0);
 

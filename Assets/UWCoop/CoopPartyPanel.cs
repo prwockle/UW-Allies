@@ -413,7 +413,9 @@ namespace UWCoop
             }
 
             CoopProtocol.Pose lOPose = pOMember.Pose;
-            string lsClass = lOPose.CharacterClass <= 7 ? UWCharacterText.TitleCase(UWCharacterText.ClassName(pOData.Strings, lOPose.CharacterClass)) : string.Empty;
+            // (A Trilkhai has no class of the game's: the race's name.)
+            string lsClass = CoopRaces.IsTrilkhai(pOMember.Look) ? CoopRaces.Name(CoopRaces.Trilkhai)
+                : lOPose.CharacterClass <= 7 ? UWCharacterText.TitleCase(UWCharacterText.ClassName(pOData.Strings, lOPose.CharacterClass)) : string.Empty;
             List<string> lsLines = new List<string>
             {
                 string.IsNullOrEmpty(lsClass) ? "level " + lOPose.CharacterLevel : UWText.F("hud.sheet.class_level", lsClass, lOPose.CharacterLevel),

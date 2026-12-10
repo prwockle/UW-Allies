@@ -44,8 +44,11 @@ namespace UWCoop
             mOPortMaps.Clear();
         }
 
-        // The other game is the second while the first runs.
-        public static bool IsSecond => !CoopGame.IsUw2;
+        // The other game is the second while the first is the chosen one. By the chosen game, not by a world running:
+        // the second game's character creation is in its main menu, before its world is built (until 2026-12-10 the other
+        // game there was the second itself, and its generic heads - a copy of the first game's, the lizardmen among them -
+        // were offered to humans).
+        public static bool IsSecond => CoopGame.Chosen != "uw2";
 
         public static string Name => IsSecond ? "the second game's" : "the first game's";
 

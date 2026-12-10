@@ -28,9 +28,9 @@ namespace UWCoop
         public static readonly string[] Names = { "Human", "Dwarf", "Goblin", "Trilkhai" };
 
         // Strength, dexterity, intelligence on the class's base values. The dwarf's are CoopMountainFolk's. The goblin: the
-        // dwarf's strength, the dexterity not lowered but a little up, intelligence far down. The Trilkhai (no word from the
-        // user): the big cat's strength and dexterity, the mind of a beast.
-        public static readonly int[][] Change = { null, CoopMountainFolk.Change, new[] { 3, 1, -6 }, new[] { 4, 4, -5 } };
+        // dwarf's strength, the dexterity not lowered but a little up, intelligence far down. The Trilkhai have no class to
+        // change: their numbers are a sheet of their own (CoopTrilkhai).
+        public static readonly int[][] Change = { null, CoopMountainFolk.Change, new[] { 3, 1, -6 }, null };
 
         // On the maximum vitality, at the creation and at every level.
         public static readonly int[] Vitality = { 0, 0, 5, 4 };
@@ -154,6 +154,10 @@ namespace UWCoop
             UWCharacterGeneration.CoopRaceVitality = Vitality;
             UWCharacterGeneration.CoopRaceWarnings = Warnings;
             UWCharacterGeneration.CoopRaceWarningAnswers = WarningAnswers;
+            // The Trilkhai have no class: a sheet of their own, which grows with the levels (CoopTrilkhai).
+            UWCharacterGeneration.CoopRaceSheet = CoopTrilkhai.Sheet;
+            UWCoopHooks.LevelsGained = CoopTrilkhai.Grow;
+            UWCoopHooks.ClassShown = CoopTrilkhai.ClassShown;
 
             UWCoopHooks.CannotEquip = CannotEquip;
             UWCoopHooks.MaxHealthBonus = () => Vitality[Math.Min(Local, (byte)(Vitality.Length - 1))];

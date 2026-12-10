@@ -123,7 +123,7 @@ public sealed class UWVictoryScreens
 
         liY -= liHeight;
         fDrawCentred(lOFont, fGetString(1, 0xBB) + lOCharacter.Vitals.Level + " "
-            + fGetString(2, 0x17 + (lOPlayer != null ? lOPlayer.CharacterClass : 0)), liY, lOColour);
+            + (UWCoopHooks.ClassShown?.Invoke() ?? fGetString(2, 0x17 + (lOPlayer != null ? lOPlayer.CharacterClass : 0))), liY, lOColour); // Co-op: the race's
 
         liY -= liHeight;
         fDrawCentred(lOFont, fGetString(1, 0xBC), liY, lOColour);
@@ -225,7 +225,8 @@ public sealed class UWVictoryScreens
 
         fDrawCentred(lOFont, UWPlayerRecordUw2.Name(lOFile), liY, lOColour);
 
-        string lsLevel = fGetString(1, Uw2LevelString) + lOVitals.Level + " " + fGetString(2, 0x17 + UWPlayerRecordUw2.CharacterClass(lOFile));
+        string lsLevel = fGetString(1, Uw2LevelString) + lOVitals.Level + " "
+            + (UWCoopHooks.ClassShown?.Invoke() ?? fGetString(2, 0x17 + UWPlayerRecordUw2.CharacterClass(lOFile))); // Co-op: the race's
         string lsFreed = fGetString(1, Uw2FreedString);
         int liLevelWidth = lOFont.MeasureText(lsLevel, 0, UWFontRenderer.CharacterSpacing);
         int liX = VictoryCentreX - ((liLevelWidth + lOFont.MeasureText(lsFreed, 0, UWFontRenderer.CharacterSpacing)) / 2);

@@ -190,6 +190,12 @@ namespace UWDataImport.UWData
 		/// <summary>Co-op: the answer to the race question, 0 (the game's own people) without one.</summary>
 		public int Race { get; private set; }
 
+		/// <summary>Co-op: per race a sheet of its own (the Trilkhai, CoopTrilkhai): no class and no skill questions then.
+		/// Null for the races that pick them as usual.</summary>
+		public static Func<int, UWRaceSheet> CoopRaceSheet;
+
+		private UWRaceSheet mOCoopSheet;
+
 		private readonly int[] miSkills = new int[SkillNumberCount];
 
 		/// <summary>
@@ -297,7 +303,7 @@ namespace UWDataImport.UWData
 			return fGetString(AttributeStringBase + piIndex);
 		}
 
-		public string ClassName => UWCharacterText.ClassName(mOStrings, CharacterClass);
+		public string ClassName => mOCoopSheet != null ? mOCoopSheet.Name : UWCharacterText.ClassName(mOStrings, CharacterClass); // Co-op: the race's
 
 		public string SexName => fGetString(SexStringBase + (IsFemale ? 1 : 0));
 
@@ -307,6 +313,7 @@ namespace UWDataImport.UWData
 			IsFemale = false;
 			IsLeftHanded = false;
 			Race = 0; // Co-op
+			mOCoopSheet = null; // Co-op
 			CharacterClass = -1;
 			Body = 0;
 			Difficulty = 0;
@@ -373,6 +380,15 @@ namespace UWDataImport.UWData
 
 				case Stage.Handedness:
 					IsLeftHanded = piChoice == 0;
+					mOCoopSheet = CoopRaceSheet?.Invoke(Race); // Co-op: a race with a sheet of its own goes on to the portrait
+
+					if (mOCoopSheet != null)
+					{
+						fCoopTakeSheet();
+						fEnter(Stage.Portrait);
+						break;
+					}
+
 					fEnter(Stage.Class);
 					break;
 
@@ -461,6 +477,28 @@ namespace UWDataImport.UWData
 			public int Class, Body, Difficulty, Strength, Dexterity, Intelligence, Race, BonusPointsLeft, MaxVitality, MaxMana;
 			public string Name;
 			public int[] Skills, BaseAttributes;
+			public UWRaceSheet Sheet;
+		}
+
+		/// <summary>Co-op: the race's own class, attributes and skills in place of the questions and the dice.</summary>
+		private void fCoopTakeSheet()
+		{
+			CharacterClass = mOCoopSheet.CharacterClass;
+			Strength = mOCoopSheet.Strength;
+			Dexterity = mOCoopSheet.Dexterity;
+			Intelligence = mOCoopSheet.Intelligence;
+			miBaseAttributes[0] = Strength;
+			miBaseAttributes[1] = Dexterity;
+			miBaseAttributes[2] = Intelligence;
+			mOSkillGroups = null;
+			miSkillGroup = 0;
+			BonusPointsLeft = 0;
+			Array.Clear(miSkills, 0, miSkills.Length);
+
+			for (int liAt = 0; mOCoopSheet.Skills != null && liAt < miSkills.Length && liAt < mOCoopSheet.Skills.Length; liAt++)
+				miSkills[liAt] = mOCoopSheet.Skills[liAt];
+
+			fRecalculate();
 		}
 
 		private readonly List<CoopPage> mOCoopPages = new List<CoopPage>();
@@ -520,7 +558,8 @@ namespace UWDataImport.UWData
 				MaxMana = MaxMana,
 				Name = Name,
 				Skills = (int[])miSkills.Clone(),
-				BaseAttributes = (int[])miBaseAttributes.Clone()
+				BaseAttributes = (int[])miBaseAttributes.Clone(),
+				Sheet = mOCoopSheet
 			};
 		}
 
@@ -549,6 +588,7 @@ namespace UWDataImport.UWData
 			Name = pOPage.Name;
 			Array.Copy(pOPage.Skills, miSkills, miSkills.Length);
 			Array.Copy(pOPage.BaseAttributes, miBaseAttributes, miBaseAttributes.Length);
+			mOCoopSheet = pOPage.Sheet;
 		}
 
 		private void fEnter(Stage peStage)
@@ -935,5 +975,18 @@ namespace UWDataImport.UWData
 
 			return lOCharacter;
 		}
+	}
+
+	/// <summary>Co-op: a race's own character sheet (UWCharacterGeneration.CoopRaceSheet): the name shown for the class,
+	/// the class number the record keeps, the attributes, and the skills in the save's numbering.</summary>
+	public sealed class UWRaceSheet
+	{
+		public string Name;
+
+		public int CharacterClass;
+
+		public int Strength, Dexterity, Intelligence;
+
+		public int[] Skills;
 	}
 }

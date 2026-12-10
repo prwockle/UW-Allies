@@ -3474,7 +3474,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         fSetText(mOStatName, leFont, UWText.AllCaps(lsName), liHeader, AlignEnum.Centre,
             UWClassicLayoutUw2.Statistics.Left + (UWClassicLayoutUw2.Statistics.NameWidth / 2));
-        fSetText(mOStatClass, leFont, fChargenString(UWClassicLayoutUw2.Statistics.FirstClassString + UWPlayerRecordUw2.CharacterClass(lOPlayer)),
+        string lsOwnClass = UWCoopHooks.ClassShown?.Invoke(); // Co-op: a race without one of the game's classes
+
+        fSetText(mOStatClass, leFont, lsOwnClass != null ? UWText.AllCaps(lsOwnClass)
+                : fChargenString(UWClassicLayoutUw2.Statistics.FirstClassString + UWPlayerRecordUw2.CharacterClass(lOPlayer)),
             liHeader, AlignEnum.Left, UWClassicLayoutUw2.Statistics.Left);
 
         int liLevel = UWPlayerRecordUw2.CharacterLevel(lOPlayer);

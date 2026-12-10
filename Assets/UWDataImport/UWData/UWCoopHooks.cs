@@ -98,6 +98,13 @@ namespace UWDataImport.UWData
 		// What the bite adds to a blow without a weapon (UWPlayerAttack.ResolveMelee).
 		public static Func<int> UnarmedBonus;
 
+		// Levels were just gained (from, to): a race that grows by itself raises its numbers (CoopTrilkhai), before the new
+		// maxima are worked out (UWPlayerVitals).
+		public static Action<UWPlayerVitals, int, int> LevelsGained;
+
+		// The local player's class as the screens name it where the race has none of the game's classes, else null.
+		public static Func<string> ClassShown;
+
 		/// <summary>The player's swing, shot or cast began (CoopAvatar draws it on the other player's screen): 0 a slash, 1 a bash,
 		/// 2 a stab, 3 a missile launched, 4 a spell cast.</summary>
 		public static Action<int> PlayerSwing;

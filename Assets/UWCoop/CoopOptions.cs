@@ -37,6 +37,8 @@ namespace UWCoop
     //                              disc arranges them, a level's piece may be one of the extras: two more sequences, the CD's two
     //                              long tracks); it plays while the mod is on in the Mods window (/music psx and /music pc here)
     //   -psx-music-off             start with the mods' music left out (read by CoopModMusic, single player too)
+    //   -start-fire                the first game: a campfire a step or two from where a new character starts, added once
+    //                              and saved with the level (CoopStartFire; single player and the host)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start

@@ -550,6 +550,10 @@ namespace UWCoop
                     if (leStage == UWCharacterGeneration.Stage.Sex || leStage == UWCharacterGeneration.Stage.Race)
                         Debug.Log("[Coop] autostart: " + leStage + " question \"" + lOGeneration.QuestionText + "\": " + string.Join(", ", lOGeneration.Choices));
 
+                    // (The Trilkhai are asked neither a class nor a skill: fRaceCheck.)
+                    if (lOGeneration.Race == CoopRaces.Trilkhai && (leStage == UWCharacterGeneration.Stage.Class || leStage == UWCharacterGeneration.Stage.Skill))
+                        mbClassAsked = true;
+
                     if (mOOptions.Race != 0 && leStage == UWCharacterGeneration.Stage.Race)
                         fNamedShot("race", true);
 
@@ -2901,6 +2905,9 @@ namespace UWCoop
                 + "; eye raise " + UWCoopHooks.EyeRaise.ToString("F2"));
             fNamedShot("race");
 
+            if (lbTrilkhai)
+                fGrowthCheck(lbOk);
+
             // The stance: UW1 its combat mode, UW2 the game's own Fight command.
             if (CoopGame.IsUw2)
             {
@@ -2936,10 +2943,73 @@ namespace UWCoop
             fNamedShot("paperdoll");
         }
 
+        // A Trilkhai was asked for a class or a skill.
+        private static bool mbClassAsked;
+
+        // -coop-trilkhai at the portrait question: no class and no skill was asked, and the sheet is the race's first level.
+        private static void fSheetCheck(UWCharacterGeneration pOGeneration)
+        {
+            int liUnarmed = UWPlayerVitals.FirstNamedSkillNumber + (int)UWPlayerData.Skill.Unarmed;
+            bool lbOk = !mbClassAsked && pOGeneration.ClassName == CoopRaces.Name(CoopRaces.Trilkhai)
+                && pOGeneration.Strength == CoopTrilkhai.At(CoopTrilkhai.PinnacleStrength, 1)
+                && pOGeneration.Dexterity == CoopTrilkhai.At(CoopTrilkhai.PinnacleDexterity, 1)
+                && pOGeneration.Intelligence == CoopTrilkhai.At(CoopTrilkhai.PinnacleIntelligence, 1)
+                && pOGeneration.GetSkill(UWPlayerVitals.AttackSkillNumber) == CoopTrilkhai.At(CoopTrilkhai.PinnacleAttack, 1)
+                && pOGeneration.GetSkill(UWPlayerVitals.DefenceSkillNumber) == CoopTrilkhai.At(CoopTrilkhai.PinnacleDefense, 1)
+                && pOGeneration.GetSkill(liUnarmed) == CoopTrilkhai.At(CoopTrilkhai.PinnacleUnarmed, 1);
+
+            Debug.Log("[Coop] scenario: races: trilkhai sheet " + (lbOk ? "ok" : "FAILED") + ": class or skill asked " + mbClassAsked + ", shown as "
+                + pOGeneration.ClassName + "; " + pOGeneration.Strength + "/" + pOGeneration.Dexterity + "/" + pOGeneration.Intelligence + ", attack "
+                + pOGeneration.GetSkill(UWPlayerVitals.AttackSkillNumber) + ", defence " + pOGeneration.GetSkill(UWPlayerVitals.DefenceSkillNumber)
+                + ", unarmed " + pOGeneration.GetSkill(liUnarmed) + ", vitality " + pOGeneration.MaxVitality + ", mana " + pOGeneration.MaxMana);
+        }
+
+        // -coop-trilkhai in the game: experience until the level stops rising; the numbers must be the race's at that level.
+        private void fGrowthCheck(bool pbRaceOk)
+        {
+            UWPlayerVitals lOVitals = CoopGame.Vitals;
+
+            if (lOVitals == null || mOSession.Loader == null)
+            {
+                Debug.Log("[Coop] scenario: races: trilkhai growth FAILED: no character");
+
+                return;
+            }
+
+            string lsBefore = "level " + lOVitals.Level + ", " + CoopTrilkhai.Describe(lOVitals) + ", vitality " + lOVitals.MaxHP;
+            int liStill = 0;
+
+            for (int liGuard = 0; liGuard < 400 && liStill < 40; liGuard++)
+            {
+                int liLevel = lOVitals.Level;
+
+                lOVitals.ChangeExperience(1000, mOSession.Loader.CurrentLevelIndex + 1);
+                liStill = lOVitals.Level == liLevel ? liStill + 1 : 0;
+            }
+
+            int liUnarmed = UWPlayerVitals.FirstNamedSkillNumber + (int)UWPlayerData.Skill.Unarmed;
+            bool lbOk = pbRaceOk && lOVitals.Level > 1
+                && lOVitals.Strength == CoopTrilkhai.At(CoopTrilkhai.PinnacleStrength, lOVitals.Level)
+                && lOVitals.Dexterity == CoopTrilkhai.At(CoopTrilkhai.PinnacleDexterity, lOVitals.Level)
+                && lOVitals.Intelligence == CoopTrilkhai.At(CoopTrilkhai.PinnacleIntelligence, lOVitals.Level)
+                && lOVitals.GetSkillByNumber(UWPlayerVitals.AttackSkillNumber) == CoopTrilkhai.At(CoopTrilkhai.PinnacleAttack, lOVitals.Level)
+                && lOVitals.GetSkillByNumber(liUnarmed) == CoopTrilkhai.At(CoopTrilkhai.PinnacleUnarmed, lOVitals.Level);
+
+            Debug.Log("[Coop] scenario: races: trilkhai growth " + (lbOk ? "ok" : "FAILED") + ": from " + lsBefore + " to level " + lOVitals.Level + ", "
+                + CoopTrilkhai.Describe(lOVitals) + ", vitality " + lOVitals.MaxHP);
+        }
+
         // -coop-dwarf at the portrait question: the class's base values with the race's change under the dealt values,
         // and the bonus points all dealt on top (the change sums to 0, so a human of the class has the same sum).
         private static void fRaceCheck(UWCharacterGeneration pOGeneration)
         {
+            if (pOGeneration.Race == CoopRaces.Trilkhai)
+            {
+                fSheetCheck(pOGeneration);
+
+                return;
+            }
+
             UWMiscDataFiles.CharacterSkills lOSkills = typeof(UWCharacterGeneration).GetField("mOSkillData", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.GetValue(pOGeneration) as UWMiscDataFiles.CharacterSkills;
 

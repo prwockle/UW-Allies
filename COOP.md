@@ -183,8 +183,11 @@ question, Yes goes on. Everything else is the creation's as ever.
   CHARHEAD, second game GHED and CHARHEAD, repeats met once), their paperdoll the front of the goblin figure (no body to choose). Their first-person hands are the
   human's with the skin tones turned green of the same lightness (`CoopRaceHands`; the first game's pictures through the weapon palette, the second game's through
   its weapon colour map).
-- **Trilkhai** (the second game's leopard people, "Trilkhun" in its object names; in the first game from the second game's files): strength +4, dexterity +4,
-  intelligence -5, +4 vitality. They walk on all fours (the figure is the cat, so the eye is low, `CoopEye`), wear no armour and no weapon or shield in a hand, and
+- **Trilkhai** (the second game's leopard people, "Trilkhun" in its object names; in the first game from the second game's files): no class and no skill
+  questions (`CoopTrilkhai`; per user 2026-12-10). Their sheet comes from the second game's own Trilkhun (creature 0x57: dexterity 25, intelligence 10,
+  attack 9, defence 14, claws 12 = Unarmed; it has no strength, 24 is chosen here). A new one has half of each (strength 12, dexterity 13, intelligence 5,
+  attack 5, defence 7, unarmed 6) and gains an even share at every level, all of it at level 16; shrines add on top (the second game's trainers are people,
+  whom a Trilkhai cannot ask). The screens show "Trilkhai" where the class stands. +4 vitality. They walk on all fours (the figure is the cat, so the eye is low, `CoopEye`), wear no armour and no weapon or shield in a hand, and
   the conversations refuse them ("Trilkhai can't talk to NPCs."; a creature that comes to talk is not let). They run 20 % faster (the original's 16-bit products
   keep the factor below 1.24) and jump 35 % harder (`UWCoopHooks.SpeedFactor`, `JumpFactor`). Their one weapon is the bite: a blow without a weapon with +4 on the
   fist's damage (`UnarmedBonus`), and no hand in the first-person view. The appearance screen leaves them only the colours and the size: no figure, face (the
@@ -292,6 +295,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-tether SQUARES` | with `-coop-follow glued`: how far the host may be before the pull (default 8) |
 | `-coop-nosolid` | the players walk through each other |
 | `-psx-music-off` | start with the PSX Content Injector's music left out (`/music psx` brings it back); works in single player too |
+| `-start-fire` | first game: a campfire a step or two from where a new character starts, added once and saved with the level (single player and host) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
 | `-coop-lookkey KEY` | opens the appearance screen (default L) |
 | `-coop-game uw1\|uw2` | switch this copy to that game at the start (both players must play the same one) |
@@ -393,8 +397,8 @@ stream over the game's connection, a positional speaker at the other player, an 
 ## Launcher
 
 `Tools/CoopLauncher/Launcher.cs` is a one-window launcher: tab 1 picks the game, tab 2 single player, host or join, and
-Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, voice,
-following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
+Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, the
+campfire at the first game's start, voice, following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
 pictures, read at run time from the player's extracted game files, so the program carries nothing of the game. It builds
 with the C# compiler that ships with Windows (`UWCoop\tools\make_launcher.ps1`, which also puts a shortcut with the GOG
 icon in the UWCoop folder) and starts the built player from `build\play\host` (also single player) or
@@ -571,6 +575,7 @@ the guest's look with that portrait; both games). `dwarf` (the client answers th
 mountainman on the left page; in the game it logs its view and that the paperdoll shows the figure, shot
 `client_paperdoll.png`; it stands 2 squares east and both face each other: the host must draw it as the mountainman
 and shoots it; both games). `races` (the host answers Goblin, the client Trilkhai, each after the warning (shots `_warning`, `_race`, `_creation`);
+the Trilkhai's creation asks neither class nor skill, and in the game it is given experience up to level 16 and must have the creature's numbers;
 in the game the rules are checked and logged - armour, weapon, speed, jump, bite, talk, the figures and faces offered - and the fight stance shot
 as `_hands.png`: green hands for the goblin, none for the Trilkhai; both games). `ps1` (as `portraits` with the disc: the last face and the last body are the
 disc's; the host must draw them) and `ps1music` (the host renders the disc's nine pieces and the extras; the files are looked at afterwards) need the disc.
