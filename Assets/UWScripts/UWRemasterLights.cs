@@ -79,6 +79,11 @@ public sealed class UWRemasterLights : IUWRemasterFeature
     // lights are built anew.
     public static int ObjectsAdded;
     private int miBuiltObjectsAdded;
+    private int miBuiltTrueDark; // Co-op: UWTrueDark.Version
+
+    // Co-op: the things whose lights were built. A level built anew under the same number (the host's when the other
+    // player joins) lost the lights on its things: candles, torches, campfires stood dark.
+    private GameObject mOBuiltThings;
 
     private bool mbBuilt;
 
@@ -109,7 +114,9 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         if (!mbBuilt || miBuiltLevel != mOLevelLoader.CurrentLevelIndex
             || miBuiltParticleState != fGetParticleState(lOSettings) || miBuiltTone != UWUserSettings.LightTone
             || miBuiltWarmth != UWWarmLight.Version
-            || miBuiltObjectsAdded != ObjectsAdded) // Co-op:
+            || miBuiltObjectsAdded != ObjectsAdded // Co-op:
+            || miBuiltTrueDark != UWTrueDark.Version // Co-op: the switch
+            || !ReferenceEquals(mOBuiltThings, mOLevelLoader.ObjectRoot)) // Co-op:
         {
             fClear();
             fBuild(lOSettings);
@@ -182,7 +189,8 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         int liObjects = fAddObjectLights(pOSettings);
         int liLava = pOSettings.RemasterLavaLights ? fAddLavaLights(pOSettings) : 0;
-        int liFireplaces = fAddFireplaceLights(pOSettings); // Co-op:
+        int liFireplaces = UWTrueDark.On ? fAddFireplaceLights(pOSettings) : 0; // Co-op: True Dark
+        fAddWallTorchLights(pOSettings); // Co-op: True Dark
 
         // Dust in front of the player's eye, visible only in the light.
         Camera lOCamera = Camera.main;
@@ -200,6 +208,8 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         miBuiltTone = UWUserSettings.LightTone;
         miBuiltWarmth = UWWarmLight.Version;
         miBuiltObjectsAdded = ObjectsAdded; // Co-op:
+        miBuiltTrueDark = UWTrueDark.Version; // Co-op:
+        mOBuiltThings = mOLevelLoader.ObjectRoot; // Co-op:
         mbBuilt = true;
 
         fRefreshPlayerLight();
@@ -239,6 +249,27 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         fCreateLight(mOHost.transform, pOAt, FireplaceTiles, pOFire.Brightness * FireplaceShare * pOSettings.RemasterLightBrightness,
             fGetLightColour(CampfireObjectId), pOFire.Flicker * pOSettings.RemasterFireFlicker, pOFire.Shadows,
             pOSettings.RemasterFireJitter * 0.5f, null, 0f);
+    }
+
+    // Co-op: True Dark's wall torches (UWWallTorches) burn like a torch, without shadows (there are many).
+    private void fAddWallTorchLights(UnderworldRevisited.UWSettings pOSettings)
+    {
+        UWLightSourceTable.Row lOTorch;
+
+        if (!UWLightSourceTable.TryGet(UWObjectIds.Torch, out lOTorch))
+            return;
+
+        float lfGlow = lOTorch.Glow * pOSettings.RemasterSpriteGlow;
+
+        foreach (UWWallTorches.Torch lOWall in UWWallTorches.For(mOLevelLoader))
+        {
+            mOGlowingRenderers.AddRange(lOWall.Renderers);
+            UWLightFlicker.SetGlowThreshold(lOWall.Renderers, lOTorch.GlowThreshold, ref mOBlock);
+
+            fCreateLight(mOHost.transform, lOWall.Light, lOTorch.Tiles, lOTorch.Brightness * pOSettings.RemasterLightBrightness,
+                fGetLightColour(UWObjectIds.Torch), lOTorch.Flicker * pOSettings.RemasterFireFlicker * 0.5f, false, 0f,
+                lOWall.Renderers, lfGlow);
+        }
     }
 
     private int fAddObjectLights(UnderworldRevisited.UWSettings pOSettings)

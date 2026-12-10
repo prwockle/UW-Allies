@@ -1,6 +1,6 @@
 # Mods beside the co-op
 
-Three small mods live in this fork next to the co-op (`COOP.md`). Neither needs the co-op; each has its own folder and a
+Four small mods live in this fork next to the co-op (`COOP.md`). None needs the co-op; each has its own folder and a
 few marked lines in the port's files.
 
 ## Warm light (`Assets/WarmLight`)
@@ -62,6 +62,30 @@ Touch points (lines start with `Combat music mod:`):
    dropped, the weapon counted as put away, a fight theme still playing giving way (about 12 lines).
 2. `UWMusicSelector.cs` and `UWMusicSelectorUw2.cs`: `IsFightTheme` adds the victory (and the first game's fleeing) theme.
 3. `UWSetupMenu.Pages.cs` `fBuildSoundPage`: the switch and its hint; `UWTextEnglish.Setup.cs`: their texts.
+
+## True Dark (`Assets/TrueDark`)
+
+On by default; **True Dark** in the effects window (Graphics, Remastered effects...) or the launcher's Mods page
+switches it off, and the light and the dungeon are the classic games' again. Kept in `true-dark.json` in the user folder.
+While it is on:
+
+- The viewer's **Ambient light** counts up to 50 % only (it can go lower). In the original look the second game's minimum
+  light (`DL.DAT`, up to 4) is drawn as 2 at most. The rules (automap exploration, view distance) read the game's own
+  levels either way.
+- **Wall torches** where people live (`UWWallTorches`): on straight walls within five squares of a person's home square or
+  of furniture, at least four squares apart, none by a door, switch, writing, picture, fireplace or another light. The
+  picture is the game's own lit torch; it is seen and gives light, nothing to take or look at, nothing saved. Remastered
+  lights them as torches without shadows; the original look as a light of level 3, with its light sources on.
+- The second game's painted **fireplaces** give light, and a **campfire** burns near the start of the first game
+  (`UWCoop/CoopStartFire.cs`; that one is a thing of the level and stays in a game saved with it).
+
+Touch points (lines start with `Co-op:` or name True Dark):
+
+1. `UWLighting.cs` and `UWLevelLoader.cs`: `UWTrueDark.Ambient` for the viewer's ambient light, the capped minimum, built
+   again on a switch.
+2. `UWRemasterLights.cs` and `UWPaletteEffects.cs`: the torches' and fireplaces' light.
+3. `UWLevelLoader.cs` (`CreatePictureGroup`, `SpawnPicture`) and `Build/UWObjectSpawner.cs` (`SpawnPicture`).
+4. `UWEffectsScreen.cs`: the row; `UWTextEnglish.Effects.cs`: its label.
 
 ## Settings baked into the build (`Assets/StreamingAssets/CoopDefaults`)
 

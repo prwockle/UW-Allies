@@ -23,6 +23,10 @@ namespace UWCoop
         private bool mbAutoStarted;
         private float mfNextAutoTry;
         private float mfNextSkip;
+        private int miTaps;
+        private float mfFirstTap;
+        private bool mbMenuShot;
+        private bool mbMenuIntro;
         private int miAutoTries;
 
         private bool mbSaid;
@@ -462,6 +466,19 @@ namespace UWCoop
             {
                 if (Time.unscaledTime >= mfNextSkip)
                 {
+                    // First as a player does it, a key tapped, quickly again and again; the game's own skipping if that
+                    // does not get through.
+                    if (miTaps < 12)
+                    {
+                        if (miTaps++ == 0)
+                            mfFirstTap = Time.unscaledTime;
+
+                        mfNextSkip = Time.unscaledTime + 0.25f;
+                        fTapSpace(lOIntro);
+
+                        return;
+                    }
+
                     mfNextSkip = Time.unscaledTime + 1f;
 
                     MethodInfo lOFinish = typeof(UWIntroPlayer).GetMethod("fFinish", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -480,6 +497,37 @@ namespace UWCoop
                 return;
 
             mfNextAutoTry = Time.unscaledTime + 1.5f;
+
+            // The main menu once, before anything is chosen on it.
+            if (!mbMenuShot)
+            {
+                if (miTaps > 0)
+                    Debug.Log("[Coop] autostart: main menu " + (Time.unscaledTime - mfFirstTap).ToString("F1") + " s after the first tap, "
+                        + miTaps + " taps");
+
+                mbMenuShot = true;
+                fNamedShot("mainmenu");
+
+                return;
+            }
+
+            // Then its Introduction, to be tapped away like the opening (above); then the menu again.
+            if (!mbMenuIntro)
+            {
+                mbMenuIntro = true;
+                miTaps = 0;
+                UWMainMenu lOShown = FindFirstObjectByType<UWMainMenu>();
+
+                if (lOShown != null)
+                {
+                    Debug.Log("[Coop] autostart: the menu's Introduction");
+                    typeof(UWMainMenu).GetMethod("fPlayCutscene", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(lOShown, new object[] { 0 });
+                }
+
+                mbMenuShot = false;
+
+                return;
+            }
 
             try
             {
@@ -2721,6 +2769,30 @@ namespace UWCoop
                     + Time.timeScale.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ", held " + UWGameClock.IsHeld);
                 UWGameClock.Release(UWGameClock.OptionsHold);
             }
+        }
+
+        // A tap of the space bar, put to the input system as a keyboard's; it is let go the next time.
+        private static void fTapSpace(UWIntroPlayer pOIntro)
+        {
+            UnityEngine.InputSystem.Keyboard lOKeys = UnityEngine.InputSystem.Keyboard.current
+                ?? UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            Debug.Log("[Coop] autostart: tapping a key at a video");
+            pOIntro.StartCoroutine(fTap(lOKeys));
+        }
+
+        private static System.Collections.IEnumerator fTap(UnityEngine.InputSystem.Keyboard pOKeys)
+        {
+            yield return null;
+
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(pOKeys,
+                new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Space));
+
+            yield return null;
+            yield return null;
+
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(pOKeys, new UnityEngine.InputSystem.LowLevel.KeyboardState());
         }
 
         // A shot next to -coop-shot's, PATH_<suffix>.png; pbNow: without a window drawn at once (CoopShot).

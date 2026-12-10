@@ -1061,6 +1061,28 @@ namespace UnderworldRevisited.Build
                 || lOTile.TileType == UWTile.TileTypeEnum.slope_w);
         }
 
+        // Co-op: a thing's picture on its own, facing the camera as things do (True Dark's wall torches). Nothing to
+        // look at or take, and it casts no shadow.
+        public GameObject SpawnPicture(UWTexture pOTexture, Vector3 pOAt, Transform pOParent)
+        {
+            if (!fResolve(pOTexture, true, out UWTextureRef lOResolved))
+                return null;
+
+            GameObject lOObject = new GameObject("Picture");
+
+            lOObject.layer = SpriteLayer;
+            lOObject.transform.SetParent(pOParent, false);
+            lOObject.transform.position = pOAt;
+            lOObject.AddComponent<MeshFilter>().sharedMesh = fGetQuad(pOTexture, lOResolved, true);
+
+            MeshRenderer lORenderer = lOObject.AddComponent<MeshRenderer>();
+
+            lORenderer.sharedMaterial = lOResolved.Material;
+            lORenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            return lOObject;
+        }
+
         private void fSpawnBillboard(int xPos, int zPos, UWObject pOObject, Transform pOParent)
         {
             UWTexture lOTexture = pOObject.Texture;

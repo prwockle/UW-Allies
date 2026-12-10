@@ -4,7 +4,7 @@ using UWDataImport.UWData;
 
 namespace UWCoop
 {
-    // A CAMPFIRE AT THE START of the first game (-start-fire; the launcher's "Campfire at the start"; per user 2026-12-10:
+    // A CAMPFIRE AT THE START of the first game, part of True Dark (UWTrueDark; per user 2026-12-10:
     // a new character stands in almost pitch darkness). The game's own campfire (object 298, a light source in the
     // Remastered and Palette colours looks) goes on an open square a few steps from where a new character appears, in
     // view: the way ahead falls to flat floor three squares on. It is part of the level from then on and is saved with it. Single player and the co-op host; the client has the
@@ -32,9 +32,7 @@ namespace UWCoop
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            string[] lsArguments = Environment.GetCommandLineArgs();
-
-            if (Array.IndexOf(lsArguments, "-start-fire") < 0 || Array.IndexOf(lsArguments, "-coop-join") >= 0)
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-coop-join") >= 0)
                 return;
 
             GameObject lOHost = new GameObject("CoopStartFire");
@@ -45,7 +43,7 @@ namespace UWCoop
 
         private void Update()
         {
-            if (!CoopGame.IsPlaying(out UWLevelLoader lOLoader) || CoopGame.IsUw2 || lOLoader.CurrentLevelIndex != 0)
+            if (!UWTrueDark.On || !CoopGame.IsPlaying(out UWLevelLoader lOLoader) || CoopGame.IsUw2 || lOLoader.CurrentLevelIndex != 0)
                 return;
 
             // Once for each time the first level is built (a new game, a loaded one, a return from below).

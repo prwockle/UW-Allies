@@ -340,7 +340,7 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     public int LightLevel
     {
-        get { return fLight.Level(!fMinimumAsAmbient); }
+        get { return fMinimumCapped ? Mathf.Max(fLight.Level(false), UWTrueDark.MinimumCap) : fLight.Level(!fMinimumAsAmbient); } // Co-op:
     }
 
     /// <summary>
@@ -362,11 +362,19 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     private int fBrightness()
     {
-        return fLight.Brightness(!fMinimumAsAmbient);
+        // Co-op: True Dark.
+        return fMinimumCapped ? Mathf.Max(fLight.Brightness(false), UWTrueDark.MinimumCap) : fLight.Brightness(!fMinimumAsAmbient);
     }
 
     /// <summary>Whether the level's minimum light is drawn as ambient light (Remastered) rather than as the player's
     /// light (mfMinimumAmbientPerLevel).</summary>
+    // Co-op: True Dark draws the place's minimum light lower where it is the player's light (the original look); the
+    // rules (GameLightLevel) keep the game's own.
+    private bool fMinimumCapped => !fMinimumAsAmbient && UWTrueDark.On && !fLight.FullBrightness
+        && fLight.LevelMinimum > UWTrueDark.MinimumCap;
+
+    private int miAppliedTrueDark;
+
     private bool fMinimumAsAmbient => mfMinimumAmbientPerLevel > 0f
         && UWRenderPathHost.Mode == UnderworldRevisited.UWSettings.RenderModeEnum.Remastered;
 
@@ -539,7 +547,8 @@ public class UWLighting : MonoBehaviour
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         // The viewer's ambient light scales it (UWUserSettings.AmbientLight, with the materials' floor,
         // UWLevelLoader.RefreshAmbientFloor).
-        mfAppliedAmbient = UWUserSettings.AmbientLight;
+        mfAppliedAmbient = UWTrueDark.Ambient; // Co-op: capped by True Dark
+        miAppliedTrueDark = UWTrueDark.Version; // Co-op:
         RenderSettings.ambientLight = mOAmbientColor * mfAppliedAmbient;
 
         // The second game's minimum light, even all through in Remastered (mfMinimumAmbientPerLevel).
@@ -682,7 +691,7 @@ public class UWLighting : MonoBehaviour
         if (liBrightness <= 0)
         {
             // The unlit level is Palette colours' ambient light, so the viewer's factor scales it too.
-            mfBaseIntensity *= DarkLevelShare * Mathf.Max(0f, UWUserSettings.AmbientLight);
+            mfBaseIntensity *= DarkLevelShare * Mathf.Max(0f, UWTrueDark.Ambient); // Co-op:
             mOPlayerLight.range *= DarkLevelReach;
         }
 
@@ -761,7 +770,8 @@ public class UWLighting : MonoBehaviour
         fRefreshOnRemasterChange();
 
         // THE VIEWER'S AMBIENT LIGHT AND LIGHT COLOUR (effects window) take effect while it is moved.
-        if (!fLight.FullBrightness && !Mathf.Approximately(mfAppliedAmbient, UWUserSettings.AmbientLight))
+        if (!fLight.FullBrightness && (!Mathf.Approximately(mfAppliedAmbient, UWTrueDark.Ambient)
+            || miAppliedTrueDark != UWTrueDark.Version)) // Co-op: True Dark switched
         {
             fApplyEnvironment();
 

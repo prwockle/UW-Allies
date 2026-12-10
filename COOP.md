@@ -178,6 +178,13 @@ keys light an answer (its words in gold) and **Done**, at the right page's lower
 portrait page and the race warning (Yes lit at first; Y and N still answer at once). The manual dealing keeps its own Done among its answers, whose plus and
 minus act at once. **Back** at the lower right is on every page; on the first it goes to the main menu. Co-op launches only, as the rest of these pages.
 
+## Quit, and tapping the videos away
+
+Per user 2026-12-10, in every launch (co-op or not). The main menu of both games has **Quit** under its buttons, in the game's
+font (the close button of the window is out of reach in fullscreen). A key or a click ends the title, the introduction and the
+acknowledgements at once; the menu ignores clicks for 0.4 seconds after, so a tap too many presses nothing. The other
+cutscenes (dreams, the ending, deaths) keep the original's rules.
+
 ## Goblins and Trilkhai
 
 Per user 2026-12-08 ("NEW RACES: 1. Goblin ... 2. Trilkhai"); `CoopRaces`, `CoopRaceHands`. The race question has four answers; the goblin and the
@@ -304,7 +311,6 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-tether SQUARES` | with `-coop-follow glued`: how far the host may be before the pull (default 8) |
 | `-coop-nosolid` | the players walk through each other |
 | `-psx-music-off` | start with the PSX Content Injector's music left out (`/music psx` brings it back); works in single player too |
-| `-start-fire` | first game: a campfire a step or two from where a new character starts, added once and saved with the level (single player and host) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
 | `-coop-lookkey KEY` | opens the appearance screen (default L) |
 | `-coop-vanitykey KEY` | the vanity camera (default Backslash) |
@@ -407,8 +413,8 @@ stream over the game's connection, a positional speaker at the other player, an 
 ## Launcher
 
 `Tools/CoopLauncher/Launcher.cs` is a one-window launcher: tab 1 picks the game, tab 2 single player, host or join, and
-Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, the
-campfire at the first game's start, voice, following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
+Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, True
+Dark, voice, following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
 pictures, read at run time from the player's extracted game files, so the program carries nothing of the game. It builds
 with the C# compiler that ships with Windows (`UWCoop\tools\make_launcher.ps1`, which also puts a shortcut with the GOG
 icon in the UWCoop folder) and starts the built player from `build\play\host` (also single player) or
@@ -548,10 +554,18 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    single player too.
 39. "Loading..." after the creation in the game's font: `UWBusyLine.cs` draws it with the creation's font once the data is read (about 40 lines).
 40. The creation's Done: both creation screens (`ShowDone`, `DoneTakesInput`, a click lights instead of choosing, about 80 lines each).
+41. The main menu's Quit (`CoopQuitButton`): `UWMainMenu.cs` (made, shown, hovered, clicked, about 45 lines).
+42. The videos tapped away: `UWIntroPlayer.cs` (`fIsOpeningVideo`, `LastSkipTime`, about 20 lines); `UWMainMenu.cs` waits 0.4 s.
+43. Lights after a rebuild (2026-12-10): the host builds its level anew when it sends the world to the other player, and the
+   lights on things (candles, torches, campfires, orbs) were not made again, so they stood dark. `UWRemasterLights.cs` builds
+   its lights again when `UWLevelLoader.ObjectRoot` changes (about 6 lines).
 
-The mods beside the co-op (the warm light, the game font menus) have their own touch points, in `MODS.md`.
+The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music) have their own touch points, in `MODS.md`.
 
 ## Testing
+
+Every unattended start also taps a key at whatever videos play, photographs the main menu (`_mainmenu.png`), starts its
+Introduction and taps that away too; the log says how long it took.
 
 `tools/run_pair.ps1` (in the project folder beside this repo) runs two windows on one PC, unattended (`-Uw2` plays
 the second game; every scenario `run_all.ps1` runs has a second-game form, and three are the second game's own:

@@ -206,6 +206,15 @@ public class UWIntroPlayer : MonoBehaviour
 
     public bool IsPlaying => mOPlayback != null;
 
+    // Co-op: when a video was last skipped - the main menu ignores clicks for a moment, so tapping through does not
+    // press the button that comes up under the pointer.
+    public static float LastSkipTime { get; private set; } = -1f;
+
+    // Co-op: a cutscene (not a logo, not the victory screens) that comes before play: the title, the introduction - the
+    // second game's has two parts - and the acknowledgements.
+    private bool fIsOpeningVideo => (mORunner != null || mORunnerUw2 != null) && !mbShowingVictory
+        && (miCutscene == 0 || miCutscene == 9 || miCutscene == 0xA || (miCutscene == 1 && fIsUw2));
+
     /// <summary>The frame a sequence last ended in (fFinish).</summary>
     private int miFinishFrame = -1;
 
@@ -311,6 +320,19 @@ public class UWIntroPlayer : MonoBehaviour
 
         if (IsPlaying)
             mOView.HideSubtitleWhenDue();
+
+        // Co-op (per user 2026-12-10): a click or a key ENDS an opening video at once - title, introduction,
+        // acknowledgements. The original's rules (clicks dropped before a fade-in, a quarter second apart, some only
+        // skipping part of a video) made tapping through them take seconds. Other cutscenes keep them.
+        if (IsPlaying && fIsOpeningVideo && Time.frameCount != miPlayStartFrame
+            && ((UWPointer.HasMouse && (UWPointer.LeftPressed || UWPointer.RightPressed)) || WasSkipPressed()))
+        {
+            UWBack.Takes(UWBackOwner.Cutscene); // an Escape that skipped must not open a menu too
+            LastSkipTime = Time.unscaledTime;
+            fFinish();
+
+            return;
+        }
 
         // THE CLICK IS COLLECTED HERE, not in the coroutine. wasPressedThisFrame
         // only holds for one frame, and the wait steps of the sequence do not necessarily

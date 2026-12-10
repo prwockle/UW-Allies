@@ -2153,6 +2153,33 @@ public class UWLevelLoader : MonoBehaviour, IUWTickLoop
         UWGameSession.Current?.Terrain.InvalidateBand();
     }
 
+    // Co-op: the holder of the level's things; a new one every time they are built (UWRemasterLights, UWWallTorches).
+    public GameObject ObjectRoot => mOObjectRoot;
+
+    // Co-op: True Dark's wall torches (UWWallTorches) are pictures of the game's own hung in the level: seen only, no
+    // thing of the world. The group goes with the level's things.
+    public GameObject CreatePictureGroup(string psName)
+    {
+        if (mOObjectRoot == null)
+            return null;
+
+        GameObject lOGroup = new GameObject(psName);
+
+        lOGroup.transform.SetParent(mOObjectRoot.transform, false);
+
+        return lOGroup;
+    }
+
+    // Co-op:
+    public GameObject SpawnPicture(UWTexture pOTexture, Vector3 pOAt, Transform pOParent)
+    {
+        GameObject lOPicture = fGetRuntimeSpawner().SpawnPicture(pOTexture, pOAt, pOParent);
+
+        fApplyRenderModeTo(lOPicture);
+
+        return lOPicture;
+    }
+
     private UWObjectSpawner mORuntimeSpawner;
 
     /// <summary>
@@ -3756,7 +3783,8 @@ public class UWLevelLoader : MonoBehaviour, IUWTickLoop
 
     private static float fGetAmbientFloor()
     {
-        return (UWSettings.Instance != null ? UWSettings.Instance.AmbientFloor : 0.08f) * Mathf.Max(0f, UWUserSettings.AmbientLight);
+        // Co-op: UWTrueDark.Ambient - the viewer's, capped while True Dark is on.
+        return (UWSettings.Instance != null ? UWSettings.Instance.AmbientFloor : 0.08f) * Mathf.Max(0f, UWTrueDark.Ambient);
     }
 
     /// <summary>The materials' base brightness anew, after the viewer's ambient light changed

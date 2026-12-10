@@ -372,6 +372,19 @@ public class UWMainMenu : MonoBehaviour
     /// (UWPicturePack, Languages/&lt;code&gt;/pictures) - until 2026-11-08 they showed only after a restart.</summary>
     private int miLanguageVersion = -1;
 
+    // Co-op: the main menu's Quit (UWCoop.CoopQuitButton), under the buttons; its place in each game, in the original's pixels.
+    private readonly UWCoop.CoopQuitButton mOQuit = new UWCoop.CoopQuitButton();
+
+    private const int QuitTop = 181;
+
+    private const int QuitTopUw2 = 173;
+
+    // Co-op:
+    private void fDrawQuit(bool pbLit)
+    {
+        mOQuit.Draw(mOData, IsUw2Menu, pbLit, mOSelectedColour, mOUnselectedColour);
+    }
+
     private void fRefreshColours()
     {
         // The screen-only picture came with the colour help of its start (no data to build it anew).
@@ -402,6 +415,8 @@ public class UWMainMenu : MonoBehaviour
 
             fSetButton(liAt, liAt == miHover);
         }
+
+        fDrawQuit(!IsUw2Menu && miHover == ButtonCount); // Co-op:
 
         if (meMode == Mode.SaveList)
         {
@@ -895,6 +910,9 @@ public class UWMainMenu : MonoBehaviour
             mOButtons[liAt].gameObject.SetActive(liAt < ShownButtons);
         }
 
+        mOQuit.Show(true); // Co-op:
+        fDrawQuit(false);
+
         foreach (RawImage lOLabel in mOSaveLabels)
             lOLabel.gameObject.SetActive(false);
 
@@ -936,6 +954,10 @@ public class UWMainMenu : MonoBehaviour
             if (lORect.width > 0f)
                 mOPadRects.Add(lORect);
         }
+
+        // Co-op: Quit after the buttons.
+        if (meMode == Mode.Buttons && UWScreenUi.ScreenRectOf(mOQuit.Area).width > 0f)
+            mOPadRects.Add(UWScreenUi.ScreenRectOf(mOQuit.Area));
 
         // The switch line after the buttons (shown with them only).
         Rect lOSwitch = meMode == Mode.Buttons && mOSwitchShown != null ? UWScreenUi.ScreenRectOf(mOSwitchShown) : Rect.zero;
@@ -1068,19 +1090,29 @@ public class UWMainMenu : MonoBehaviour
             }
         }
 
+        // Co-op: Quit counts as the place after the four.
+        if (liHover < 0 && mOQuit.IsOver)
+            liHover = ButtonCount;
+
         if (liHover != miHover)
         {
             miHover = liHover;
 
             for (int liAt = 0; liAt < ButtonCount; liAt++)
                 fSetButton(liAt, liAt == miHover);
+
+            fDrawQuit(miHover == ButtonCount); // Co-op:
         }
 
-        if (miHover < 0 || !UWScreenUi.WasLeftClicked())
+        if (miHover < 0 || !UWScreenUi.WasLeftClicked() || Time.unscaledTime - UWIntroPlayer.LastSkipTime < 0.4f) // Co-op: the time
             return;
 
         switch (miHover)
         {
+            case ButtonCount: // Co-op:
+                UWCoop.CoopQuitButton.Quit();
+                break;
+
             case IntroductionButton:
                 fPlayCutscene(IntroductionCutscene);
                 break;
@@ -1130,6 +1162,7 @@ public class UWMainMenu : MonoBehaviour
             return;
 
         meMode = Mode.CharacterCreation;
+        mOQuit.Show(false); // Co-op:
         mOCharacterCreation.Show();
 
         if (!mOCharacterCreation.IsOpen)
@@ -1151,6 +1184,7 @@ public class UWMainMenu : MonoBehaviour
         }
 
         meMode = Mode.CharacterCreation;
+        mOQuit.Show(false); // Co-op:
         mOCharacterCreationUw2.Show();
 
         if (!mOCharacterCreationUw2.IsOpen)
@@ -1165,11 +1199,17 @@ public class UWMainMenu : MonoBehaviour
     {
         fStepByPad(mOButtons, miUw2Shown);
 
-        int liChosen = fUw2Input(miUw2Shown, fUw2ButtonAt, false, out bool _);
+        int liChosen = fUw2Input(miUw2Shown + 1, fUw2ButtonAt, false, out bool _); // Co-op: one more, Quit, after the buttons
+
+        if (Time.unscaledTime - UWIntroPlayer.LastSkipTime < 0.4f) // Co-op: a tap too many from skipping a video
+            liChosen = -1;
 
         fLightUw2Buttons();
 
-        if (liChosen == CreateCharacterButton)
+        // Co-op: first - without a save its place is the number of the button that is not shown.
+        if (liChosen == miUw2Shown)
+            UWCoop.CoopQuitButton.Quit();
+        else if (liChosen == CreateCharacterButton)
             fOpenCharacterCreationUw2();
         else if (liChosen == JourneyOnwardButton)
             fShowUw2SaveList();
@@ -1216,7 +1256,9 @@ public class UWMainMenu : MonoBehaviour
     private void fLightUw2Buttons()
     {
         for (int liAt = 0; liAt < ButtonCount; liAt++)
-            fSetButton(liAt, liAt == miUw2Lit);
+            fSetButton(liAt, liAt == miUw2Lit && liAt < miUw2Shown); // Co-op:
+
+        fDrawQuit(miUw2Lit == miUw2Shown); // Co-op:
     }
 
     private int fUw2ButtonAt()
@@ -1227,7 +1269,7 @@ public class UWMainMenu : MonoBehaviour
                 return liAt;
         }
 
-        return -1;
+        return mOQuit.IsOver ? miUw2Shown : -1; // Co-op:
     }
 
     private int fUw2SaveAt()
@@ -1315,6 +1357,7 @@ public class UWMainMenu : MonoBehaviour
     private void fShowUw2SaveList()
     {
         meMode = Mode.SaveList;
+        mOQuit.Show(false); // Co-op:
         fShowSwitch(false);
         mbButtonPress = false;
         miUw2Lit = 0;
@@ -1436,6 +1479,7 @@ public class UWMainMenu : MonoBehaviour
     private void fShowSaveList()
     {
         meMode = Mode.SaveList;
+        mOQuit.Show(false); // Co-op:
         fShowSwitch(false);
         miHover = -1;
 
@@ -1555,6 +1599,8 @@ public class UWMainMenu : MonoBehaviour
             mOButtonCaptions[liAt] = UWUiKit.CreateRawImageAt(mOButtons[liAt].transform, "Caption", 0, 0);
             mOButtonCaptions[liAt].raycastTarget = false;
         }
+
+        mOQuit.Create(mOFrame, IsUw2Menu ? QuitTopUw2 : QuitTop); // Co-op:
 
         for (int liSlot = 0; liSlot < UWSavegameSlots.SlotCount; liSlot++)
         {

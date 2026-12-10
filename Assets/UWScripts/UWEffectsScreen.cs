@@ -139,6 +139,8 @@ public sealed class UWEffectsScreen
         mORows[mORows.Count - 1].RemasteredOnly = true;
         // Warm light mod (Assets/WarmLight): its warmth, in Remastered and Palette colours alike; kept in its own file.
         fAddRow("effects.light_warmth", KindEnum.Slider, 0f, 1f, v => UWWarmLight.Warmth, (v, f) => UWWarmLight.Warmth = f);
+        // True Dark mod (Assets/TrueDark): its switch, in every look; kept in its own file.
+        fAddRow("effects.true_dark", KindEnum.Toggle, 0f, 1f, v => UWTrueDark.On ? 1f : 0f, (v, f) => UWTrueDark.On = f >= 0.5f);
 
         mOPage = fBuildPage();
         miPageLanguage = UWText.LanguageVersion;

@@ -184,7 +184,10 @@ public sealed class UWPaletteEffects
     private const float SourceInterval = 0.5f;
 
     /// <summary>Co-op: a painted fireplace's light level, between a candle's (1) and a torch's (2); a campfire is 3.</summary>
-    private const float FireplaceLightLevel = 1.5f;
+    private const float FireplaceLightLevel = 2.5f;
+
+    // Co-op: a wall torch of True Dark.
+    private const float WallTorchLightLevel = 3f;
 
     private readonly UWPaletteLightMap mOLightMap = new UWPaletteLightMap();
 
@@ -228,7 +231,7 @@ public sealed class UWPaletteEffects
         fUpdateGrimeTint();
         fUpdateRelief();
 
-        fUpdateLights(UWUserSettings.PaletteLightSources);
+        fUpdateLights(UWUserSettings.PaletteLightSources || UWTrueDark.On); // Co-op: True Dark's torches light
         fUpdateShadows(Mathf.Clamp(UWUserSettings.PaletteGroundShadows, 0f, MaxGroundShadows));
         fUpdateGlow(UWUserSettings.PaletteGlow);
     }
@@ -586,8 +589,19 @@ public sealed class UWPaletteEffects
                 liSignature = (liSignature * 31) + Mathf.RoundToInt(lOAt.x) + (Mathf.RoundToInt(lOAt.z) * 7919) + lOEntity.ObjectData.ID;
         }
 
-        // Co-op: the second game's painted fireplaces, faint and flickering (CoopFireplaces).
-        foreach (Vector3 lOAt in UWCoop.CoopFireplaces.Find(pOLoader))
+        // Co-op: True Dark's wall torches, steady (they are many).
+        foreach (UWWallTorches.Torch lOWall in UWWallTorches.For(pOLoader))
+        {
+            mOSources.Add(new UWPaletteLightMap.Source { X = lOWall.Light.x / UWWorldScale.TileSize,
+                Y = lOWall.Light.z / UWWorldScale.TileSize, LightLevel = WallTorchLightLevel });
+            mOSourceFollow.Add(null);
+            mOSourceBase.Add(WallTorchLightLevel);
+            mOSourcePhase.Add(0f);
+            liSignature = (liSignature * 31) + Mathf.RoundToInt(lOWall.Light.x) + (Mathf.RoundToInt(lOWall.Light.z) * 7919);
+        }
+
+        // Co-op: the second game's painted fireplaces, faint and flickering (CoopFireplaces), with True Dark.
+        foreach (Vector3 lOAt in UWTrueDark.On ? UWCoop.CoopFireplaces.Find(pOLoader) : new System.Collections.Generic.List<Vector3>())
         {
             mOSources.Add(new UWPaletteLightMap.Source { X = lOAt.x / UWWorldScale.TileSize, Y = lOAt.z / UWWorldScale.TileSize,
                 LightLevel = FireplaceLightLevel, Changing = true });

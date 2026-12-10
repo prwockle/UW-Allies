@@ -163,7 +163,6 @@ public sealed class Settings
     public bool Ps1Faces = true;
     public bool Ps1Music = false;
     public string Ps1Path = "";
-    public bool StartFire = true;
     public string Voice = "off";
     public int VoiceVolume = 100;
     public int VoiceSensitivity = 70;
@@ -255,6 +254,19 @@ internal static class CopyFiles
     {
         foreach (string role in Roles)
             Write(Path.Combine(paths.UserData(role), "warm-light.json"), "{\"Warmth\": " + (percent / 100.0).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
+    }
+
+    // True Dark (the game's Assets/TrueDark): on unless its file says otherwise.
+    public static bool TrueDark(Paths paths)
+    {
+        object v;
+        return !ReadJson(Path.Combine(paths.UserData("host"), "true-dark.json")).TryGetValue("On", out v) || !(v is bool) || (bool)v;
+    }
+
+    public static void SetTrueDark(Paths paths, bool on)
+    {
+        foreach (string role in Roles)
+            Write(Path.Combine(paths.UserData(role), "true-dark.json"), "{\"On\": " + (on ? "true" : "false") + "}");
     }
 
     // The Mods window's switch for the PSX mod (Mods\order.json), leaving the other mods' entries as they are.
@@ -373,7 +385,6 @@ internal static class Launch
         if (!s.Ps1Music) a.Add("-psx-music-off");
 
         // a campfire where a new character starts in the first game (a joining player has the host's world)
-        if (s.StartFire && s.Game == "uw1" && s.Mode != "join") a.Add("-start-fire");
 
         if (s.Mode == "single") return a;
 
@@ -1201,11 +1212,11 @@ internal sealed class LauncherForm : Form
             CopyFiles.SetWarmth(paths, Next(steps, (warmth + 12) / 25 * 25, step));
         });
 
-        Option(5, "Campfire at the start (first game)", OnOff(settings.StartFire), delegate { settings.StartFire = !settings.StartFire; });
+        Option(5, "True Dark (wall torches)", OnOff(CopyFiles.TrueDark(paths)), delegate { CopyFiles.SetTrueDark(paths, !CopyFiles.TrueDark(paths)); });
 
         Middle(small, Fit(disc, 270), 160, 124, Dim);
         Middle(small, "The disc is your own Japanese PlayStation copy.", 160, 142, Dim);
-        Middle(small, "Combat music and candle light are in the game's menus too.", 160, 152, Dim);
+        Middle(small, "Combat music, candle light and True Dark are in the game too.", 160, 152, Dim);
     }
 
     private void DrawCoopPage()
