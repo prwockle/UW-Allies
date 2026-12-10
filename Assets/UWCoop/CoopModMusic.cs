@@ -15,8 +15,9 @@ namespace UWCoop
     // equivalent of; the PSX Content Injector (CoopPsxInjector) is its first mod.
     public static class CoopModMusic
     {
-        // Set by the co-op chat command /music pc: the mods' pieces are left out for this run, the game's own play.
-        public static bool Off;
+        // The mods' pieces are left out for this run, the game's own play: set by the co-op chat command /music pc, or from
+        // the start by -psx-music-off (the launcher's PlayStation music switch; it works in single player too).
+        public static bool Off = Array.IndexOf(Environment.GetCommandLineArgs(), "-psx-music-off") >= 0;
 
         // How many times a piece of a mod was chosen (the tests count them).
         public static int Picks;

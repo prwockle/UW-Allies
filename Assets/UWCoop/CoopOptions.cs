@@ -36,6 +36,7 @@ namespace UWCoop
     //   -coop-ps1-music            with the disc: also makes the mod's music (the first game's pieces 02-07, 10, 11 and 15 as the
     //                              disc arranges them, a level's piece may be one of the extras: two more sequences, the CD's two
     //                              long tracks); it plays while the mod is on in the Mods window (/music psx and /music pc here)
+    //   -psx-music-off             start with the mods' music left out (read by CoopModMusic, single player too)
     //
     // Test switches (unattended runs, see CoopTest):
     //   -coop-autostart            skip intro, make a character, start

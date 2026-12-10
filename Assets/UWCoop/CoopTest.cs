@@ -332,7 +332,7 @@ namespace UWCoop
             lOState.TakePendingBlow();
             miSwings++;
             Debug.Log("[Coop] scenario: swing " + miSwings + " at creature " + miTargetIndex + " from " + lfTiles.ToString("F1") + " tiles (charge " + lOState.PendingCharge.ToString("F1") + ")");
-            lOStrike.Invoke(lOAttack, new object[] { UWVitalsUw2.Current });
+            lOStrike.Invoke(lOAttack, null);
             lOState.Reset();
         }
 
@@ -1182,8 +1182,8 @@ namespace UWCoop
             return false;
         }
 
-        // Turn the player's transform only: the movement code adds the transform's yaw change to its own state
-        // (UWPlayerMovement), so also setting Motion.CameraYaw would turn twice.
+        // Turn the player through the movement: since upstream 0.31 the motion core owns the heading and writes the
+        // transform from it, so a turned transform would be overwritten (UWPlayerMovement.SetHeading).
         private void fFace(Vector3 pOTarget, string psWhat)
         {
             Vector3 lOAway = new Vector3(pOTarget.x - mOSession.LocalFeet.x, 0f, pOTarget.z - mOSession.LocalFeet.z);
@@ -1193,7 +1193,10 @@ namespace UWCoop
 
             float lfYaw = Mathf.Atan2(lOAway.x, lOAway.z) * Mathf.Rad2Deg;
 
-            UWScene.Player.transform.eulerAngles = new Vector3(0f, lfYaw, 0f);
+            UWPlayerMovement lOMovement = UWScene.Player.GetComponent<UWPlayerMovement>();
+
+            if (lOMovement != null)
+                lOMovement.SetHeading(UWHeadings.DegreesToAngleUnits(lfYaw));
 
             if (!mbFaced)
             {

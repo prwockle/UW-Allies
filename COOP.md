@@ -291,6 +291,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-follow no\|yes\|glued` | client: follow the leader - yes answers the host's questions by itself, glued also pulls this player to the host (default no) |
 | `-coop-tether SQUARES` | with `-coop-follow glued`: how far the host may be before the pull (default 8) |
 | `-coop-nosolid` | the players walk through each other |
+| `-psx-music-off` | start with the PSX Content Injector's music left out (`/music psx` brings it back); works in single player too |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
 | `-coop-lookkey KEY` | opens the appearance screen (default L) |
 | `-coop-game uw1\|uw2` | switch this copy to that game at the start (both players must play the same one) |
@@ -388,6 +389,17 @@ stream over the game's connection, a positional speaker at the other player, an 
   the distance and the walls gave, the gain curve's values, and the solid tiles on a 12-tile line in the four directions of the real level (that counts walls).
   Not tested, for want of a microphone and ears: capture from a real device, how it sounds. Credits: Opus (Xiph.Org, BSD), UnityOpus (Adrenak, MIT), UniVoice
   and UniMic (Adrenak, MIT), the model of DFU Allies' voice chat.
+
+## Launcher
+
+`Tools/CoopLauncher/Launcher.cs` is a one-window launcher: tab 1 picks the game, tab 2 single player, host or join, and
+Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, voice,
+following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
+pictures, read at run time from the player's extracted game files, so the program carries nothing of the game. It builds
+with the C# compiler that ships with Windows (`UWCoop\tools\make_launcher.ps1`, which also puts a shortcut with the GOG
+icon in the UWCoop folder) and starts the built player from `build\play\host` (also single player) or
+`build\play\client`, as `play_coop.ps1` does. Its choices are kept in `launcher.json` beside it. For unattended checks:
+`--shot FILE`, `--dry FILE` (the command it would run), `--go FILE` with `--play DIR` and `--extra "ARGS"`.
 
 ## Roadmap
 
