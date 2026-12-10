@@ -50,7 +50,7 @@ namespace UWCoop
             183, 184, 185, 186, 187, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 201, 202, 204, 205, 208, 209, 215, 225
         };
         private static readonly int[] MountainEntries = { 139, 140, 148, 157, 168, 169, 170, 203, 206, 220, 222 };
-        private static readonly int[] GoblinEntries = { 146, 147, 166, 212, 216, 217 };
+        private static readonly int[] GoblinEntries = { 146, 147, 166, 216, 217 }; // (212 is the winged imp)
 
         public sealed class Image
         {

@@ -520,7 +520,8 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         }
 
         // THE MODERN SCHEME'S KEYS: E, R, the right button to look, the left to draw.
-        if (UWControlScheme.Ui.Policy.WorldInput == UWWorldInputKind.KeysAndFreePointer)
+        // Co-op: no looking or using while the vanity camera shows the player (UWCoop.CoopVanity).
+        if (UWControlScheme.Ui.Policy.WorldInput == UWWorldInputKind.KeysAndFreePointer && !UWCoop.CoopVanity.IsOn)
             mOModernInput.UpdateActions();
 
         // A right click that jumps during a cursor movement is used up (see
@@ -535,7 +536,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
             // pointer the click places it (UWItemDrag), it does not look.
             if (IsCombatModeActive)
                 mOAttackInput.BeginFromRightPress();
-            else if (mInventory == null || mInventory.CursorItem == null)
+            else if ((mInventory == null || mInventory.CursorItem == null) && !UWCoop.CoopVanity.IsOn) // Co-op:
                 mOGesture.Begin();
         }
         else

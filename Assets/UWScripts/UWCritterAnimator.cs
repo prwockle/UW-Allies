@@ -636,7 +636,7 @@ public class UWCritterAnimator : MonoBehaviour
     {
         // THE VIEWPOINT, not the player: during a detached camera the
         // creature must show the side that matches THAT view (see UWViewpoint.Current).
-        Camera lOCamera = UWViewpoint.Current;
+        Camera lOCamera = UWCoop.CoopVanity.ViewOr(UWViewpoint.Current); // Co-op: the vanity camera's side
 
         if (lOCamera != null && mONpcUw2 != null)
             return UWCritterAnimations.GetViewDirection(mONpcUw2.Heading, UWHeadings.DegreesToAngleUnits(lOCamera.transform.eulerAngles.y));

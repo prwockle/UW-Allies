@@ -116,6 +116,8 @@ namespace UWCoop
 
         public bool InGame { get; private set; }
 
+        public bool IsTyping => mbTyping;
+
         public UWLevelLoader Loader { get; private set; }
 
         public float InGameSince { get; private set; } = -1f;
@@ -166,6 +168,7 @@ namespace UWCoop
 
             DontDestroyOnLoad(lOHost);
             lOHost.AddComponent<CoopSession>().Options = lOOptions;
+            lOHost.AddComponent<CoopVanity>();
 
             if (lOOptions.HasTestSwitches)
                 lOHost.AddComponent<CoopTest>();
@@ -224,6 +227,12 @@ namespace UWCoop
             // The player's swing, shot or cast goes to the other player (their figure of this player plays it).
             UWCoopHooks.PlayerSwing = piKind =>
             {
+                // A Trilkhai has no hand on screen: claw marks show the blow (CoopSwipe). The vanity camera's figure swings.
+                if (piKind <= 2 && CoopRaces.Local == CoopRaces.Trilkhai && !CoopVanity.IsOn)
+                    CoopSwipe.Play();
+
+                CoopVanity.Swing(piKind);
+
                 if (Instance != null && Instance.HelloOk && Instance.InGame)
                     Instance.Net.Send(CoopProtocol.EncodeSwing((byte)piKind));
             };

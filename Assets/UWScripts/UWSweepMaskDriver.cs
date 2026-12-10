@@ -38,7 +38,7 @@ public sealed class UWSweepMaskDriver
     public void Tick()
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
-        Camera lOCamera = UWViewpoint.Current;
+        Camera lOCamera = UWCoop.CoopVanity.ViewOr(UWViewpoint.Current); // Co-op: the vanity camera's tiles
 
         if (lOLoader == null || lOLoader.CurrentLevel == null || lOCamera == null)
         {

@@ -139,8 +139,9 @@ namespace UWCoop
             return true;
         }
 
-        // No hand in the first-person view: the Trilkhai bite (UWWeaponView, the second game's weapon picture).
-        public static bool HidesHands => Local == Trilkhai;
+        // No hand in the first-person view: the Trilkhai bite (UWWeaponView, the second game's weapon picture) - and
+        // nobody's while the vanity camera shows them from outside.
+        public static bool HidesHands => Local == Trilkhai || CoopVanity.IsOn;
 
         public static bool GreenHands => Local == Goblin;
 

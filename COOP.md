@@ -46,6 +46,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | Going to the other player | as DFU Allies' Teleport to Ally: `/goto` typed in the chat line takes this player to the other one's side on the level, by the game's own teleport (which finds a square with room next to theirs). Not while down; on another level the level follow brings the players together anyway. Any other line starting with a slash lists the commands and is not sent |
 | Calling the other player over | as DFU Allies' Teleport Ally ("calls a friend to you, if they agree"): `/bring` in the chat line asks the other player with the question box, "Host calls you to their side." with **Go** (Enter or a click) and **Stay** (Esc or a click); their yes takes them to this player's side the way their own `/goto` would. A player who cannot answer (down, talking, another question open) answers at once; no answer in 30 s counts as staying (`CoopBring`) |
 | Co-op save | as DFU Allies' co-op save: when the host saves into a slot (the game's own save), the client is asked "Host saved the game in slot 2. Save yours there too?" with **Save** and **Not now**; its yes saves the client's game into its own slot of that number under the host's description, so both go on later by loading that slot (the host first, then the client, who joins). Asked rather than done, as the client's slot may hold a save of its own; the host is told what the client did (`CoopSave`) |
+| Vanity camera | as DFU Allies': Backslash (`-coop-vanitykey`) swings the view a few steps in front, turned back to the player, who sees themselves as the other player does (their look, walking and swinging). It keeps its side, so turning shows every side; walls, steps up and shut doors pull it in. The same key puts it away; so do a conversation, the map and a trap's or spell's own view. Only the picture moves (a camera of its own, `CoopVanity`): aiming, creatures and walking go by the body as ever. While it is out no hand is on screen and the pointer does not look at or use things; attacking still works. Co-op launches only |
 | Invisible players | a player under the Invisibility spell (the stealth bonus's invisibility bit) is drawn for the other as the game draws its ghosts: the figure's light colours go to the game's brightening see-through slot and its dark ones to the darkening one (measured on XFER.DAT's tables), so a pale shimmer with a dark edge shows where they stand (`CoopLook.Ghost`); the party panel says "invisible". Creatures already lose them through the pose's visibility |
 | Arrests | in the second game, a player thrown in the castle's jail tells the other ("Guest has been thrown in the castle's jail."); a client's arrest also calms the host's guards |
 | Solid players | as DFU Allies: the players bump into each other. The other player is a body in the game's own collision scans for this machine's steps and its creatures' (the adventurer's size from the object table), so neither walks through them and the game's own sliding along a body does the rest; the host's creatures cannot walk through the client either, and peaceful ones pass them where the game lets them pass the player. Blows, missiles, doors and the fit tests never meet that body. Two who stand inside each other (a `/goto`, a teleport onto one spot, a late pose) pass until they are apart; a downed player is stepped over. `-coop-nosolid` turns it off (`CoopSolid`) |
@@ -170,6 +171,13 @@ goes all the way back to the start"): in co-op launches the creation keeps every
 (`UWCharacterGeneration.GoBack`, a snapshot of its state a page), and a short Back button at the right page's foot and
 Escape go one page back; Escape on the first page leaves as before.
 
+## The creation's Done and Back
+
+Per user 2026-12-10 ("have a done button to keep things consistent"; "a back button from the Male/Female screen"). In both games' creation a click or the
+keys light an answer (its words in gold) and **Done**, at the right page's lower left, takes it; Enter does the same. The same Done confirms the name and the
+portrait page and the race warning (Yes lit at first; Y and N still answer at once). The manual dealing keeps its own Done among its answers, whose plus and
+minus act at once. **Back** at the lower right is on every page; on the first it goes to the main menu. Co-op launches only, as the rest of these pages.
+
 ## Goblins and Trilkhai
 
 Per user 2026-12-08 ("NEW RACES: 1. Goblin ... 2. Trilkhai"); `CoopRaces`, `CoopRaceHands`. The race question has four answers; the goblin and the
@@ -180,7 +188,7 @@ question, Yes goes on. Everything else is the creation's as ever.
 - **Goblins**: strength +3, dexterity +1, intelligence -6 on the class's base values, and +5 on the maximum vitality at the creation and at every level
   (`UWCoopHooks.MaxHealthBonus`). They wear no armour: the five armour places refuse (`UWCoopHooks.CannotEquip`, from `UWInventoryModel.Fits`). Their figures are
   the goblins of both games (the creatures named goblin, the running game's first, then the other game's), their faces the goblins' (first game GENHEAD and
-  CHARHEAD, second game GHED and CHARHEAD, repeats met once), their paperdoll the front of the goblin figure (no body to choose). Their first-person hands are the
+  CHARHEAD, second game GHED and CHARHEAD, repeats met once; not the winged imps, the first game's GENHEAD 8-11 and the disc's face 212, per user 2026-12-10), their paperdoll the front of the goblin figure (no body to choose). Their first-person hands are the
   human's with the skin tones turned green of the same lightness (`CoopRaceHands`; the first game's pictures through the weapon palette, the second game's through
   its weapon colour map).
 - **Trilkhai** (the second game's leopard people, "Trilkhun" in its object names; in the first game from the second game's files): no class and no skill
@@ -191,7 +199,8 @@ question, Yes goes on. Everything else is the creation's as ever.
   the conversations refuse them ("Trilkhai can't talk to NPCs."; a creature that comes to talk is not let). They run 20 % faster (the original's 16-bit products
   keep the factor below 1.24) and jump 35 % harder (`UWCoopHooks.SpeedFactor`, `JumpFactor`). Their one weapon is the bite: a blow without a weapon with +4 on the
   fist's damage (`UnarmedBonus`), and no hand in the first-person view. The appearance screen leaves them only the colours and the size: no figure, face (the
-  leopard's, GHED 0x15) or body (the cat's front) to choose.
+  leopard's, GHED 0x15) or body (the cat's front) to choose. Their blow shows as three claw marks raking the view (`CoopSwipe`, drawn in the game's colours and pixel size; neither game
+  has a claw picture).
 - Both are in the look's race byte (`CoopLook.Race` 2 and 3; protocol 23); the others see them as the figure.
 
 ## The Japanese PlayStation disc
@@ -298,6 +307,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-start-fire` | first game: a campfire a step or two from where a new character starts, added once and saved with the level (single player and host) |
 | `-coop-revivekey KEY` | the key held next to a downed player to revive them (default R) |
 | `-coop-lookkey KEY` | opens the appearance screen (default L) |
+| `-coop-vanitykey KEY` | the vanity camera (default Backslash) |
 | `-coop-game uw1\|uw2` | switch this copy to that game at the start (both players must play the same one) |
 
 Test switches (`CoopTest`): `-coop-autostart`, `-coop-female`, `-coop-say`, `-coop-tele DX,DY`, `-coop-face`,
@@ -529,6 +539,16 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 36. Voice: `Packages/com.adrenak.unityopus` (embedded package, copied unchanged from DFU Allies' project) and `Packages/manifest.json` need nothing else; no core
    file is touched.
 
+37. The vanity camera (`CoopVanity`): `Interaction.cs` (no world look or use, 2 lines), `UWWorldViewUw2.cs` `fIsInputTaken` (1 line),
+   `UWCritterAnimator.cs` and `UWSweepMaskDriver.cs` ask `CoopVanity.ViewOr` for the viewing camera (1 line each).
+38. The second game's fireplaces (per user 2026-12-10): they are no objects of the game's but T64.TR picture 102, painted on walls (and on a few wall
+   panel objects), on levels 1 and 17. `CoopFireplaces.Find` says where they are; each gets a faint flickering fire in both looks:
+   `UWRemasterLights.cs` (`fAddFireplaceLights`, a third of a campfire's brightness, about 15 lines) and `UWPaletteEffects.cs` (`fCollectSources`, with the
+   option "Light sources" on; light level 1.5 where a candle has 1, a torch 2 and a campfire 3, about 12 lines). Not a co-op matter: it works in
+   single player too.
+39. "Loading..." after the creation in the game's font: `UWBusyLine.cs` draws it with the creation's font once the data is read (about 40 lines).
+40. The creation's Done: both creation screens (`ShowDone`, `DoneTakesInput`, a click lights instead of choosing, about 80 lines each).
+
 The mods beside the co-op (the warm light, the game font menus) have their own touch points, in `MODS.md`.
 
 ## Testing
@@ -577,7 +597,8 @@ mountainman on the left page; in the game it logs its view and that the paperdol
 and shoots it; both games). `races` (the host answers Goblin, the client Trilkhai, each after the warning (shots `_warning`, `_race`, `_creation`);
 the Trilkhai's creation asks neither class nor skill, and in the game it is given experience up to level 16 and must have the creature's numbers;
 in the game the rules are checked and logged - armour, weapon, speed, jump, bite, talk, the figures and faces offered - and the fight stance shot
-as `_hands.png`: green hands for the goblin, none for the Trilkhai; both games). `ps1` (as `portraits` with the disc: the last face and the last body are the
+as `_hands.png`: green hands for the goblin, none for the Trilkhai; the Trilkhai then swings (claw marks, `_swipe.png`) and takes the vanity camera out
+and back (`_vanity.png`, `_vanity_swing.png`); both games). `ps1` (as `portraits` with the disc: the last face and the last body are the
 disc's; the host must draw them) and `ps1music` (the host renders the disc's nine pieces and the extras; the files are looked at afterwards) need the disc.
 `swing` and `voice` (see "Attack animation and voice").
 

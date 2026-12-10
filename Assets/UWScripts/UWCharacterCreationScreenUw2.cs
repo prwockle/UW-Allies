@@ -178,7 +178,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         }
 
         // Co-op: the Back button at the right page's foot, the name's page too (CoopCreationPortrait).
-        if (UWCoop.CoopCreationPortrait.BackTakesInput())
+        if (UWCoop.CoopCreationPortrait.BackTakesInput() || UWCoop.CoopCreationPortrait.DoneTakesInput())
             return;
 
         if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
@@ -208,6 +208,14 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         if (fFollowPress())
             return;
+
+        // Co-op: the portrait page has no answers to light; Enter is its Done.
+        if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Portrait && UWCharacterGeneration.CoopPageBack && UWTextEntry.EnterPressed)
+        {
+            fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale));
+
+            return;
+        }
 
         if (lOKeys == null || mOArrangement.Count == 0)
             return;
@@ -298,7 +306,8 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         mbPress = false;
 
-        if (liAnswer >= 0)
+        // Co-op: the press lit it; Done takes it.
+        if (liAnswer >= 0 && !UWCoop.CoopCreationPortrait.PicksThenDone(mOGeneration))
             fChoose(liAnswer);
 
         return true;
@@ -328,6 +337,8 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
                 mOPadRects.Add(lORect);
         }
 
+        UWCoop.CoopCreationPortrait.AddPadRects(mOPadRects); // Co-op: Portrait, Body, Done and Back
+
         string lsStage = mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Attributes
             ? mOGeneration.CurrentStage.ToString()
             : mOGeneration.CurrentStage + "|" + string.Join("|", mOGeneration.Choices);
@@ -342,7 +353,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         mOPadStepper.Update(mOPadRects);
 
-        if (UWGamepad.IsActive && !mbPress)
+        if (UWGamepad.IsActive && !mbPress && !UWCoop.CoopCreationPortrait.PicksThenDone(mOGeneration))
         {
             int liUnder = fAnswerUnderPointer();
 
@@ -384,6 +395,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     private void fShowAwakens()
     {
         UWCoop.CoopCreationPortrait.HideBack(); // Co-op
+        UWCoop.CoopCreationPortrait.HideDone();
         fClearAnswers();
         fClearLeftPage();
         UWTextLabel.Hide(mOQuestion);
@@ -439,12 +451,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         if (UWTextEntry.EnterPressed)
         {
-            if (msTyped.Length == 0)
-                return;
-
-            fEndTyping();
-            mOGeneration.SetName(msTyped);
-            fRefresh();
+            fFinishName();
 
             return;
         }
@@ -457,6 +464,17 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         // Where no text events arrive (Linux), the keys themselves (UWTypedKeys).
         fNameEntry().ReadKeys();
+    }
+
+    /// <summary>Enter, and co-op's Done button: the typed name taken, when there is one.</summary>
+    private void fFinishName()
+    {
+        if (!IsTypingName || msTyped.Length == 0)
+            return;
+
+        fEndTyping();
+        mOGeneration.SetName(msTyped);
+        fRefresh();
     }
 
     private UWTextEntry fNameEntry()
@@ -537,12 +555,16 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         UWCoop.CoopCreationPortrait.HideButton(); // Co-op: shown again with the portrait question
         fShowLeftPage();
 
-        // Co-op: Back in the right page's lower right corner, right of the answers' column, on every page but the first.
+        UWCharacterGeneration.Stage leStage = mOGeneration.CurrentStage;
+
+        // Co-op: Back in the right page's lower right corner, right of the answers' column; from the first page to the
+        // main menu (per user 2026-12-10). Done in the lower left corner, on every page that does not hold its own.
         UWCoop.CoopCreationPortrait.ShowBack(mOFrame, UWScreenUi.ScreenWidth - 4, UWScreenUi.ScreenHeight - 4,
             fImage(UWClassicLayoutUw2.Chargen.AnswerPicture, false), fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false),
-            false, mOFont, mOTextColour, mOGeneration.CanGoBack ? () => fPageBack() : (System.Action)null);
-
-        UWCharacterGeneration.Stage leStage = mOGeneration.CurrentStage;
+            false, mOFont, mOTextColour,
+            mOGeneration.CanGoBack ? () => fPageBack()
+                : UWCharacterGeneration.CoopPageBack && leStage == UWCharacterGeneration.Stage.Sex ? Hide : (System.Action)null);
+        fShowDone(leStage);
 
         mONameBox.enabled = false;
         UWTextLabel.Hide(mONamePrompt);
@@ -629,7 +651,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, true, liButtonLeft,
                 fRow(liFaceY) + ((lOPlain.height - UWClassicLayoutUw2.Chargen.AnswerHeight) / 2), lOButton,
                 fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false), false, lOPlain, mOFont, mOTextColour, mOGeneration.Race,
-                mOGeneration.IsFemale, () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale)), fShowLeftPage);
+                mOGeneration.IsFemale, null, fShowLeftPage);
             mOArrangement.Count = 0;
         }
 
@@ -637,6 +659,42 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         // dealing keeps its light while its points change.
         miSelected = leStage == UWCharacterGeneration.Stage.Attributes ? Mathf.Clamp(miSelected, 0, mOArrangement.Count - 1) : 0;
         fLight(miSelected, true);
+    }
+
+    /// <summary>Co-op: the Done button for the page of leStage (UWCoop.CoopCreationPortrait).</summary>
+    private void fShowDone(UWCharacterGeneration.Stage leStage)
+    {
+        System.Action lODone = null;
+
+        if (UWCharacterGeneration.CoopPageBack)
+        {
+            switch (leStage)
+            {
+                case UWCharacterGeneration.Stage.Done:
+                case UWCharacterGeneration.Stage.Attributes:
+                    break;
+
+                case UWCharacterGeneration.Stage.Name:
+                    lODone = fFinishName;
+                    break;
+
+                case UWCharacterGeneration.Stage.Portrait:
+                    lODone = () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale));
+                    break;
+
+                case UWCharacterGeneration.Stage.RaceWarning:
+                    lODone = () => fChoose(UWCoop.CoopCreationPortrait.WarningPick);
+                    break;
+
+                default:
+                    lODone = () => fChoose(miSelected);
+                    break;
+            }
+        }
+
+        UWCoop.CoopCreationPortrait.ShowDone(mOFrame, UWClassicLayoutUw2.Chargen.RightPage + 4, UWScreenUi.ScreenHeight - 4,
+            fImage(UWClassicLayoutUw2.Chargen.AnswerPicture, false), fImage(UWClassicLayoutUw2.Chargen.AnswerPicture + UWClassicLayoutUw2.Chargen.LitPicture, false),
+            false, mOFont, mOTextColour, lODone);
     }
 
     /// <summary>selopt: the old answer back to its plain picture, the new one lit.</summary>
@@ -653,6 +711,17 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         miSelected = piAnswer;
         UWScreenUi.SetTexture(mOAnswers[miSelected].Image, fImage(liPicture + UWClassicLayoutUw2.Chargen.LitPicture, false));
+
+        // Co-op: the lit answer's words in gold, so what Done takes is plain.
+        if (!UWCharacterGeneration.CoopPageBack)
+            return;
+
+        for (int liAt = 0; liAt < mOAnswers.Count && liAt < mOGeneration.Choices.Count; liAt++)
+        {
+            if (mOAnswers[liAt].Label != null)
+                UWScreenUi.SetText(mOAnswers[liAt].Label, mOFont, mOGeneration.Choices[liAt],
+                    liAt == miSelected ? (Color32)UWCoop.CoopCreationPortrait.PickedInk : mOTextColour, mOArrangement.Width, false);
+        }
     }
 
     /// <summary>

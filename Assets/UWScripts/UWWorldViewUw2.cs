@@ -165,7 +165,8 @@ public class UWWorldViewUw2 : MonoBehaviour, IUWTickLoop
             || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsWorldInputBlocked)
             || UWConversationScreenUw2.IsOpen || UWGameScreenUw2.IsAskingCount || UWGameScreenUw2.IsAskingYesNo || UWGameScreenUw2.IsWaitingForPage || UWControls.IsTextEntryActive
             || (UWSleepUw2.Current != null && UWSleepUw2.Current.IsNight) || UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed
-            || UWGameScreenUw2.IsCutscenePlaying;
+            || UWGameScreenUw2.IsCutscenePlaying
+            || UWCoop.CoopVanity.IsOn; // Co-op: the screen shows the player from outside
     }
 
     /// <summary>player_key_sleep.</summary>

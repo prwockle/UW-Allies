@@ -182,6 +182,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         int liObjects = fAddObjectLights(pOSettings);
         int liLava = pOSettings.RemasterLavaLights ? fAddLavaLights(pOSettings) : 0;
+        int liFireplaces = fAddFireplaceLights(pOSettings); // Co-op:
 
         // Dust in front of the player's eye, visible only in the light.
         Camera lOCamera = Camera.main;
@@ -203,9 +204,41 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         fRefreshPlayerLight();
 
-        if (liObjects > 0 || liLava > 0)
-            Debug.Log(string.Format("Remastered: {0} object lights and {1} lava lights on level {2}.",
-                liObjects, liLava, miBuiltLevel + 1));
+        if (liObjects > 0 || liLava > 0 || liFireplaces > 0)
+            Debug.Log(string.Format("Remastered: {0} object lights, {1} lava lights and {3} fireplace lights on level {2}.",
+                liObjects, liLava, miBuiltLevel + 1, liFireplaces));
+    }
+
+    // Co-op: THE SECOND GAME'S FIREPLACES (per user 2026-12-10: "The fireplaces in the city in UW2 don't emit light - can
+    // these be added faint campfire-esque lights?"). A fireplace is a wall picture (T64.TR 102), part of the walls and no
+    // thing of its own; a few hang as a wall panel (0x16E/0x16F) with that picture. A faint campfire before each.
+    // Co-op: the second game's painted fireplaces (CoopFireplaces says where) get a faint fire of their own.
+    private const int CampfireObjectId = 298;
+    private const float FireplaceTiles = 3f;
+
+    /// <summary>Of the campfire's brightness.</summary>
+    private const float FireplaceShare = 0.35f;
+
+    private int fAddFireplaceLights(UnderworldRevisited.UWSettings pOSettings)
+    {
+        UWLightSourceTable.Row lOFire;
+
+        if (!UWLightSourceTable.TryGet(CampfireObjectId, out lOFire))
+            return 0;
+
+        System.Collections.Generic.List<Vector3> lOFound = UWCoop.CoopFireplaces.Find(mOLevelLoader);
+
+        foreach (Vector3 lOAt in lOFound)
+            fAddFireplaceLight(lOAt, lOFire, pOSettings);
+
+        return lOFound.Count;
+    }
+
+    private void fAddFireplaceLight(Vector3 pOAt, UWLightSourceTable.Row pOFire, UnderworldRevisited.UWSettings pOSettings)
+    {
+        fCreateLight(mOHost.transform, pOAt, FireplaceTiles, pOFire.Brightness * FireplaceShare * pOSettings.RemasterLightBrightness,
+            fGetLightColour(CampfireObjectId), pOFire.Flicker * pOSettings.RemasterFireFlicker, pOFire.Shadows,
+            pOSettings.RemasterFireJitter * 0.5f, null, 0f);
     }
 
     private int fAddObjectLights(UnderworldRevisited.UWSettings pOSettings)

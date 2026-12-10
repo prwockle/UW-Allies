@@ -312,7 +312,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         Keyboard lOKeyboard = Keyboard.current;
 
         // Co-op: the Back button at the right page's foot, the name's page too (CoopCreationPortrait).
-        if (UWCoop.CoopCreationPortrait.BackTakesInput())
+        if (UWCoop.CoopCreationPortrait.BackTakesInput() || UWCoop.CoopCreationPortrait.DoneTakesInput())
             return;
 
         if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
@@ -343,6 +343,13 @@ public class UWCharacterCreationScreen : MonoBehaviour
         // PICKOPT'S KEYS (cleanup plan 2, U17, 2026-11-27; uw1 game/CHARGEN.C:419-519, as the second game's creation): the
         // arrows move the light by one or by a row, Home and Page Up to the first answer, End and Page Down to the last,
         // Enter chooses the lit one. Until then the creation took no keys.
+        // Co-op: the portrait page has no answers to light; Enter is its Done.
+        if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Portrait && UWCharacterGeneration.CoopPageBack && UWTextEntry.EnterPressed)
+        {
+            fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale));
+            return;
+        }
+
         if (lOKeyboard == null || mOButtons.Count == 0)
             return;
 
@@ -409,6 +416,11 @@ public class UWCharacterCreationScreen : MonoBehaviour
         {
             if (mOButtons[liAt].Focus != null)
                 mOButtons[liAt].Focus.enabled = liAt == miHover;
+
+            // Co-op: the lit answer's words in gold, so what Done takes is plain.
+            if (UWCharacterGeneration.CoopPageBack && mOButtons[liAt].Label != null && liAt < mOGeneration.Choices.Count)
+                UWScreenUi.SetText(mOButtons[liAt].Label, mOFont, mOGeneration.Choices[liAt],
+                    liAt == miHover ? (Color32)UWCoop.CoopCreationPortrait.PickedInk : mOTextColour, ButtonWidth, true);
         }
     }
 
@@ -428,7 +440,8 @@ public class UWCharacterCreationScreen : MonoBehaviour
         if (!mbPress)
         {
             // While the pad drives the pointer the light follows it, as in the second game's creation.
-            if (UWGamepad.IsActive)
+            // Co-op: not where Done takes the lit answer - the pointer passes other answers on its way there.
+            if (UWGamepad.IsActive && !UWCoop.CoopCreationPortrait.PicksThenDone(mOGeneration))
                 fLight(fAnswerUnderPointer());
 
             return false;
@@ -444,7 +457,8 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         mbPress = false;
 
-        if (liAnswer >= 0)
+        // Co-op: the press lit it; Done takes it.
+        if (liAnswer >= 0 && !UWCoop.CoopCreationPortrait.PicksThenDone(mOGeneration))
             fChoose(liAnswer);
 
         return true;
@@ -507,6 +521,8 @@ public class UWCharacterCreationScreen : MonoBehaviour
         // A NEW QUESTION snaps onto the first choice: the stage and its choices. Not in the manual
         // dealing of the attribute points (per user, 2026-10-08), whose plus and minus are pressed
         // again and again - its choices change with every point, the pointer stays where it is.
+        UWCoop.CoopCreationPortrait.AddPadRects(mOPadRects); // Co-op: Portrait, Body, Done and Back
+
         string lsStage = mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Attributes
             ? mOGeneration.CurrentStage.ToString()
             : mOGeneration.CurrentStage + "|" + string.Join("|", mOGeneration.Choices);
@@ -543,6 +559,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         UWCoop.CoopCreationPortrait.Keep(mOGeneration.Name, mOGeneration.Race); // Co-op: the chosen portrait and the race go with the character
         UWCoop.CoopCreationPortrait.HideBack(); // Co-op
+        UWCoop.CoopCreationPortrait.HideDone();
 
         // No intro after creating a character: in the original the game starts directly
         // (per user, 2026-09-14). The intro is only played from the main menu.
@@ -602,14 +619,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         if (UWTextEntry.EnterPressed)
         {
-            string lsName = msTyped.Trim();
-
-            if (lsName.Length == 0)
-                return;
-
-            fEndTyping();
-            mOGeneration.SetName(lsName);
-            fRefresh();
+            fFinishName();
             return;
         }
 
@@ -621,6 +631,19 @@ public class UWCharacterCreationScreen : MonoBehaviour
 
         // Where no text events arrive (Linux), the keys themselves (UWTypedKeys).
         fNameEntry().ReadKeys();
+    }
+
+    /// <summary>Enter, and co-op's Done button: the typed name taken, when there is one.</summary>
+    private void fFinishName()
+    {
+        string lsName = msTyped.Trim();
+
+        if (!IsTypingName || lsName.Length == 0)
+            return;
+
+        fEndTyping();
+        mOGeneration.SetName(lsName);
+        fRefresh();
     }
 
     /// <summary>The name's typing (UWTextEntry since 2026-10-19: the text events, the keys where
@@ -767,7 +790,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
                 UWCoop.CoopCreationPortrait.ShowButton(mOFrame, mOData, false, SingleColumnLeft + ((PortraitSize - ButtonWidth) / 2),
                     PortraitCentre + ((PortraitSize - ButtonHeight) / 2), fGetImage(ButtonImage, false), fGetImage(ButtonFocusImage, true), true,
                     fGetImage(PortraitFrameImage, false), mOFont, mOTextColour, mOGeneration.Race, mOGeneration.IsFemale,
-                    () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale)), fRefresh);
+                    null, fRefresh);
                 break;
 
             case UWCharacterGeneration.Stage.Name:
@@ -805,10 +828,48 @@ public class UWCharacterCreationScreen : MonoBehaviour
         if (mOButtons.Count > 0)
             fLight(lbKeepLight && liKeptLight >= 0 ? Mathf.Min(liKeptLight, mOButtons.Count - 1) : 0);
 
-        // Co-op: Back in the right page's lower right corner, below the answers' last row (168), on every page but the first.
+        // Co-op: Back in the right page's lower right corner, below the answers' last row (168); from the first page to the
+        // main menu (per user 2026-12-10).
         UWCoop.CoopCreationPortrait.ShowBack(mOFrame, UWScreenUi.ScreenWidth - 6, UWScreenUi.ScreenHeight - 8, fGetImage(ButtonImage, false),
-            fGetImage(ButtonFocusImage, true), true, mOFont, mOTextColour, mOGeneration.CanGoBack ? () => fPageBack() : (System.Action)null);
+            fGetImage(ButtonFocusImage, true), true, mOFont, mOTextColour,
+            mOGeneration.CanGoBack ? () => fPageBack()
+                : UWCharacterGeneration.CoopPageBack && leStage == UWCharacterGeneration.Stage.Sex ? Hide : (System.Action)null);
+
+        // Co-op: Done in the lower left corner, on every page that does not hold its own.
+        System.Action lODone = null;
+
+        if (UWCharacterGeneration.CoopPageBack)
+        {
+            switch (leStage)
+            {
+                case UWCharacterGeneration.Stage.Done:
+                case UWCharacterGeneration.Stage.Attributes:
+                    break;
+
+                case UWCharacterGeneration.Stage.Name:
+                    lODone = fFinishName;
+                    break;
+
+                case UWCharacterGeneration.Stage.Portrait:
+                    lODone = () => fChoose(UWCoop.CoopCreationPortrait.CreationChoice(mOGeneration.IsFemale));
+                    break;
+
+                case UWCharacterGeneration.Stage.RaceWarning:
+                    lODone = () => fChoose(UWCoop.CoopCreationPortrait.WarningPick);
+                    break;
+
+                default:
+                    lODone = () => fChoose(miHover);
+                    break;
+            }
+        }
+
+        UWCoop.CoopCreationPortrait.ShowDone(mOFrame, DoneLeft, UWScreenUi.ScreenHeight - 8, fGetImage(ButtonImage, false),
+            fGetImage(ButtonFocusImage, true), true, mOFont, mOTextColour, lODone);
     }
+
+    /// <summary>Co-op: the Done button's left edge, near the right page's.</summary>
+    private const int DoneLeft = 168;
 
     private void fBuildChoiceButtons()
     {

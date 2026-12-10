@@ -73,6 +73,10 @@ namespace UWCoop
 
         public bool HasPicture { get; private set; }
 
+        // This player's own figure for the vanity camera (CoopVanity): it stands exactly where they are, and its steps are
+        // not sounded (the game sounds them).
+        public bool Self { get; set; }
+
         public bool IsWalking => mbWalking;
 
         // The other player's swings, shots and casts seen (the tests count them).
@@ -364,7 +368,7 @@ namespace UWCoop
             float lfDelta = Time.unscaledDeltaTime;
             float lfBlend = 1f - Mathf.Exp(-12f * lfDelta);
 
-            transform.position = Vector3.Lerp(transform.position, mOTarget, lfBlend);
+            transform.position = Self ? mOTarget : Vector3.Lerp(transform.position, mOTarget, lfBlend);
 
             if (mOAnimator == null || mORenderer == null || !mORenderer.enabled || lfDelta <= 0f)
             {
@@ -410,7 +414,7 @@ namespace UWCoop
             {
                 mfWalkClock += lfDelta;
 
-                if (Time.unscaledTime >= mfNextStep)
+                if (!Self && Time.unscaledTime >= mfNextStep)
                 {
                     mfNextStep = Time.unscaledTime + StepSeconds;
                     UWAudioService.PlayEffectAt(mbStepToggle ? UWSoundEffectId.FootstepA : UWSoundEffectId.FootstepB, transform.position);

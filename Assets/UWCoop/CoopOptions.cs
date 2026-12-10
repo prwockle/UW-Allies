@@ -30,6 +30,7 @@ namespace UWCoop
     //   -coop-xp killer           experience for a kill goes to whoever struck the blow (default: both players get it)
     //   -coop-lookkey KEY          opens the appearance screen, how the other player sees this one (default L)
     //   -coop-callkey KEY          calls out to the other player, who hears where from (default Period, the full stop)
+    //   -coop-vanitykey KEY        the vanity camera: look at your own character from in front (default Backslash)
     //   -coop-ps1 PATH             the Japanese PlayStation disc (a .cue, .bin or .iso, or a folder holding one; default: the
     //                              PS1 folder of the user folder): the PSX Content Injector makes its mod from it once (faces and
     //                              bodies, offered in the appearance screen); the mod then needs no disc
@@ -45,6 +46,7 @@ namespace UWCoop
     //   -coop-female               with -coop-autostart: make a woman (default: a man)
     //   -coop-say TEXT             one chat line once both are in
     //   -coop-tele DX,DY           teleport near the other player
+    //   -coop-stand X,Y,YAW        this player stands on square X,Y of its level, facing YAW degrees, and shoots the view
     //   -coop-face                 turn to the other player (or the creature)
     //   -coop-creature             go next to the nearest creature
     //   -coop-kill                 with -coop-creature: the host kills it after a while; shots wait for the remains
@@ -197,6 +199,7 @@ namespace UWCoop
         public Key ReviveKey = Key.R;
         public Key LookKey = Key.L;
         public Key CallKey = Key.Period;
+        public Key VanityKey = Key.Backslash;
         public CoopLook Look;
         public bool LookMenu;
         public bool DownSelf;
@@ -206,6 +209,8 @@ namespace UWCoop
         public bool Female;
         public string Say;
         public bool HasTele;
+        public bool HasStand;
+        public int StandX, StandY, StandYaw;
         public int TeleDx = 2, TeleDy;
         public bool Face;
         public bool Creature;
@@ -245,7 +250,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasStand || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -374,6 +379,11 @@ namespace UWCoop
             if (!string.IsNullOrEmpty(lsLookKey) && Enum.TryParse(lsLookKey, true, out Key leLookKey))
                 lOOptions.LookKey = leLookKey;
 
+            string lsVanityKey = fValue(pyArgs, "-coop-vanitykey");
+
+            if (!string.IsNullOrEmpty(lsVanityKey) && Enum.TryParse(lsVanityKey, true, out Key leVanityKey))
+                lOOptions.VanityKey = leVanityKey;
+
             string lsCallKey = fValue(pyArgs, "-coop-callkey");
 
             if (!string.IsNullOrEmpty(lsCallKey) && Enum.TryParse(lsCallKey, true, out Key leCallKey))
@@ -428,6 +438,11 @@ namespace UWCoop
 
             if (float.TryParse(fValue(pyArgs, "-coop-quit"), NumberStyles.Float, CultureInfo.InvariantCulture, out float lfQuit))
                 lOOptions.QuitAfter = lfQuit;
+
+            string[] lsStand = (fValue(pyArgs, "-coop-stand") ?? string.Empty).Split(',');
+
+            lOOptions.HasStand = lsStand.Length == 3 && int.TryParse(lsStand[0], out lOOptions.StandX) && int.TryParse(lsStand[1], out lOOptions.StandY)
+                && int.TryParse(lsStand[2], out lOOptions.StandYaw);
 
             string lsTele = fValue(pyArgs, "-coop-tele");
 

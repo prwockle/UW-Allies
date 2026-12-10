@@ -18,8 +18,11 @@ namespace UWCoop
     //            face and in the other player's party panel. Nothing chosen: the body's face, as the original.
     //   Body     under it (per user 2026-12-08: "a body button that lets you pick from all the paperdoll options"): the
     //            body grid (CoopBodies), the choice shown on the left page at once and kept with the look.
-    //   Done     under that (per user 2026-12-08: "After you pick a portrait from the grid, there's no button to click that
-    //            confirms"): goes on as a click on one of the five faces did, with the one CreationChoice names.
+    //   Done     (per user 2026-12-08: "After you pick a portrait from the grid, there's no button to click that
+    //            confirms"; 2026-12-10: "can we make each 'screen' have a done button to keep things consistent?") at the
+    //            right page's lower left on every page: a click or the keys light an answer, Done takes it. The manual
+    //            dealing keeps its own Done among its answers. On the portrait page it goes on as a click on one of the
+    //            five faces did, with the one CreationChoice names.
     //   Back     at the right page's foot on every page but the first (per user 2026-12-08: "Add a 'Back' button to the
     //            character generation screen"): one page back (UWCharacterGeneration.GoBack), as Escape now does.
     //
@@ -42,6 +45,19 @@ namespace UWCoop
             public Texture2D Plain;
             public Texture2D Lit;
             public Action Chosen;
+            public RawImage Label;
+            public string Text;
+            public UWFont Font;
+            public Color32 Ink;
+        }
+
+        // The answer lit for Done: its words in the book's gold, as the frame the game draws is faint.
+        public static readonly Color32 PickedInk = new Color32(238, 204, 118, 255);
+
+        // Co-op: a click lights an answer and Done takes it - everywhere but the manual dealing, whose plus and minus act at once.
+        public static bool PicksThenDone(UWCharacterGeneration pOGeneration)
+        {
+            return UWCharacterGeneration.CoopPageBack && pOGeneration.CurrentStage != UWCharacterGeneration.Stage.Attributes;
         }
 
         private static readonly CoopPortraitGrid msGrid = new CoopPortraitGrid();
@@ -60,6 +76,8 @@ namespace UWCoop
         private static int msiRace;
         private static readonly List<BookButton> msOButtons = new List<BookButton>();
         private static BookButton msOBack;
+        private static BookButton msODone;
+        private static int msiWarningPick;
         private static Texture2D msOBackPlain, msOBackLit, msOBackPlainFrom, msOBackLitFrom;
 
         public static CoopPortraitGrid Grid => msGrid;
@@ -71,6 +89,8 @@ namespace UWCoop
 
         // For the tests: the buttons shown now.
         public static bool BackShown => msOBack != null;
+        public static bool DoneShown => msODone != null;
+        public static int WarningPick => msiWarningPick;
         public static int ButtonsShown => msOButtons.Count;
 
         public static void Reset()
@@ -172,6 +192,7 @@ namespace UWCoop
                 return;
 
             msOWarningAnswer = pOAnswer;
+            msiWarningPick = 0;
 
             // The words onto lines no wider than the column.
             List<string> lsLines = new List<string>();
@@ -207,8 +228,23 @@ namespace UWCoop
             int liLeft = piLeft + ((piWidth - pOPlain.width) / 2);
 
             liY += 8;
-            msOWarning.Add(fButton(pOFrame, WarningAnswer(0), liLeft, liY, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningAnswered(0)));
-            msOWarning.Add(fButton(pOFrame, WarningAnswer(1), liLeft, liY + ButtonStep, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningAnswered(1)));
+            msOWarning.Add(fButton(pOFrame, WarningAnswer(0), liLeft, liY, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningPicked(0)));
+            msOWarning.Add(fButton(pOFrame, WarningAnswer(1), liLeft, liY + ButtonStep, pOPlain, pOLitOrFocus, pbFocusOver, pOFont, pOInk, () => fWarningPicked(1)));
+            fWarningPicked(0);
+        }
+
+        private static void fWarningPicked(int piAnswer)
+        {
+            msiWarningPick = piAnswer;
+
+            for (int liAt = 0; liAt < msOWarning.Count; liAt++)
+                fInk(msOWarning[liAt], liAt == piAnswer ? PickedInk : msOWarning[liAt].Ink);
+        }
+
+        private static void fInk(BookButton pOButton, Color32 pOColour)
+        {
+            if (pOButton.Label != null)
+                UWScreenUi.SetText(pOButton.Label, pOButton.Font, pOButton.Text, pOColour, pOButton.Plain.width, true);
         }
 
         private static string WarningAnswer(int piAnswer)
@@ -251,7 +287,21 @@ namespace UWCoop
 
             if (lOKeys != null)
             {
-                if (lOKeys.yKey.wasPressedThisFrame || lOKeys.enterKey.wasPressedThisFrame || lOKeys.numpadEnterKey.wasPressedThisFrame)
+                if (lOKeys.upArrowKey.wasPressedThisFrame || lOKeys.downArrowKey.wasPressedThisFrame)
+                {
+                    fWarningPicked(1 - msiWarningPick);
+
+                    return;
+                }
+
+                if (lOKeys.enterKey.wasPressedThisFrame || lOKeys.numpadEnterKey.wasPressedThisFrame)
+                {
+                    fWarningAnswered(msiWarningPick);
+
+                    return;
+                }
+
+                if (lOKeys.yKey.wasPressedThisFrame)
                 {
                     fWarningAnswered(0);
 
@@ -303,15 +353,7 @@ namespace UWCoop
             if (pOFrame == null || pOPlain == null || pOFont == null || pOBack == null)
                 return;
 
-            if (msOBackPlainFrom != pOPlain || msOBackLitFrom != pOLitOrFocus || msOBackPlain == null)
-            {
-                fDrop(ref msOBackPlain);
-                fDrop(ref msOBackLit);
-                msOBackPlain = CoopPortraits.Stretch(pOPlain, BackWidth, pOPlain.height, FrameBorder, "Coop creation Back");
-                msOBackLit = pOLitOrFocus != null ? CoopPortraits.Stretch(pOLitOrFocus, BackWidth, pOLitOrFocus.height, FrameBorder, "Coop creation Back lit") : null;
-                msOBackPlainFrom = pOPlain;
-                msOBackLitFrom = pOLitOrFocus;
-            }
+            fShorten(pOPlain, pOLitOrFocus);
 
             msOBack = fButton(pOFrame, "Back", piRight - BackWidth, piBottom - msOBackPlain.height, msOBackPlain, msOBackLit, pbFocusOver, pOFont, pOInk, pOBack);
         }
@@ -335,10 +377,95 @@ namespace UWCoop
         // First thing in the creation's Update, the name's page too: true when Back was clicked (and went back).
         public static bool BackTakesInput()
         {
-            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null || WarningShown)
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msOBack == null)
                 return false;
 
             return fClicked(msOBack);
+        }
+
+        // For the test: Done as clicked, and a warning's answer lit as clicked.
+        public static bool PressDone()
+        {
+            if (msODone == null || msODone.Chosen == null)
+                return false;
+
+            msODone.Chosen();
+
+            return true;
+        }
+
+        public static void PickWarning(int piAnswer)
+        {
+            if (piAnswer >= 0 && piAnswer < msOWarning.Count)
+                fWarningPicked(piAnswer);
+        }
+
+        // Done, its left and bottom edges at piLeft/piBottom, in Back's shape. Null pODone: none.
+        public static void ShowDone(RectTransform pOFrame, int piLeft, int piBottom, Texture2D pOPlain, Texture2D pOLitOrFocus, bool pbFocusOver,
+            UWFont pOFont, Color32 pOInk, Action pODone)
+        {
+            HideDone();
+
+            if (pOFrame == null || pOPlain == null || pOFont == null || pODone == null)
+                return;
+
+            fShorten(pOPlain, pOLitOrFocus);
+            msODone = fButton(pOFrame, "Done", piLeft, piBottom - msOBackPlain.height, msOBackPlain, msOBackLit, pbFocusOver, pOFont, pOInk, pODone);
+        }
+
+        public static void HideDone()
+        {
+            if (msODone != null && msODone.Image != null)
+                Object.Destroy(msODone.Image.gameObject);
+
+            msODone = null;
+        }
+
+        // Next after Back: true when Done was clicked.
+        public static bool DoneTakesInput()
+        {
+            if (msGrid.IsOpen || msBodyGrid.IsOpen || msODone == null)
+                return false;
+
+            return fClicked(msODone);
+        }
+
+        // The gamepad's d-pad steps onto these too, after the answers.
+        public static void AddPadRects(List<Rect> pORects)
+        {
+            foreach (BookButton lOButton in msOButtons)
+                fAddRect(pORects, lOButton);
+
+            foreach (BookButton lOButton in msOWarning)
+                fAddRect(pORects, lOButton);
+
+            fAddRect(pORects, msODone);
+            fAddRect(pORects, msOBack);
+        }
+
+        private static void fAddRect(List<Rect> pORects, BookButton pOButton)
+        {
+            if (pOButton == null || pOButton.Image == null)
+                return;
+
+            Rect lORect = UWScreenUi.ScreenRectOf(pOButton.Image);
+
+            if (lORect.width > 0f)
+                pORects.Add(lORect);
+        }
+
+        // The book's button shortened to BackWidth by its edges, made once per pair of pictures.
+        private static void fShorten(Texture2D pOPlain, Texture2D pOLitOrFocus)
+        {
+            if (msOBackPlainFrom == pOPlain && msOBackLitFrom == pOLitOrFocus && msOBackPlain != null)
+                return;
+
+            fDrop(ref msOBackPlain);
+            fDrop(ref msOBackLit);
+            msOBackPlain = CoopPortraits.Stretch(pOPlain, BackWidth, pOPlain.height, FrameBorder, "Coop creation Back");
+            msOBackLit = pOLitOrFocus != null ? CoopPortraits.Stretch(pOLitOrFocus, BackWidth, pOLitOrFocus.height, FrameBorder, "Coop creation Back lit") : null;
+            msOBackPlainFrom = pOPlain;
+            msOBackLitFrom = pOLitOrFocus;
         }
 
         // Next in the creation's Update: true when the input was this one's - a grid is open, or a button was clicked.
@@ -515,6 +642,11 @@ namespace UWCoop
             UWScreenUi.SetTexture(lOButton.Image, pOPlain);
 
             RawImage lOLabel = UWUiKit.CreateRawImageAt((RectTransform)lOButton.Image.transform, psText, 0, (ButtonHeight - pOFont.Height) / 2);
+
+            lOButton.Label = lOLabel;
+            lOButton.Text = psText;
+            lOButton.Font = pOFont;
+            lOButton.Ink = pOInk;
 
             UWScreenUi.SetText(lOLabel, pOFont, psText, pOInk, pOPlain.width, true);
 

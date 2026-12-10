@@ -130,6 +130,7 @@ namespace UWCoop
                 fPortraitScenario(mOSession.Loader);
                 fDwarfScenario();
                 fRaceScenario();
+                fStandScenario(mOSession.Loader);
                 fHealScenario();
                 fSlotScenario(mOSession.Loader);
                 fDownSelf();
@@ -524,10 +525,23 @@ namespace UWCoop
 
                     if (leStage == UWCharacterGeneration.Stage.Name)
                     {
+                        // Typed on the page and taken with its Done, as a player does; where there is none, set behind the
+                        // screen's back and the page built again.
+                        lOType.GetField("msTyped", leFlags)?.SetValue(lOScreen, mOOptions.Name);
+
+                        if (CoopCreationPortrait.PressDone() && lOGeneration.CurrentStage != UWCharacterGeneration.Stage.Name)
+                        {
+                            Debug.Log("[Coop] autostart: Done on Name went to " + lOGeneration.CurrentStage);
+
+                            continue;
+                        }
+
                         lOGeneration.SetName(mOOptions.Name);
 
                         if (lOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
                             break;
+
+                        lOType.GetMethod("fRefresh", leFlags)?.Invoke(lOScreen, null);
 
                         continue;
                     }
@@ -578,7 +592,26 @@ namespace UWCoop
                         fNamedShot("warning", true);
                     }
 
-                    lOChoose.Invoke(lOScreen, new object[] { liAnswer });
+                    if (leStage == UWCharacterGeneration.Stage.Sex)
+                        Debug.Log("[Coop] autostart: Back on the first page " + CoopCreationPortrait.BackShown);
+
+                    // Where the page has Done, as a player does it: the answer lit, then Done.
+                    if (CoopCreationPortrait.DoneShown)
+                    {
+                        MethodInfo lOLight = lOType.GetMethod("fLight", leFlags);
+
+                        if (leStage == UWCharacterGeneration.Stage.RaceWarning)
+                            CoopCreationPortrait.PickWarning(liAnswer);
+                        else if (leStage != UWCharacterGeneration.Stage.Portrait && lOLight != null)
+                            lOLight.Invoke(lOScreen, lOLight.GetParameters().Length == 2 ? new object[] { liAnswer, false } : new object[] { liAnswer });
+
+                        CoopCreationPortrait.PressDone();
+                        Debug.Log("[Coop] autostart: Done on " + leStage + " with answer " + liAnswer + " went to " + lOGeneration.CurrentStage);
+                    }
+                    else
+                    {
+                        lOChoose.Invoke(lOScreen, new object[] { liAnswer });
+                    }
 
                     if (leStage == UWCharacterGeneration.Stage.RaceWarning && liAnswer == 1)
                         Debug.Log("[Coop] scenario: races: No went back to " + lOGeneration.CurrentStage + " with race " + lOGeneration.Race
@@ -586,6 +619,10 @@ namespace UWCoop
 
                     if (leStage == UWCharacterGeneration.Stage.Confirm)
                     {
+                        // The loading line over the restart (the game's font).
+                        if (mOOptions.Race != 0)
+                            fNamedShot("loading", true);
+
                         mbAutoStarted = true;
                         Debug.Log("[Coop] autostart: character confirmed, the game restarts the scene");
 
@@ -2858,8 +2895,48 @@ namespace UWCoop
         // -coop-goblin / -coop-trilkhai in the game: what the race can and cannot do, checked where it plays.
         private float mfRaceHandsAt;
 
+        // -coop-stand: to the square, turned, and shot once the view has settled.
+        private float mfStandShotAt;
+        private bool mbStood;
+
+        private void fStandScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.HasStand || !mOSession.InGame || Time.unscaledTime - mOSession.InGameSince < 8f)
+                return;
+
+            // With -coop-level the square is one of that level: first there.
+            if (!mbStood && mOOptions.Level > 0 && !fOnTestLevel(pOLoader))
+                return;
+
+            if (!mbStood)
+            {
+                mbStood = true;
+                pOLoader.TeleportTo(pOLoader.CurrentLevelIndex, mOOptions.StandX, mOOptions.StandY);
+                mfStandShotAt = Time.unscaledTime + 4f;
+
+                return;
+            }
+
+            if (mfStandShotAt <= 0f)
+                return;
+
+            UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
+
+            if (lOMovement != null)
+                lOMovement.SetHeading(UWHeadings.DegreesToAngleUnits(mOOptions.StandYaw));
+
+            if (Time.unscaledTime < mfStandShotAt)
+                return;
+
+            mfStandShotAt = 0f;
+            Debug.Log("[Coop] scenario: stand: on level " + (pOLoader.CurrentLevelIndex + 1) + " at " + mOSession.LocalFeet);
+            fNamedShot("stand", true);
+        }
+
         private void fRaceScenario()
         {
+            fSwipeCheck();
+
             // The first-person hands: the weapon hand drawn (the fight stance), shot a few seconds later.
             if (mfRaceHandsAt > 0f && Time.unscaledTime >= mfRaceHandsAt)
             {
@@ -2922,6 +2999,78 @@ namespace UWCoop
             }
 
             mfRaceHandsAt = Time.unscaledTime + 3f;
+
+            if (lbTrilkhai)
+                mfSwipeAt = Time.unscaledTime + 6f;
+        }
+
+        private float mfSwipeAt;
+        private float mfVanityAt;
+        private int miVanityStep;
+
+        // -coop-trilkhai, after the claws: the vanity camera out (the figure shown, the camera away from the body, no hands),
+        // two shots, and put away again.
+        private void fVanityStep()
+        {
+            CoopVanity lOVanity = mOSession.GetComponent<CoopVanity>();
+            Camera lOCamera = Camera.main;
+
+            if (lOVanity == null || lOCamera == null)
+                return;
+
+            if (miVanityStep == 0)
+            {
+                lOVanity.Toggle();
+            }
+            else if (miVanityStep == 1)
+            {
+                CoopAvatar lOFigure = CoopVanity.Figure;
+                Camera lOView = CoopVanity.ViewOr(lOCamera);
+                bool lbOk = CoopVanity.IsOn && lOFigure != null && lOFigure.IsShown && lOView != lOCamera && CoopVanity.Away >= 20f && CoopRaces.HidesHands;
+
+                Debug.Log("[Coop] scenario: races: vanity " + (lbOk ? "ok" : "FAILED") + ": on " + CoopVanity.IsOn + ", "
+                    + CoopVanity.Away.ToString("F0") + " units away, figure " + (lOFigure != null ? lOFigure.Describe() : "none"));
+                fNamedShot("vanity", true);
+                UWCoopHooks.PlayerSwing?.Invoke(0);
+            }
+            else if (miVanityStep == 2)
+            {
+                fNamedShot("vanity_swing", true);
+                lOVanity.Toggle();
+                Debug.Log("[Coop] scenario: races: vanity " + (!CoopVanity.IsOn && CoopVanity.Figure == null && CoopVanity.ViewOr(lOCamera) == lOCamera
+                    ? "put away ok" : "put away FAILED"));
+            }
+
+            if (++miVanityStep < 3)
+                mfVanityAt = Time.unscaledTime + (miVanityStep == 2 ? 0.2f : 2f);
+        }
+        private float mfSwipeShotAt;
+
+        // -coop-trilkhai: a swing through the game's own hook shows the claws; a shot while they are up, and gone after.
+        private void fSwipeCheck()
+        {
+            if (mfSwipeAt > 0f && Time.unscaledTime >= mfSwipeAt)
+            {
+                mfSwipeAt = 0f;
+
+                int liBefore = CoopSwipe.Played;
+
+                UWCoopHooks.PlayerSwing?.Invoke(0);
+                Debug.Log("[Coop] scenario: races: swipe " + (CoopSwipe.Played == liBefore + 1 && CoopSwipe.IsShowing ? "ok" : "FAILED")
+                    + ": shown " + CoopSwipe.IsShowing);
+                mfSwipeShotAt = Time.unscaledTime + 0.12f;
+            }
+            else if (mfSwipeShotAt > 0f && Time.unscaledTime >= mfSwipeShotAt)
+            {
+                mfSwipeShotAt = 0f;
+                fNamedShot("swipe", true);
+                mfVanityAt = Time.unscaledTime + 2f;
+            }
+            else if (mfVanityAt > 0f && Time.unscaledTime >= mfVanityAt)
+            {
+                mfVanityAt = 0f;
+                fVanityStep();
+            }
         }
 
         // -coop-dwarf in the game (the mountain folk's own copy): the look it plays in and its eye, once it stands still in

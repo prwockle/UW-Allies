@@ -183,6 +183,7 @@ public sealed class Settings
     public string ReviveKey = "R";
     public string LookKey = "L";
     public string CallKey = "Period";
+    public string VanityKey = "Backslash";
 
     public static Settings Load(string file)
     {
@@ -405,6 +406,7 @@ internal static class Launch
         if (s.ReviveKey != "R") Add(a, "-coop-revivekey", s.ReviveKey);
         if (s.LookKey != "L") Add(a, "-coop-lookkey", s.LookKey);
         if (s.CallKey != "Period") Add(a, "-coop-callkey", s.CallKey);
+        if (s.VanityKey != "Backslash") Add(a, "-coop-vanitykey", s.VanityKey);
 
         if (!s.Solid) a.Add("-coop-nosolid");
         if (!s.Hud) a.Add("-coop-nohud");
@@ -1249,8 +1251,9 @@ internal sealed class LauncherForm : Form
         Key(3, "Revive the other player (hold)", "ReviveKey", settings.ReviveKey);
         Key(4, "Appearance", "LookKey", settings.LookKey);
         Key(5, "Call out to the other player", "CallKey", settings.CallKey);
+        Key(6, "Look at yourself (vanity camera)", "VanityKey", settings.VanityKey);
 
-        int y = 134;
+        int y = 144;
         if (settings.PushKey == "B") { Middle(small, "B also opens your bags in the modern controls.", 160, y, Dim); y += 10; }
         if (settings.ChatKey == "Y") { Middle(small, "Y also steps left in the classic controls.", 160, y, Dim); y += 10; }
         Middle(small, "Click a key, then press the new one. Esc keeps the old.", 160, 164, Dim);

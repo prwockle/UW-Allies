@@ -183,6 +183,9 @@ public sealed class UWPaletteEffects
     /// down, a creature on fire walking).</summary>
     private const float SourceInterval = 0.5f;
 
+    /// <summary>Co-op: a painted fireplace's light level, between a candle's (1) and a torch's (2); a campfire is 3.</summary>
+    private const float FireplaceLightLevel = 1.5f;
+
     private readonly UWPaletteLightMap mOLightMap = new UWPaletteLightMap();
 
     private readonly List<UWPaletteLightMap.Source> mOSources = new List<UWPaletteLightMap.Source>();
@@ -581,6 +584,16 @@ public sealed class UWPaletteEffects
 
             if (!lbChanging)
                 liSignature = (liSignature * 31) + Mathf.RoundToInt(lOAt.x) + (Mathf.RoundToInt(lOAt.z) * 7919) + lOEntity.ObjectData.ID;
+        }
+
+        // Co-op: the second game's painted fireplaces, faint and flickering (CoopFireplaces).
+        foreach (Vector3 lOAt in UWCoop.CoopFireplaces.Find(pOLoader))
+        {
+            mOSources.Add(new UWPaletteLightMap.Source { X = lOAt.x / UWWorldScale.TileSize, Y = lOAt.z / UWWorldScale.TileSize,
+                LightLevel = FireplaceLightLevel, Changing = true });
+            mOSourceFollow.Add(null);
+            mOSourceBase.Add(FireplaceLightLevel);
+            mOSourcePhase.Add(UWFlicker.PalettePhase(lOAt.x, lOAt.z));
         }
 
         UWTileQueries lOQueries = pOLoader.TileQueries;
