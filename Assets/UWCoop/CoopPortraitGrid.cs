@@ -55,7 +55,7 @@ namespace UWCoop
         private static readonly byte[] DwarfNamed = { 0x01, 0x02, 0x14 };
 
         // The faces a race has of its own, by game and file (the pictures repeated are met once; the list's first is the
-        // race's usual face). The goblins': the first game's GENHEAD (not the winged imps, 8-11: per user 2026-12-10) and CHARHEAD
+        // race's usual face). The goblins': the first game's GENHEAD (winged imps left out of both games' sets, per user 2026-12-10: the first's 8-11, the second's 8-10) and CHARHEAD
         // 8 and 9; the second game's GHED 1-10 and CHARHEAD's goblins (0, the empty entry, is skipped as such). The
         // Trilkhai's: the leopard's GHED 0x15 of the second game, no other.
         private struct RaceFaces
@@ -75,7 +75,7 @@ namespace UWCoop
         {
             new RaceFaces { Second = false, Named = false, Indices = new byte[] { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 } },
             new RaceFaces { Second = false, Named = true, Indices = new byte[] { 0x08, 0x09 } },
-            new RaceFaces { Second = true, Named = false, Indices = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A } },
+            new RaceFaces { Second = true, Named = false, Indices = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07 } },
             new RaceFaces { Second = true, Named = true, Indices = new byte[] { 0x00, 0x01, 0x02, 0x04, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x8F, 0x90, 0x91 } }
         };
 
