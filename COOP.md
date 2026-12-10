@@ -559,6 +559,8 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 43. Lights after a rebuild (2026-12-10): the host builds its level anew when it sends the world to the other player, and the
    lights on things (candles, torches, campfires, orbs) were not made again, so they stood dark. `UWRemasterLights.cs` builds
    its lights again when `UWLevelLoader.ObjectRoot` changes (about 6 lines).
+44. No mipmaps (per user 2026-12-10, in every launch): `UWTextureArrayBuilder.cs` builds the walls' and floors' colour array
+   and its moving states without a mipmap chain, as the original draws them. The normal maps keep theirs (they only shade).
 
 The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music) have their own touch points, in `MODS.md`.
 

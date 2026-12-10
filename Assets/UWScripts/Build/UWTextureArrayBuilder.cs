@@ -70,7 +70,8 @@ namespace UnderworldRevisited.Build
             int liSliceCount = liPaletteBase;
             int liSize = SliceResolution << piScalePasses;
 
-            Texture2DArray lOArray = new Texture2DArray(liSize, liSize, liSliceCount, TextureFormat.RGBA32, true);
+            // Co-op: no mipmaps (per user 2026-12-10: the original has none; they softened walls and floors at a distance).
+            Texture2DArray lOArray = new Texture2DArray(liSize, liSize, liSliceCount, TextureFormat.RGBA32, false);
             lOArray.name = piScalePasses > 0 ? "UWTextures (xBR)" : "UWTextures";
             lOArray.filterMode = peFilterMode;
             lOArray.wrapMode = TextureWrapMode.Repeat;
@@ -90,7 +91,7 @@ namespace UnderworldRevisited.Build
             for (int i = 0; i < liPaletteBase; i++)
                 lOArray.SetPixels32(lOSlices[i], i);
 
-            lOArray.Apply(true, false);
+            lOArray.Apply(false, false); // Co-op: no mipmaps
 
             return lOArray;
         }
@@ -543,7 +544,7 @@ namespace UnderworldRevisited.Build
             for (int i = 0; i < lOPending.Count; i++)
             {
                 lOPending[i].SetPixels32(lOPendingPixels[i]);
-                lOPending[i].Apply(true, false);
+                lOPending[i].Apply(false, false); // Co-op: no mipmaps
             }
 
             return lOResult;
@@ -584,7 +585,7 @@ namespace UnderworldRevisited.Build
             for (int liStep = 0; liStep < liCycle; liStep++)
             {
                 int liSize = SliceResolution << piScalePasses;
-                Texture2D lOState = new Texture2D(liSize, liSize, TextureFormat.RGBA32, true);
+                Texture2D lOState = new Texture2D(liSize, liSize, TextureFormat.RGBA32, false); // Co-op: as the array
                 lOState.name = string.Format("UWRotation {0}_{1} step {2}", pOTexture.TextureType, pOTexture.Index, liStep);
                 lOState.filterMode = peFilterMode;
                 lOState.wrapMode = TextureWrapMode.Repeat;

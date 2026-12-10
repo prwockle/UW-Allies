@@ -186,8 +186,9 @@ public sealed class UWPaletteEffects
     /// <summary>Co-op: a painted fireplace's light level, between a candle's (1) and a torch's (2); a campfire is 3.</summary>
     private const float FireplaceLightLevel = 2.5f;
 
-    // Co-op: a wall torch of True Dark.
+    // Co-op: a wall torch of True Dark, and a chandelier.
     private const float WallTorchLightLevel = 3f;
+    private const float ChandelierLightLevel = 5f;
 
     private readonly UWPaletteLightMap mOLightMap = new UWPaletteLightMap();
 
@@ -598,6 +599,17 @@ public sealed class UWPaletteEffects
             mOSourceBase.Add(WallTorchLightLevel);
             mOSourcePhase.Add(0f);
             liSignature = (liSignature * 31) + Mathf.RoundToInt(lOWall.Light.x) + (Mathf.RoundToInt(lOWall.Light.z) * 7919);
+        }
+
+        // Co-op: True Dark's chandeliers.
+        foreach (Vector3 lOAt in UWWallTorches.Chandeliers(pOLoader))
+        {
+            mOSources.Add(new UWPaletteLightMap.Source { X = lOAt.x / UWWorldScale.TileSize, Y = lOAt.z / UWWorldScale.TileSize,
+                LightLevel = ChandelierLightLevel });
+            mOSourceFollow.Add(null);
+            mOSourceBase.Add(ChandelierLightLevel);
+            mOSourcePhase.Add(0f);
+            liSignature = (liSignature * 31) + Mathf.RoundToInt(lOAt.x) + (Mathf.RoundToInt(lOAt.z) * 7919);
         }
 
         // Co-op: the second game's painted fireplaces, faint and flickering (CoopFireplaces), with True Dark.

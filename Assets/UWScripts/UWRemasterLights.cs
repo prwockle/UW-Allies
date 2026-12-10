@@ -159,8 +159,9 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         Vector3 lOEye = lOCamera.transform.position;
 
-        mOShadowLights.Sort((a, b) =>
-            (a.transform.position - lOEye).sqrMagnitude.CompareTo((b.transform.position - lOEye).sqrMagnitude));
+        mOShadowLights.Sort((a, b) => // Co-op: the chandelier first
+            (a == mOChandelier ? -1f : (a.transform.position - lOEye).sqrMagnitude).CompareTo(
+                b == mOChandelier ? -1f : (b.transform.position - lOEye).sqrMagnitude));
 
         int liGiven = 0;
 
@@ -191,6 +192,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         int liLava = pOSettings.RemasterLavaLights ? fAddLavaLights(pOSettings) : 0;
         int liFireplaces = UWTrueDark.On ? fAddFireplaceLights(pOSettings) : 0; // Co-op: True Dark
         fAddWallTorchLights(pOSettings); // Co-op: True Dark
+        fAddChandelierLights(pOSettings); // Co-op: True Dark
 
         // Dust in front of the player's eye, visible only in the light.
         Camera lOCamera = Camera.main;
@@ -249,6 +251,28 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         fCreateLight(mOHost.transform, pOAt, FireplaceTiles, pOFire.Brightness * FireplaceShare * pOSettings.RemasterLightBrightness,
             fGetLightColour(CampfireObjectId), pOFire.Flicker * pOSettings.RemasterFireFlicker, pOFire.Shadows,
             pOSettings.RemasterFireJitter * 0.5f, null, 0f);
+    }
+
+    // Co-op: True Dark's chandeliers (UWWallTorches): wider than a torch, warm, a candle's slight flicker. It casts
+    // shadows, or it would light the rooms behind the walls.
+    private const float ChandelierTiles = 7f;
+    private const float ChandelierBrightness = 0.25f;
+    private const float ChandelierFlicker = 0.15f;
+    private static readonly Color ChandelierColour = new Color(1f, 0.72f, 0.42f);
+    private Light mOChandelier; // the first to be given shadows
+
+    private void fAddChandelierLights(UnderworldRevisited.UWSettings pOSettings)
+    {
+        mOChandelier = null;
+
+        foreach (Vector3 lOAt in UWWallTorches.Chandeliers(mOLevelLoader))
+        {
+            GameObject lOObject = fCreateLight(mOHost.transform, lOAt, ChandelierTiles,
+                ChandelierBrightness * pOSettings.RemasterLightBrightness, ChandelierColour,
+                ChandelierFlicker * pOSettings.RemasterFireFlicker, true, 0f, null, 0f);
+
+            mOChandelier = lOObject.GetComponent<Light>();
+        }
     }
 
     // Co-op: True Dark's wall torches (UWWallTorches) burn like a torch, without shadows (there are many).

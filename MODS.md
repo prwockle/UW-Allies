@@ -76,6 +76,9 @@ While it is on:
   of furniture, at least four squares apart, none by a door, switch, writing, picture, fireplace or another light. The
   picture is the game's own lit torch; it is seen and gives light, nothing to take or look at, nothing saved. Remastered
   lights them as torches without shadows; the original look as a light of level 3, with its light sources on.
+- A **chandelier** over the great hall of the second game's castle: a wide warm light high up between the pillars, with
+  shadows (it takes one of the shadow lights). Only the light, the games have no picture of one. More can be added to the
+  list in `UWWallTorches` (game, level, square). The original look draws it as a light of level 5.
 - The second game's painted **fireplaces** give light, and a **campfire** burns near the start of the first game
   (`UWCoop/CoopStartFire.cs`; that one is a thing of the level and stays in a game saved with it).
 
@@ -83,7 +86,7 @@ Touch points (lines start with `Co-op:` or name True Dark):
 
 1. `UWLighting.cs` and `UWLevelLoader.cs`: `UWTrueDark.Ambient` for the viewer's ambient light, the capped minimum, built
    again on a switch.
-2. `UWRemasterLights.cs` and `UWPaletteEffects.cs`: the torches' and fireplaces' light.
+2. `UWRemasterLights.cs` and `UWPaletteEffects.cs`: the torches', chandeliers' and fireplaces' light.
 3. `UWLevelLoader.cs` (`CreatePictureGroup`, `SpawnPicture`) and `Build/UWObjectSpawner.cs` (`SpawnPicture`).
 4. `UWEffectsScreen.cs`: the row; `UWTextEnglish.Effects.cs`: its label.
 

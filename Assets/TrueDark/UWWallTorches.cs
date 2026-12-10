@@ -20,6 +20,16 @@ public class UWWallTorches : MonoBehaviour
         public Renderer[] Renderers;
     }
 
+    // CHANDELIERS (per user 2026-12-10: the great hall "is super dark when it should be the best-lit room. Maybe put a
+    // larger floating warm light in the upper center like there's a chandelier"). Neither game has a picture of one: only
+    // the light hangs there. Game, level (0 = the first), square.
+    private static readonly (bool Uw2, int Level, int X, int Y)[] msChandeliers =
+    {
+        (true, 0, 31, 49), // Lord British's great hall, between the pillars
+    };
+
+    private const float ChandelierHeight = 112f; // over the floor
+
     private const int LitTorchPicture = 149; // OBJECTS.GR, the same in both games
     private const int Reach = 5;
     private const float Spacing = 4f;
@@ -77,6 +87,31 @@ public class UWWallTorches : MonoBehaviour
 
         mfNext = Time.unscaledTime + 0.5f;
         For(UWScene.LevelLoader);
+    }
+
+    /// <summary>Where this level's chandeliers give their light; none while True Dark is off.</summary>
+    public static List<Vector3> Chandeliers(UWLevelLoader pOLoader)
+    {
+        List<Vector3> lOResult = new List<Vector3>();
+
+        if (!UWTrueDark.On || pOLoader == null || pOLoader.CurrentLevel == null || UWGameSession.Current == null)
+            return lOResult;
+
+        bool lbUw2 = UWGameSession.Current.Game.Game == UWGame.Uw2;
+
+        foreach (var lOHanging in msChandeliers)
+        {
+            if (lOHanging.Uw2 != lbUw2 || lOHanging.Level != pOLoader.CurrentLevelIndex)
+                continue;
+
+            UWTile lOTile = pOLoader.CurrentLevel.GetTile(lOHanging.X, lOHanging.Y);
+
+            if (lOTile != null)
+                lOResult.Add(new Vector3(UWUnits.TileCentreToWorldAxis(lOHanging.X), lOTile.FloorHeight + ChandelierHeight,
+                    UWUnits.TileCentreToWorldAxis(lOHanging.Y)));
+        }
+
+        return lOResult;
     }
 
     /// <summary>The torches of the level as it stands, hung if they are not yet; none while True Dark is off.</summary>
