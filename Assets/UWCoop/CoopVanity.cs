@@ -5,10 +5,12 @@ using UWDataImport.UWData;
 
 namespace UWCoop
 {
-    // THE VANITY CAMERA (per user 2026-12-10: "Did we start on the vanity camera already? If not, go ahead on that"; as
-    // DFU Allies has it). The vanity key (Backslash) swings the view a few steps in front of the player, turned back to
-    // them, and shows the character as the other player sees it. It keeps its side of the player, so turning in place
-    // shows every side; walls and closed doors pull it in. The same key puts it away.
+    // THE VANITY CAMERA (per user 2026-12-10: "Did we start on the vanity camera already? If not, go ahead on that"; then
+    // "toggle mouselook orbit like that" - DFU Allies' look-around - "rather than toggle a static camera. Also, bring it in a
+    // bit further, say half the distance"). The vanity key (Backslash) glides the view out in front of the player, turned
+    // back to them, and shows the character as the other player sees it. The mouse (or the right stick) moves it round
+    // them; they keep facing the way they did, walking goes on, and the turn keys turn them with the camera. Walls, floors,
+    // the ceiling and closed doors pull it in. The same key glides it home.
     //
     // THE PICTURE ONLY: a camera of its own over the game's. Camera.main stays with the body, so the creatures, the traps,
     // aiming and walking go on as before (UWRemoteCamera is not used: what it shows is what the spells and clicks go by).
@@ -20,10 +22,15 @@ namespace UWCoop
     [DefaultExecutionOrder(100)]
     public sealed class CoopVanity : MonoBehaviour
     {
-        private const float Distance = 100f;
-        private const float Closest = 20f;
-        private const float WallMargin = 10f;
+        private const float Distance = 50f;
+        private const float Closest = 14f;
+        private const float WallMargin = 8f;
         private const float March = 4f;
+        private const float InSeconds = 0.35f;
+        private const float OutSeconds = 0.25f;
+        private const float StartPitch = 10f;
+        private const float LowestPitch = -15f;
+        private const float HighestPitch = 75f;
 
         private static CoopVanity msOOne;
 
@@ -35,8 +42,13 @@ namespace UWCoop
         private int miFigureLevel = -1;
         private float mfNextFigureTry;
 
-        // Level, from the player to the camera.
-        private Vector3 mODirection;
+        // Round the player, degrees clockwise from the way they face (0 = in front of them), and above them.
+        private float mfYaw;
+        private float mfPitch;
+
+        // 0 = at the eyes, 1 = out; leaving = on the way home.
+        private float mfBlend;
+        private bool mbLeaving;
 
         // The vanity camera while it shows, else pOElse: for what is drawn by the way the viewer looks (the creatures' sides,
         // the original's sweep over the sprites).
@@ -49,6 +61,17 @@ namespace UWCoop
         public static CoopAvatar Figure => msOOne != null ? msOOne.mOFigure : null;
 
         public static float Away { get; private set; }
+
+        // The mouse and the stick while the camera is out (UWPlayerLook), in the degrees they would have turned the player.
+        public static void Orbit(float pfYaw, float pfPitch)
+        {
+            if (!IsOn || msOOne == null || msOOne.mbLeaving)
+                return;
+
+            // Looking right swings the camera round clockwise; looking up lowers it.
+            msOOne.mfYaw = Mathf.Repeat(msOOne.mfYaw + pfYaw, 360f);
+            msOOne.mfPitch = Mathf.Clamp(msOOne.mfPitch - pfPitch, LowestPitch, HighestPitch);
+        }
 
         public static void Swing(int piKind)
         {
@@ -83,29 +106,41 @@ namespace UWCoop
         {
             if (IsOn)
             {
-                Stop();
+                mbLeaving = !mbLeaving;
 
                 return;
             }
 
-            Camera lOMain = Camera.main;
-
-            if (lOMain == null || !fMayShow())
+            if (Camera.main == null || !fMayShow())
                 return;
 
-            Vector3 lOAhead = lOMain.transform.forward;
-
-            lOAhead.y = 0f;
-            mODirection = lOAhead.sqrMagnitude > 0.0001f ? lOAhead.normalized : Vector3.forward;
+            mfYaw = 0f;
+            mfPitch = StartPitch;
+            mfBlend = 0f;
+            mbLeaving = false;
             mfNextFigureTry = 0f;
             IsOn = true;
-            CoopGame.Say("* Vanity camera. The same key puts it away.");
+            fRefreshPointer();
+            CoopGame.Say("* Vanity camera. The mouse moves it; the same key puts it away.");
+        }
+
+        // In either control scheme the pointer is away while the mouse moves the camera.
+        private static void fRefreshPointer()
+        {
+            if (UWControlScheme.Shared != null)
+                UWControlScheme.Shared.RefreshCursor();
         }
 
         public void Stop()
         {
+            bool lbWasOn = IsOn;
+
             IsOn = false;
+            mbLeaving = false;
             Away = 0f;
+
+            if (lbWasOn)
+                fRefreshPointer();
 
             if (mOCamera != null)
                 mOCamera.enabled = false;
@@ -146,23 +181,38 @@ namespace UWCoop
                 return;
             }
 
+            mfBlend = Mathf.MoveTowards(mfBlend, mbLeaving ? 0f : 1f, Time.unscaledDeltaTime / (mbLeaving ? OutSeconds : InSeconds));
+
+            if (mbLeaving && mfBlend <= 0f)
+            {
+                Stop();
+
+                return;
+            }
+
             Vector3 lOEye = lOMain.transform.position;
             Vector3 lOFeet = UWPlayerThrow.GetFeet(lOMain.transform);
             float lfHeight = Mathf.Max(24f, lOEye.y - lOFeet.y);
+            float lfFacing = lOMain.transform.eulerAngles.y;
 
-            fShowFigure(lOLoader, lOFeet, lOMain.transform.eulerAngles.y);
+            Vector3 lOMiddle = new Vector3(lOEye.x, lOFeet.y + (lfHeight * 0.6f), lOEye.z);
+            Vector3 lOWay = Quaternion.Euler(-mfPitch, lfFacing + mfYaw, 0f) * Vector3.forward;
+            float lfRoom = fRoom(lOLoader, lOMiddle, lOWay, Distance);
+            Vector3 lOAt = lOMiddle + (lOWay * lfRoom);
 
-            Vector3 lOMiddle = new Vector3(lOEye.x, lOFeet.y + (lfHeight * 0.65f), lOEye.z);
-            float lfRoom = fRoom(lOLoader, lOMiddle, mODirection, Distance);
-            Vector3 lOAt = lOMiddle + (mODirection * lfRoom) + (Vector3.up * (lfHeight * 0.35f));
-
-            lOAt.y = Mathf.Min(lOAt.y, UWWorldScale.CeilingHeight - 6f);
+            lOAt.y = Mathf.Clamp(lOAt.y, lOFeet.y + 6f, UWWorldScale.CeilingHeight - 6f);
             Away = lfRoom;
+
+            // From the eyes out to the orbit and back. The figure appears once the camera is clear of it.
+            float lfOut = Mathf.SmoothStep(0f, 1f, mfBlend);
+
+            fShowFigure(lOLoader, lOFeet, lfFacing, lfOut * lfRoom > 20f || lfOut >= 1f);
             fSetCamera(lOMain);
-            mOCamera.transform.SetPositionAndRotation(lOAt, Quaternion.LookRotation(lOMiddle - lOAt, Vector3.up));
+            mOCamera.transform.SetPositionAndRotation(Vector3.Lerp(lOEye, lOAt, lfOut),
+                Quaternion.Slerp(lOMain.transform.rotation, Quaternion.LookRotation(lOMiddle - lOAt, Vector3.up), lfOut));
 
             if (UWScene.Lighting != null)
-                UWScene.Lighting.FollowRemoteView(lOAt);
+                UWScene.Lighting.FollowRemoteView(mOCamera.transform.position);
         }
 
         // The game's camera's picture settings, every frame: the look and the window may change.
@@ -203,7 +253,7 @@ namespace UWCoop
             mOCamera.enabled = true;
         }
 
-        private void fShowFigure(UWLevelLoader pOLoader, Vector3 pOFeet, float pfYaw)
+        private void fShowFigure(UWLevelLoader pOLoader, Vector3 pOFeet, float pfYaw, bool pbVisible)
         {
             CoopSession lOSession = CoopSession.Instance;
             UWPlayerVitals lOVitals = CoopGame.Vitals;
@@ -241,11 +291,11 @@ namespace UWCoop
 
             mOFigure.Look(pfYaw);
             mOFigure.SetDowned(lOSession.Down.IsDown);
-            mOFigure.Place(pOFeet, true, false);
+            mOFigure.Place(pOFeet, pbVisible, false);
         }
 
-        // How far from pOFrom along pODirection the camera can stand: in open squares, above their floors, short of walls and
-        // shut doors.
+        // How far from pOFrom along pODirection the camera can stand: in open squares, above their floors, under the ceiling,
+        // short of walls and shut doors.
         private static float fRoom(UWLevelLoader pOLoader, Vector3 pOFrom, Vector3 pODirection, float pfWanted)
         {
             int liStartX = UWUnits.WorldAxisToTile(pOFrom.x);
@@ -266,7 +316,8 @@ namespace UWCoop
             int liZ = UWUnits.WorldAxisToTile(pOAt.z);
             UWTile lOTile = pOLoader.CurrentLevel.GetTile(liX, liZ);
 
-            if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.FloorHeight > pOAt.y - 4f)
+            if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.FloorHeight > pOAt.y - 4f
+                || pOAt.y > UWWorldScale.CeilingHeight - 6f)
                 return false;
 
             // A diagonal square is open on the side it is named for.

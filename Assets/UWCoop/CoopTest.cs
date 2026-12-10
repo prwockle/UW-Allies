@@ -3079,9 +3079,11 @@ namespace UWCoop
         private float mfSwipeAt;
         private float mfVanityAt;
         private int miVanityStep;
+        private float mfVanityBodyYaw;
+        private float mfVanityViewYaw;
 
         // -coop-trilkhai, after the claws: the vanity camera out (the figure shown, the camera away from the body, no hands),
-        // two shots, and put away again.
+        // moved round the player (who must not turn), shots, and put away again.
         private void fVanityStep()
         {
             CoopVanity lOVanity = mOSession.GetComponent<CoopVanity>();
@@ -3108,13 +3110,29 @@ namespace UWCoop
             else if (miVanityStep == 2)
             {
                 fNamedShot("vanity_swing", true);
+                mfVanityBodyYaw = lOCamera.transform.eulerAngles.y;
+                mfVanityViewYaw = CoopVanity.ViewOr(lOCamera).transform.eulerAngles.y;
+                CoopVanity.Orbit(110f, -10f);
+            }
+            else if (miVanityStep == 3)
+            {
+                float lfRound = Mathf.DeltaAngle(mfVanityViewYaw, CoopVanity.ViewOr(lOCamera).transform.eulerAngles.y);
+                float lfTurned = Mathf.DeltaAngle(mfVanityBodyYaw, lOCamera.transform.eulerAngles.y);
+                float lfFrom = Vector3.Distance(CoopVanity.ViewOr(lOCamera).transform.position, lOCamera.transform.position);
+
+                Debug.Log("[Coop] scenario: races: vanity orbit " + (Mathf.Abs(lfRound - 110f) < 3f && Mathf.Abs(lfTurned) < 1f && lfFrom < 70f ? "ok" : "FAILED")
+                    + ": camera round " + lfRound.ToString("F0") + " degrees, player turned " + lfTurned.ToString("F0") + ", " + lfFrom.ToString("F0") + " units from the eyes");
+                fNamedShot("vanity_orbit", true);
                 lOVanity.Toggle();
+            }
+            else if (miVanityStep == 4)
+            {
                 Debug.Log("[Coop] scenario: races: vanity " + (!CoopVanity.IsOn && CoopVanity.Figure == null && CoopVanity.ViewOr(lOCamera) == lOCamera
                     ? "put away ok" : "put away FAILED"));
             }
 
-            if (++miVanityStep < 3)
-                mfVanityAt = Time.unscaledTime + (miVanityStep == 2 ? 0.2f : 2f);
+            if (++miVanityStep < 5)
+                mfVanityAt = Time.unscaledTime + (miVanityStep == 2 ? 0.2f : miVanityStep > 2 ? 1f : 2f);
         }
         private float mfSwipeShotAt;
 

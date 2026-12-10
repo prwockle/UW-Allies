@@ -87,6 +87,7 @@ Shader "UW/Billboard"
             // The own-tile rule, and the painter's model order for a tile with a 3D model (UWPainterModelAfterSprite).
             #include "UWPainterOrder.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UWWallShadow.hlsl" // Co-op: no light through walls
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "UWHallucination.hlsl"
             // The textures' look's filter (UWTextureLook): the inside blended, the outline hard.
@@ -287,6 +288,8 @@ Shader "UW/Billboard"
                 LIGHT_LOOP_BEGIN(lightCount)
                     Light light = GetAdditionalLight(lightIndex, IN.positionWS, half4(1, 1, 1, 1));
                     half3 pointContribution = light.color * (saturate(dot(IN.normalWS, light.direction)) * light.shadowAttenuation * light.distanceAttenuation);
+                    // Co-op: not through walls; asked at the sprite's foot, so all of it or none.
+                    pointContribution *= UWWallShadow(IN.pivotWS, float3(0, 0, 0), lightIndex);
                     // A per-channel min() would cap first red, then green, then blue and at
                     // high raw intensity pull all three to the same value - warm
                     // torch light would turn grey. Instead the whole colour vector is scaled down

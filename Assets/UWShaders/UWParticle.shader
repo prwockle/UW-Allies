@@ -51,6 +51,7 @@ Shader "UW/Particle"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UWWallShadow.hlsl" // Co-op: no light through walls
 
             CBUFFER_START(UnityPerMaterial)
                 float _Intensity;
@@ -113,7 +114,7 @@ Shader "UW/Particle"
 
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light light = GetAdditionalLight(lightIndex, IN.positionWS, half4(1, 1, 1, 1));
-                        lOLight += light.color * light.distanceAttenuation;
+                        lOLight += light.color * (light.distanceAttenuation * UWWallShadow(IN.positionWS, float3(0, 0, 0), lightIndex)); // Co-op:
                     LIGHT_LOOP_END
                     #endif
 

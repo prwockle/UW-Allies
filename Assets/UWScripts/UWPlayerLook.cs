@@ -161,6 +161,18 @@ public class UWPlayerLook : MonoBehaviour
             return;
         }
 
+        // Co-op: with the vanity camera out the mouse and the right stick move it round the player (CoopVanity), who keeps
+        // facing the same way; the turn keys still turn them.
+        if (UWCoop.CoopVanity.IsOn)
+        {
+            fOrbitVanity();
+
+            if (leCurrent == UWControlScheme.SchemeEnum.Modern)
+                fApplyLook(Vector2.zero, Vector2.zero);
+
+            return;
+        }
+
         if (leCurrent != UWControlScheme.SchemeEnum.Modern)
         {
             fUpdateClassicPitch();
@@ -206,6 +218,19 @@ public class UWPlayerLook : MonoBehaviour
 
     /// <summary>The mouse's delta, its up and down reversed if the player wants it
     /// (UWUserSettings.MouseInvertY, the Controls dialog's keyboard tab).</summary>
+    // Co-op: the mouse and stick, in the degrees they would turn the view, to the vanity camera.
+    private void fOrbitVanity()
+    {
+        if (mScheme.IsPointerFree || IgnoreDevices || UWPlayerMovement.ScriptedInput != null)
+            return;
+
+        Vector2 lOMouse = fReadLookMouse() * UWUserSettings.MouseLookSpeed;
+        Vector2 lOStick = fReadLookStick() * (UWUserSettings.StickLookSpeed * Time.deltaTime);
+
+        UWCoop.CoopVanity.Orbit((lOMouse.x * mfSensitivityX) + (lOStick.x * mfStickSensitivityX),
+            (lOMouse.y * mfSensitivityY) + (lOStick.y * mfStickSensitivityY));
+    }
+
     private Vector2 fReadLookMouse()
     {
         Vector2 lOMouse = mInput.Look.ReadValue<Vector2>();

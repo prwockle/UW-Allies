@@ -67,6 +67,7 @@ Shader "UW/Decal"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UWWallShadow.hlsl" // Co-op: no light through walls
             #include "UWOwnTile.hlsl"
             #include "UWHallucination.hlsl"
             // The textures' look's filter (UWTextureLook): the inside blended, the outline hard.
@@ -217,6 +218,7 @@ Shader "UW/Decal"
                 LIGHT_LOOP_BEGIN(lightCount)
                     Light light = GetAdditionalLight(lightIndex, IN.positionWS, half4(1, 1, 1, 1));
                     half3 pointContribution = light.color * (saturate(dot(normalWS, light.direction)) * light.shadowAttenuation * light.distanceAttenuation);
+                    pointContribution *= UWWallShadow(IN.positionWS, normalWS, lightIndex); // Co-op: not through walls
                     // A per-channel min() would cap red first, then green, then blue, and at
                     // high raw intensity pull all three to the same value - warm
                     // torch light would turn grey. Instead the whole colour vector is scaled down

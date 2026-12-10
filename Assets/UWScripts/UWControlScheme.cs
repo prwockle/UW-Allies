@@ -409,6 +409,12 @@ public class UWControlScheme : MonoBehaviour
     /// <summary>Apply is handing the menus over to the new scheme: the cursor state waits for its end.</summary>
     private bool mbHandingOver;
 
+    // Co-op: asked again when something outside the scheme decides about the pointer (the vanity camera).
+    public void RefreshCursor()
+    {
+        fApplyCursorState();
+    }
+
     private void fApplyCursorState()
     {
         if (mbHandingOver)
@@ -418,8 +424,9 @@ public class UWControlScheme : MonoBehaviour
         // after one to the second it stayed where it was): the first game's launch makes the game's interface for its main
         // menu, and before the menu's hold came the look took the pointer for a frame - the capture's end put it in the
         // middle. A scene that is to show the main menu has no world to look at.
-        bool lbLook = Current == SchemeEnum.Modern && !IsUIModalOpen && !mbIsConversationOpen && !IsPointerFree
-            && !UWMainMenu.WillAutoShow;
+        // Co-op: with the vanity camera out the mouse moves it, in either scheme (CoopVanity).
+        bool lbLook = (Current == SchemeEnum.Modern || UWCoop.CoopVanity.IsOn) && !IsUIModalOpen && !mbIsConversationOpen
+            && !IsPointerFree && !UWMainMenu.WillAutoShow;
 
         // With Original the pointer always stays visible and free anyway, as in the original
         // from 1992 - UWPointerZones only clamps it to the small view window during a held cursor

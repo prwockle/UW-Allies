@@ -86,6 +86,7 @@ Shader "UW/Dungeon"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "UWWallShadow.hlsl" // Co-op: no light through walls
             #include "UWHallucination.hlsl"
             #include "UWGrime.hlsl"
 
@@ -486,6 +487,10 @@ Shader "UW/Dungeon"
                     #endif
 
                     half3 pointContribution = light.color * (saturate(lfFacing) * light.shadowAttenuation * light.distanceAttenuation);
+
+                    // Co-op: not through walls.
+                    if (lfFacing > 0.0h && light.distanceAttenuation > 0.0001h)
+                        pointContribution *= UWWallShadow(IN.positionWS, IN.normalWS, lightIndex);
 
                     #if defined(_UW_REMASTER)
                     // Only where the light arrives at all - the ray costs nine samples (start plus eight steps).

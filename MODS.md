@@ -93,5 +93,5 @@ Touch points (lines start with `Co-op:` or name True Dark):
 ## Settings baked into the build (`Assets/StreamingAssets/CoopDefaults`)
 
 Part of the co-op (`UWCoop/CoopDefaults.cs`): a copy with no `settings.json` or `graphics.json` of its own starts from
-these, the settings of the user's host copy on 2026-12-08 without the installation paths, the save folder, the last game
-and the window size. `tools/play_coop.ps1` makes a new copy's `settings.json` from the same file.
+these, the settings of the user's host copy on 2026-12-10 without the installation paths, the save folder, the last game
+and the window's size and mode. `tools/play_coop.ps1` makes a new copy's `settings.json` from the same file.

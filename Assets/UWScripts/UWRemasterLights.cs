@@ -85,6 +85,10 @@ public sealed class UWRemasterLights : IUWRemasterFeature
     // player joins) lost the lights on its things: candles, torches, campfires stood dark.
     private GameObject mOBuiltThings;
 
+    // Co-op: the walls and closed doors that stop the lights (UWLightWalls), looked at again this often.
+    private const float WallInterval = 0.25f;
+    private float mfNextWalls;
+
     private bool mbBuilt;
 
     public UWRemasterLights(UWRenderPathHost pOHost)
@@ -124,6 +128,13 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         }
 
         fUpdateShadowLights(lOSettings);
+
+        // Co-op: no light through walls.
+        if (Time.unscaledTime >= mfNextWalls)
+        {
+            mfNextWalls = Time.unscaledTime + WallInterval;
+            UWLightWalls.Refresh(mOLevelLoader);
+        }
     }
 
     /// <summary>
@@ -497,6 +508,8 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         mOLights.Clear();
         mOShadowLights.Clear();
+        UWLightWalls.Clear(); // Co-op:
+        mfNextWalls = 0f;
 
         // The sprites glow only in this mode.
         UWLightFlicker.SetGlow(mOGlowingRenderers.ToArray(), 0f, ref mOBlock);

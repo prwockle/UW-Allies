@@ -130,6 +130,28 @@ public static class UWOwnTile
         msDoorPixels[liAt] = new Color(1f, pbAcrossX ? 1f : 0f, pfPlane, msDoorPixels[liAt].a);
     }
 
+    // Co-op: a square's door plane (UWLightWalls: a closed door stops the light).
+    public static bool TryGetDoorPlane(int piTileX, int piTileZ, out bool pbAcrossX, out float pfPlane)
+    {
+        int liSize = UWDataImport.UWData.UWWorldScale.TilesPerAxis;
+
+        pbAcrossX = false;
+        pfPlane = 0f;
+
+        if (msDoorPixels == null || piTileX < 0 || piTileZ < 0 || piTileX >= liSize || piTileZ >= liSize)
+            return false;
+
+        Color lOPlane = msDoorPixels[(piTileZ * liSize) + piTileX];
+
+        if (lOPlane.r < 0.5f || lOPlane.g > 1.5f)
+            return false;
+
+        pbAcrossX = lOPlane.g > 0.5f;
+        pfPlane = lOPlane.b;
+
+        return true;
+    }
+
     private const float BridgePlaneMargin = 1f;
 
     /// <summary>
