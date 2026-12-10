@@ -39,7 +39,7 @@ public static class UWLightWalls
             }
         }
 
-        fAddClosedDoors(pOLoader.GetWorldEntities(), liSize);
+        fAddClosedDoors(liSize);
 
         if (msTexture == null)
         {
@@ -66,20 +66,17 @@ public static class UWLightWalls
         UWShaderGlobals.SetFloat(msReadyId, 0f);
     }
 
-    private static void fAddClosedDoors(UWEntityInfo[] pOEntities, int piSize)
+    // The doors' own views, not the level's entities: a door's entity has no square recorded in this port, which let light
+    // through every shut door until 2026-12-10.
+    private static void fAddClosedDoors(int piSize)
     {
-        foreach (UWEntityInfo lOEntity in pOEntities)
+        foreach (UWDoor lODoor in UWDoor.All)
         {
-            if (lOEntity == null || !lOEntity.IsDoor || lOEntity.ObjectData == null || lOEntity.TileData == null)
+            if (lODoor == null || !lODoor.IsClosed || (lODoor.Data != null && UWObjectIds.IsPortcullis(lODoor.Data.ID)))
                 continue;
 
-            int liId = lOEntity.ObjectData.ID;
-
-            if (UWObjectIds.IsOpenDoor(liId) || UWObjectIds.IsPortcullis(liId))
-                continue;
-
-            int liX = lOEntity.TileData.X;
-            int liY = lOEntity.TileData.Z;
+            int liX = Mathf.RoundToInt(lODoor.Centre.x / UWWorldScale.TileSize);
+            int liY = Mathf.RoundToInt(lODoor.Centre.z / UWWorldScale.TileSize);
             bool lbAcrossX;
             float lfPlane;
 
