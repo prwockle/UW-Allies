@@ -86,6 +86,9 @@ namespace UWDataImport.UWData
 
 		public static readonly UWTextSettingDef GogInstallPathUw2 = fText(nameof(UWUserData.GogInstallPathUw2), d => d.GogInstallPathUw2, (d, v) => d.GogInstallPathUw2 = v, UWSettingNormalize.NullIsEmpty);
 
+		/// <summary>The installation the common folders' search found last (UWSettings, issue 49 follow-up).</summary>
+		public static readonly UWTextSettingDef FoundInstallPath = fText(nameof(UWUserData.FoundInstallPath), d => d.FoundInstallPath, (d, v) => d.FoundInstallPath = v, UWSettingNormalize.NullIsEmpty);
+
 		public static readonly UWListSettingDef KeyBindings = new UWListSettingDef(nameof(UWUserData.KeyBindings), d => d.KeyBindings, (d, v) => d.KeyBindings = v)
 		{
 			Normalize = UWSettingNormalize.NullIsNewList
@@ -143,6 +146,31 @@ namespace UWDataImport.UWData
 			Max = (int)UWIceGripEnum.Full,
 			Fallback = (int)UWIceGripEnum.Off
 		};
+
+		/// <summary>The combat log's switch, its views' filters (UWCombatFilter; one out of range reads all four) and the modern
+		/// window's place (Todo 11.11, step L2).</summary>
+		public static readonly UWBoolSettingDef CombatLog = fBool(nameof(UWUserData.CombatLog), d => d.CombatLog, (d, v) => d.CombatLog = v);
+
+		public static readonly UWIntSettingDef CombatLogFilter = new UWIntSettingDef(nameof(UWUserData.CombatLogFilter), UWSettingKind.Int, d => d.CombatLogFilter, (d, v) => d.CombatLogFilter = v)
+		{
+			Normalize = UWSettingNormalize.InRangeOrFallback,
+			Min = 0,
+			Max = (int)UWCombatFilter.All,
+			Fallback = (int)UWCombatFilter.All
+		};
+
+		public static readonly UWTextSettingDef CombatLogWindow = fText(nameof(UWUserData.CombatLogWindow), d => d.CombatLogWindow, (d, v) => d.CombatLogWindow = v, UWSettingNormalize.NullIsEmpty);
+
+		/// <summary>The modern window's ground in percent of the theme's, and its settings unfolded (hand test 353).</summary>
+		public static readonly UWIntSettingDef CombatLogOpacity = new UWIntSettingDef(nameof(UWUserData.CombatLogOpacity), UWSettingKind.Int, d => d.CombatLogOpacity, (d, v) => d.CombatLogOpacity = v)
+		{
+			Normalize = UWSettingNormalize.InRangeOrFallback,
+			Min = 0,
+			Max = 100,
+			Fallback = 100
+		};
+
+		public static readonly UWBoolSettingDef CombatLogSettingsOpen = fBool(nameof(UWUserData.CombatLogSettingsOpen), d => d.CombatLogSettingsOpen, (d, v) => d.CombatLogSettingsOpen = v);
 
 		public static readonly UWBoolSettingDef PassPeaceful = fBool(nameof(UWUserData.PassPeaceful), d => d.PassPeaceful, (d, v) => d.PassPeaceful = v);
 
@@ -523,7 +551,7 @@ namespace UWDataImport.UWData
 		public static readonly UWSettingDef[] All =
 		{
 			GogInstallPath, KeyBindings, ColourMode, ColourStrength, ColourBrightness, ColourContrast, MarkPoison, ManualAttributes,
-			FixOriginalBugs, RemoveExploits, KnowledgeShowAll, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, PassPeacefulUw1, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
+			FixOriginalBugs, RemoveExploits, KnowledgeShowAll, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, PassPeacefulUw1, CombatLog, CombatLogFilter, CombatLogWindow, CombatLogOpacity, CombatLogSettingsOpen, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
 			InterfacePreset, LayoutGame, OtherGameLayout, ClassicWide4By3, MinimapHidden, ActionBarHidden, ModernCompass, ModernCompassDisc, ModernCompassOutline, ModernScroll,
 			ModernBacks, ModernScrollLines, ModernScrollWidth, ModernMessageLines, ModernMessageFade, InterfaceFont, ModernGemApart, ModernStoneShelf, ModernStoneShelfWidth,
 			ModernFlasksApart, ModernRuneHollow, ModernRuneHollowOutline, ModernSpellHollow, ModernRuneTablet, ModernStatsPanel, ModernCharacterPage,
@@ -535,7 +563,7 @@ namespace UWDataImport.UWData
 			PaletteCavity, PaletteDepth, PaletteDitherCell, DisplayMode, ResolutionWidth, ResolutionHeight, VSync, FrameRateLimit, HeadBobMode, HeadBobStrength,
 			WeaponJitterMode, WeaponJitterStrength, SwimViewMode, SwimViewStrength, MotionSmoothing, MotionViewStepped,
 			OriginalFrameTicks, SmoothRampTicks, ModernRampTicks, MusicEnabled, MusicVolume, SoundEnabled, SoundVolume, MusicDevice, Mt32RomPath, MusicRecordings,
-			DebugFolded, PointerSpeed, WindowTheme, WindowBackground, Language, Game, SaveFolder, GogInstallPathUw2
+			DebugFolded, PointerSpeed, WindowTheme, WindowBackground, Language, Game, SaveFolder, GogInstallPathUw2, FoundInstallPath
 		};
 
 		/// <summary>The settings of one store, in the file's order (the layout editor's snapshot

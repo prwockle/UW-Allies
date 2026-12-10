@@ -2,7 +2,7 @@
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
 `coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
-to upstream release v0.30.2. Co-op is built out for Ultima Underworld I and, with a few gaps, Ultima Underworld II (see
+to upstream release v0.31.2. Co-op is built out for Ultima Underworld I and, with a few gaps, Ultima Underworld II (see
 "Ultima Underworld II"). Everything in "State" below is about the first game unless that section says so.
 
 ## State
@@ -393,9 +393,6 @@ stream over the game's connection, a positional speaker at the other player, an 
 
 Done: attack animation sync and proximity voice chat (see above). Open:
 
-- **Upstream v0.31.x** (tags v0.31.0, v0.31.1, v0.31.2 are newer than the merged v0.30.2): not fetched or merged yet; the user's approval comes first. 33 files that
-  v0.31.x changes are ones the co-op layer also touches, and v0.31.2's change to the order of the original's frame and to the player's place and heading
-  is likely to meet the player, eye, death and inventory hooks.
 - **Voice acting and ambient audio** (viability assessed 2026-12-09 in `COOP-AUDIO.md`: both viable, about a day of engine work each, the
   cost is in making the sound; nothing built).
 
@@ -415,7 +412,9 @@ Done: attack animation sync and proximity voice chat (see above). Open:
 Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream files start with `Co-op:`.
 
 1. `UWTextEntryState.cs`: the chat line holds the game keys (3 lines).
-2. `UWCritterDriver.cs`: no brains on a client with the host's feed (1 line).
+2. `UWDataImport/UWData/UWGameTick.cs` `fWalkCreatures` / `fStepMobile` (the frame's creature step, in `UWCritterDriver` until
+   upstream v0.31.2): no brains on a client with the host's feed (`UWCoopHooks.WorldRunsElsewhere`; the things in flight
+   stay this machine's own; about 10 lines).
 3. `UWWorld.cs` `Bodies.DamageBody`: a client's blow on a creature goes to the host (3 lines).
 4. `UWDoor.cs`: `CoopFollow`, moves the leaf (`Actor.Motion.Use`) without the triggers (6 lines).
 5. `UWDataImport/UWData/UWCoopHooks.cs` (new, engine-free): `RemotePlayerFor`, `StrikeRemote`, `LaunchRemote`.
@@ -431,7 +430,7 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    `Initialise`: the recolour goes to the atlas builder and its number into the atlas cache key from bit 25, the size
    into `fBuildMesh` (the billboard shader ignores the object's scale; about 15 lines).
 8. `UWDeath.cs` and `UWDeathUw2.cs`: before a death starts, `UWCoopHooks.PlayerDown` is asked (in the second game not
-   when it would only be a waking from the Void); `CoopDieNow()` starts the death the game would have had when the downed
+   when it would only be a waking from the Void); `CoopDieNow()` (arms upstream's `UWDeathWatch` again) starts the death the game would have had when the downed
    state ends without a revival (about 10 lines each). `UWDeathUw2.cs` also calls `UWCoopHooks.PlayerJailed` at the end
    of its jail (3 lines). `UWGameScreenUw2.cs` `Update`: while `UWCoopHooks.PanelHeld` (down, or the appearance screen
    open), the panel's clicks and keys are left out; the menu and the file shortcuts stay (about 9 lines);
@@ -441,9 +440,10 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
 10. `UWHudMap.cs`: the open map does not hold the world's clock while two are in it (2 lines).
 11. `UWSettings.cs` `SavegameRoot`: the second game's slots of a copy with `-coop-saves`
    (`UWCoopHooks.SecondGameSavegameRoot`, 3 lines; the first game's go through the port's `SavegameFolder`).
-12. `UWMotionHost.cs` `fTickTimersUw2` (second game): a client in the host's world runs no timer triggers
-   (`UWCoopHooks.WorldRunsElsewhere`); the host counts the other player's square as a second place to be near while the
-   eye does not roam (`UWCoopHooks.OtherPlayerTile`, about 8 lines).
+12. `UWDataImport/UWData/UWGameTick.cs` `StepLateTriggers` (second game; the timers were in `UWMotionHost` until upstream
+   v0.31.2): a client in the host's world runs no timer triggers (`UWCoopHooks.WorldRunsElsewhere`); the host counts the
+   other player's square as a second place to be near while the eye does not roam (`UWCoopHooks.OtherPlayerTile`, about
+   8 lines).
 13. `UWLevelLoader.cs` `WorldEdit`: `UWCoopHooks.WorldEditMade` the moment a level's object list is made, before anything
    is placed through it (2 lines).
 14. `UWCritterAtlasBuilder.cs`: `Build` and `BuildUw2` take an optional recolour (main palette slot to slot) that
@@ -566,7 +566,9 @@ disc's; the host must draw them) and `ps1music` (the host renders the disc's nin
 
 Merging upstream: `git fetch origin --tags`, then `git merge <tag>` on `coop`. v0.30.0 cost one conflict
 (`UWSavegameWriter.cs`) and one renamed call (loading a save moved to `UWGameStart`). v0.30.2 cost three
-(`UWDoor.cs`, `UWWorld.cs`, `UWCritterAnimator.cs`) and a reworked creature melee.
+(`UWDoor.cs`, `UWWorld.cs`, `UWCritterAnimator.cs`) and a reworked creature melee. v0.31.2 cost six (the creature
+step, the second game's timers and both deaths had moved into the engine-free core) and renamed members in the co-op
+code (`UWSessionPlayer.CurrentVitals`, `UWPlayerStore.CurrentFileUw2`, `Session.PlayerState.Record.CharacterUw1`).
 
 Lessons that cost a run each:
 

@@ -229,7 +229,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public void Initialise(DataImport pOData, StartValues pOStart)
 		{
-			Initialise(pOData, pOStart, pOData != null ? pOData.InitialPlayer : null);
+			Initialise(pOData, pOStart, pOData != null ? pOData.Session.PlayerState.Record.CharacterUw1 : null);
 		}
 
 		/// <summary>The same from the character given (the second game's, UWPlayerData.FromSecondGame).</summary>
@@ -337,7 +337,8 @@ namespace UWDataImport.UWData
 		/// If the level rises, the original reports "You have attained experience level N" and
 		/// recomputes the maximum health.
 		/// </summary>
-		public void AwardKillExperience(UWObjectClassProperties.Critter pOCritter, bool pbStrong, int piDungeonLevel)
+		/// <returns>The experience the kill gave (for the combat log), 0 for none.</returns>
+		public int AwardKillExperience(UWObjectClassProperties.Critter pOCritter, bool pbStrong, int piDungeonLevel)
 		{
 			// A dragon nods (UW.EXE AwardKillEXP_seg022_1725, before the fanfare). The reward
 			// is 4 * base + 2d(base), a strong individual's times (24..47) / 16, and goes to
@@ -347,7 +348,7 @@ namespace UWDataImport.UWData
 			KillRewarded?.Invoke(liReward > 0);
 
 			if (liReward <= 0)
-				return;
+				return 0;
 
 			int liBefore = mOExperience.Experience;
 
@@ -359,6 +360,8 @@ namespace UWDataImport.UWData
 					mOExperience.Level, mOExperience.SkillPoints));
 
 			fExperienceChanged(liLevels);
+
+			return mOExperience.Experience - liBefore;
 		}
 
 		/// <summary>Experience from a conversation (new_player_exp) - without the halving of
@@ -1243,6 +1246,10 @@ namespace UWDataImport.UWData
 		/// Interaction.GetUseRangeFor.</summary>
 		public bool HasTelekinesis { get; private set; }
 
+		/// <summary>Is Roaming Sight among the active spells (the original's WizEye)? Then the view is lit at level 6 -
+		/// the session's player's light takes it (UWSessionPlayer, phase E step E3g).</summary>
+		public bool HasRoamingSight { get; private set; }
+
 		private readonly List<UWActiveSpellEffect> mOActiveSpells = new List<UWActiveSpellEffect>();
 
 		public IReadOnlyList<UWActiveSpellEffect> ActiveSpells
@@ -1401,6 +1408,7 @@ namespace UWDataImport.UWData
 					lbRoaming = true;
 			}
 
+			HasRoamingSight = lbRoaming;
 			ActiveSpellsChanged?.Invoke(lbHastened, lbRoaming, TimeIsFrozen, HasTelekinesis);
 		}
 
@@ -1522,14 +1530,14 @@ namespace UWDataImport.UWData
 		/// One player tick - the tick on which everything time-related hangs in the original,
 		/// in the same staggering (playerdatloop.PlayerTimedLoop): every tick twenty-one
 		/// seconds (UWPlayerTick), every third the minute, every twenty-fourth the five minutes. The host's clock
-		/// (UWTickClock) decides how many of these a frame brings.
+		/// (UWPlayerTickCounter on the session clock's ticks) decides how many of these a frame brings.
+		///
+		/// THE GAME CLOCK IS NOT MOVED HERE any more (cleanup plan 2, phase E step E1c, 2026-12-04): until then every tick
+		/// added its own length to it in one lump; it runs with the session clock now (AdvanceClock).
 		/// </summary>
-		/// <param name="piClockUnitsPerTick">How far the game clock advances per tick.</param>
 		/// <param name="piDamageTypeProof">The immunities of the moment, for the poison.</param>
-		public void RunGameTick(int piClockUnitsPerTick, int piDamageTypeProof)
+		public void RunGameTick(int piDamageTypeProof)
 		{
-			ClockValue += piClockUnitsPerTick;
-
 			miTickCounter++;
 
 			bool lbStatusChanged = fTickActiveSpells();
@@ -1711,6 +1719,19 @@ namespace UWDataImport.UWData
 		}
 
 		// ------------------------------------------------- Clock, sleep, mana
+
+		/// <summary>
+		/// THE SAVED GAME TIME RUNS WITH THE CLOCK (cleanup plan 2, phase E step E1c, 2026-12-04): the frame's game time
+		/// in PIT ticks (UWSessionClock.FrameTicks) onto the game clock of PLAYER.DAT 0xCE. The original's saved clock is
+		/// its game clock itself: check_physics adds the frame's delta, capped at 0x40 (PLAYMOVE.C: player->game_clock +=
+		/// delta), and player_simple_move 0x40 for an easy step (ReportEasyMovementStep) - the session clock's Now. The
+		/// lumps beside it are the sleep's hours, the repair's minutes and what a conversation sets (below, TakeClock).
+		/// </summary>
+		public void AdvanceClock(int piPitTicks)
+		{
+			if (piPitTicks > 0)
+				ClockValue += piPitTicks;
+		}
 
 		/// <summary>
 		/// Advances the game clock by whole hours. Like the methods below, part of what
@@ -2006,7 +2027,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The noise rule, driven with the PIT ticks of game time since the last call (the
-		/// host's share of UWWorldScheduler.Now): one call per QuietnessCallTicks.</summary>
+		/// host's share of UWWorldScheduler.RunTicks): one call per QuietnessCallTicks.</summary>
 		public void TickQuietness(int piPitTicks)
 		{
 			UWRulesCritter lORules = UWRules.Current.Critter;

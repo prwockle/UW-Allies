@@ -276,7 +276,7 @@ namespace UWCoop
         public static void OnPartnerJailed(CoopSession pOSession)
         {
             UWLevelLoader lOLoader = pOSession.Loader;
-            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
             if (!CoopGame.IsUw2 || lOLoader == null || lOLoader.CurrentLevel == null || lOFile == null
                 || lOLoader.CurrentLevelIndex != UWDeathRulesUw2.JailLevel - 1)

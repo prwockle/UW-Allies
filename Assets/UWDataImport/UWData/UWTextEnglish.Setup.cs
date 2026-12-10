@@ -39,6 +39,13 @@ namespace UWDataImport.UWData
 			fAdd("setup.gameplay.aids", "Aids");
 			fAdd("setup.game.installation", "Installation");
 			fAdd("setup.game.other_folder", "Other folder...");
+			fAdd("setup.game.search_installations", "Search for other installations");
+			fAdd("setup.game.searching", "Searching...");
+			fAdd("menu.busy.loading", "Loading");
+			fAdd("menu.busy.searching_game", "Looking for the game in the usual folders");
+			fAdd("menu.busy.extracting", "Unpacking the game files from game.gog (only after an installation or an update)");
+			fAdd("menu.busy.mods", "Applying the mods to the game files");
+			fAdd("menu.busy.searching_saves", "Looking for save games in the usual folders");
 			fAdd("setup.game.store.gog", "GOG");
 			fAdd("setup.game.store.steam", "Steam");
 			fAdd("setup.game.store.ea", "EA app");
@@ -82,6 +89,7 @@ namespace UWDataImport.UWData
 			fAdd("setup.controls.tab.gamepad", "Gamepad");
 			fAdd("setup.controls.keyboard.hint",
 				"Click an entry to change it, then press the new key or mouse button. Escape keeps the old one. The pointer movement itself is fixed, and the interface panels always use the physical mouse buttons. The gamepad has its own tab.");
+			fAdd("setup.controls.clear.hint", "Right-click an entry to leave it empty.");
 			fAdd("setup.controls.press_key", "Press a key or button...");
 			fAdd("setup.controls.conflict_key", "This key is also used for \"{0}\".");
 			fAdd("setup.controls.back_to_default", "Back to default");

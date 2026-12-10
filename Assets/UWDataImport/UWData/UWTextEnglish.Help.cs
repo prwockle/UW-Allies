@@ -16,6 +16,7 @@ namespace UWDataImport.UWData
 			fAdd("help.tab.mantras", "Mantras");
 			fAdd("help.tab.manual", "Manual");
 			fAdd("help.tab.controls", "Controls");
+			fAdd("help.tab.combat", "Combat");
 
 			// The Stats tab.
 			fAdd("help.stats.title", "Stats");
@@ -279,6 +280,8 @@ namespace UWDataImport.UWData
 			fAdd("help.controls.modern.moving.easy", "Easy movement: one step forward or back, or a turn "
 				+ "of 45 degrees; held, it repeats. X steps forward without stepping off a ledge.");
 			fAdd("help.controls.modern.moving.mouse", "Turn and look up and down (pointer locked).");
+			fAdd("help.controls.modern.moving.turn_keys", "Turn left and right at a steady pace, the pointer locked or free. "
+				+ "They have no keys at first: give them keys in the Controls dialog.");
 			fAdd("help.controls.modern.moving.jump", "Jump.");
 			fAdd("help.controls.modern.moving.hover", "While flying or levitating: rise and sink.");
 			fAdd("help.controls.modern.acting.title", "Acting");
@@ -300,9 +303,13 @@ namespace UWDataImport.UWData
 			fAdd("help.controls.modern.combat.bow", "Bow, sling");
 			fAdd("help.controls.modern.combat.bow_text", "Charge as above; the red target circle shows when the charge is enough. The shot "
 				+ "flies to the free pointer, else to the crosshair.");
+			fAdd("help.controls.modern.combat.log", "The game menu's Combat log opens the combat log, when it is switched on in the "
+				+ "Interface settings. Its X closes it.");
 			fAdd("help.controls.modern.magic.title", "Magic");
 			fAdd("help.controls.modern.magic.runes", "The rune panel. Its handle at the left edge "
 				+ "opens it as well, and its pin keeps it out.");
+			fAdd("help.controls.modern.magic.cast", "Cast the runes in the hollow, with the rune panel open or closed - as a click on "
+				+ "the hollow. Each press casts once.");
 			fAdd("help.controls.modern.magic.runes_tab", "Runes tab");
 			fAdd("help.controls.modern.magic.runes_tab_text", "Click a rune to lay it in the hollow (the fourth pushes out the first), right click "
 				+ "to look at it, the strip below the hollow clears it. Click the hollow to cast, or drag it onto "

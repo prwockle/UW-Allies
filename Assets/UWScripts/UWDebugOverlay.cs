@@ -152,7 +152,10 @@ public class UWDebugOverlay : MonoBehaviour
         if (mOMarks == null)
             mOMarks = new UWTestMarkView(transform);
 
-        mOMarks.Poll();
+        // Looked for only with the debug keys on, when they can show (2026-12-05, file accesses reviewed per user: every
+        // player's game asked for the file once a second).
+        if (UWUserSettings.DebugKeys)
+            mOMarks.Poll();
         mOMarks.Draw(lbReady && UWUserSettings.DebugKeys, lbReady ? fGetActiveCamera() : null, mOLoader);
 
         if (mOPanel == null)
@@ -487,13 +490,13 @@ public class UWDebugOverlay : MonoBehaviour
     /// </summary>
     private void fFillCharacterUw2(UWDebugSnapshot pOSnapshot)
     {
-        UWVitalsUw2 lOHost = UWVitalsUw2.Current;
-        UWPlayerVitals lOVitals = lOHost != null ? lOHost.Vitals : null;
+        UWSessionPlayer lOSession = UWSessionPlayer.Current;
+        UWPlayerVitals lOVitals = lOSession != null ? lOSession.Vitals : null;
 
         if (lOVitals == null)
             return;
 
-        UWArmourProtection.Status lOStatus = lOHost.WornStatus;
+        UWArmourProtection.Status lOStatus = lOSession.Status;
         UWDebugPlayer lOPlayer = new UWDebugPlayer
         {
             HitPoints = lOVitals.CurrentHP,
@@ -513,7 +516,7 @@ public class UWDebugOverlay : MonoBehaviour
             lOPlayer.Protection[liPart] = liAt < lOStatus.Protection.Length ? lOStatus.Protection[liAt] : 0;
         }
 
-        lOPlayer.DefenceCheck = lOHost.DefenceCheck;
+        lOPlayer.DefenceCheck = lOSession.Defender.Defence;
         lOPlayer.Defence = lOVitals.Defence;
         lOPlayer.DefenceSkill = lOStatus.WeaponSkill.ToString();
         lOPlayer.Resistance = lOStatus.DamageResistance;
@@ -556,7 +559,7 @@ public class UWDebugOverlay : MonoBehaviour
     /// </summary>
     private void fFillArmour(UWDebugPlayer pOPlayer)
     {
-        mOCharacter.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
 
         for (int liPart = 0; liPart < msArmourParts.Length; liPart++)
         {

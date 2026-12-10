@@ -66,7 +66,8 @@ namespace UWDataImport.Install
             return null;
         }
 
-        private const string MarkerFileName = "extracted.txt";
+        /// <summary>The file in a cache folder that names the image it was extracted from (fMarkerText).</summary>
+        public const string MarkerFileName = "extracted.txt";
         private const int MarkerVersion = 1;
 
         private static readonly string[] msFoldersToExtract = { "CRIT", "CUTS", "DATA", "SOUND" };
@@ -162,6 +163,81 @@ namespace UWDataImport.Install
             return lOAll.ToArray();
         }
 
+        /// <summary>
+        /// THE RUNNING GAME'S FOLDERS ONLY (issue 49, second follow-up, 2026-12-05: the Game window of the first game
+        /// looked in the second game's folders too, which can never hold the first game's saves). GetCandidateFolders
+        /// without the folders named for the other game alone: its GOG and Steam folder names, and what the registry
+        /// names for it and not for pOGame. Folders of both (UW_DATA, "Ultima Underworld 1+2" on Linux) stay.
+        /// </summary>
+        public static string[] GetCandidateFolders(bool pbLinux, IUWGameProfile pOGame)
+        {
+            if (pOGame == null)
+                throw new ArgumentNullException(nameof(pOGame), "name the game");
+
+            List<string> lOOtherNames = new List<string>();
+            List<string> lOOtherRegistry = new List<string>();
+            List<string> lOOwnRegistry = pbLinux ? new List<string>() : UWInstallRegistry.FoldersOf(pOGame);
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                if (lOGame.Game == pOGame.Game)
+                    continue;
+
+                foreach (string lsName in lOGame.GogFolderNames)
+                {
+                    if (!fIsFolderNameOf(pOGame, lsName))
+                        lOOtherNames.Add(lsName);
+                }
+
+                if (!fIsFolderNameOf(pOGame, lOGame.SteamFolderName))
+                    lOOtherNames.Add(lOGame.SteamFolderName);
+
+                if (!pbLinux)
+                    lOOtherRegistry.AddRange(UWInstallRegistry.FoldersOf(lOGame));
+            }
+
+            List<string> lOAll = new List<string>();
+
+            foreach (string lsFolder in GetCandidateFolders(pbLinux))
+            {
+                string lsName = Path.GetFileName(lsFolder.TrimEnd('\\', '/'));
+
+                // Where the registry names the folder for this game, it is this game's, whatever its name.
+                if (!fContainsIgnoringCase(lOOwnRegistry, lsFolder)
+                    && (fContainsIgnoringCase(lOOtherNames, lsName) || fContainsIgnoringCase(lOOtherRegistry, lsFolder)))
+                    continue;
+
+                lOAll.Add(lsFolder);
+            }
+
+            return lOAll.ToArray();
+        }
+
+        private static bool fIsFolderNameOf(IUWGameProfile pOGame, string psName)
+        {
+            if (string.Equals(pOGame.SteamFolderName, psName, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            foreach (string lsName in pOGame.GogFolderNames)
+            {
+                if (string.Equals(lsName, psName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool fContainsIgnoringCase(List<string> pOList, string psValue)
+        {
+            foreach (string lsAt in pOList)
+            {
+                if (string.Equals(lsAt.TrimEnd('\\', '/'), psValue.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>A game's folder in a Steam library, steamapps/common/&lt;the profile's SteamFolderName&gt; (until phase B
         /// step 4, 2026-11-28, an array here indexed by the game's number).</summary>
         public static string SteamGameFolder(string psLibrary, IUWGameProfile pOGame)
@@ -175,8 +251,44 @@ namespace UWDataImport.Install
         /// places - on Windows Program Files (x86) and Program Files and, as Steam may live on any drive, a
         /// Steam and a SteamLibrary folder at each fixed drive's root; on Linux ~/.steam/steam,
         /// ~/.local/share/Steam and the Flatpak's.
+        ///
+        /// ONCE PER RUN (issue 49, 2026-12-05: the game froze for 15 seconds whenever the save menu or the Game window
+        /// opened): the search touches a path on every fixed drive, and a sleeping hard disk wakes for it - so it runs
+        /// the first time it is asked and the list is kept for the program's run. A library added while the program
+        /// runs shows after a restart; a folder of one's own is always taken from the Game window.
         /// </summary>
         public static List<string> GetSteamLibraries(bool pbLinux)
+        {
+            lock (moSteamLock)
+            {
+                List<string> lOKept = pbLinux ? mOSteamLinux : mOSteamWindows;
+
+                if (lOKept == null)
+                {
+                    lOKept = fSearchSteamLibraries(pbLinux);
+                    SteamLibrarySearches++;
+
+                    if (pbLinux)
+                        mOSteamLinux = lOKept;
+                    else
+                        mOSteamWindows = lOKept;
+                }
+
+                return new List<string>(lOKept);
+            }
+        }
+
+        private static readonly object moSteamLock = new object();
+
+        private static List<string> mOSteamWindows;
+
+        private static List<string> mOSteamLinux;
+
+        /// <summary>How often the drives were searched for Steam libraries in this run - once at most (the smoke run and
+        /// the self-check count it).</summary>
+        public static int SteamLibrarySearches { get; private set; }
+
+        private static List<string> fSearchSteamLibraries(bool pbLinux)
         {
             List<string> lORoots = new List<string>();
 
@@ -542,6 +654,20 @@ namespace UWDataImport.Install
             return null;
         }
 
+        /// <summary>Whether a folder is an installation of the game's: it holds the game's save folder (UNDEROM1,
+        /// UNDEROM2), as fSavegameFolderIn asks before anything else.</summary>
+        public static bool HoldsSaveFolder(string psInstall, IUWGameProfile pOGame)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(psInstall) && pOGame != null && Directory.Exists(Path.Combine(psInstall, pOGame.SaveFolder));
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         /// <summary>The game's save folder in one installation, or null when the installation is not
         /// the game's (no UNDEROM1 or UNDEROM2 of its own).</summary>
         private static string fSavegameFolderIn(string psInstall, IUWGameProfile pOGame, SaveFolderModeEnum peMode)
@@ -690,13 +816,20 @@ namespace UWDataImport.Install
         /// </summary>
         public static byte[] ReadDataFile(string psImagePath, IUWGameProfile pOGame, string psFileName)
         {
+            return ReadGameFile(psImagePath, pOGame, "DATA", psFileName);
+        }
+
+        /// <summary>One file of one of the game's folders in the image (DATA, CUTS, ...), as ReadDataFile - the main menu
+        /// reads the other game's title (CUTS) by it, whose own extraction may not exist yet.</summary>
+        public static byte[] ReadGameFile(string psImagePath, IUWGameProfile pOGame, string psFolder, string psFileName)
+        {
             try
             {
                 using (FileStream lOStream = new FileStream(psImagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     IsoReader lOReader = new IsoReader(lOStream);
                     IsoEntry lOUw = lOReader.Find(lOReader.Root, pOGame.ImageFolder);
-                    IsoEntry lOData = lOUw != null && lOUw.IsDirectory ? lOReader.Find(lOUw, "DATA") : null;
+                    IsoEntry lOData = lOUw != null && lOUw.IsDirectory ? lOReader.Find(lOUw, psFolder) : null;
                     IsoEntry lOFile = lOData != null && lOData.IsDirectory ? lOReader.Find(lOData, psFileName) : null;
 
                     return lOFile != null && !lOFile.IsDirectory ? lOReader.Read(lOFile) : null;
@@ -738,7 +871,8 @@ namespace UWDataImport.Install
         /// own cache folder (UW1, UW2), and returns the path of its DATA folder, or null with
         /// psError set. An existing extraction of the same image (size and time stamp) is reused.
         /// </summary>
-        public static string EnsureExtracted(string psImagePath, string psCacheRoot, IUWGameProfile pOGame, out string psError)
+        public static string EnsureExtracted(string psImagePath, string psCacheRoot, IUWGameProfile pOGame, out string psError,
+            Action<long, long> pOProgress = null)
         {
             psError = null;
 
@@ -811,6 +945,8 @@ namespace UWDataImport.Install
 
                     File.WriteAllBytes(Path.Combine(lsTemporary, pOGame.Executable), lyExe);
 
+                    List<IsoEntry> lODirectories = new List<IsoEntry>();
+
                     foreach (string lsFolder in msFoldersToExtract)
                     {
                         IsoEntry lODirectory = lOReader.Find(lOUw, lsFolder);
@@ -821,12 +957,32 @@ namespace UWDataImport.Install
                             return null;
                         }
 
-                        fExtractDirectory(lOReader, lODirectory, Path.Combine(lsTemporary, lsFolder));
+                        lODirectories.Add(lODirectory);
                     }
+
+                    // THE SHARE DONE (2026-12-06, the port's busy line, UWBusy): the bytes of the folders' files, counted
+                    // from their directories first, then reported after every file written.
+                    long[] llProgress = { 0L, 0L };
+
+                    if (pOProgress != null)
+                    {
+                        foreach (IsoEntry lODirectory in lODirectories)
+                            llProgress[1] += fSizeOf(lOReader, lODirectory);
+
+                        pOProgress(0L, llProgress[1]);
+                    }
+
+                    for (int liAt = 0; liAt < lODirectories.Count; liAt++)
+                        fExtractDirectory(lOReader, lODirectories[liAt], Path.Combine(lsTemporary, msFoldersToExtract[liAt]), pOProgress, llProgress);
                 }
 
+                // A save in the old extraction survives it (MoveSaveFolders; the game moves them to the user folder
+                // before it extracts, this keeps those of a tool or an older build).
                 if (Directory.Exists(lsTarget))
+                {
+                    UWSavegameStore.MoveSaveFolders(lsTarget, lsTemporary);
                     Directory.Delete(lsTarget, true);
+                }
 
                 Directory.Move(lsTemporary, lsTarget);
                 File.WriteAllText(lsMarker, lsExpected);
@@ -945,7 +1101,8 @@ namespace UWDataImport.Install
             return "version " + MarkerVersion + "\nsize " + pOImage.Length + "\ntime " + pOImage.LastWriteTimeUtc.Ticks + "\n";
         }
 
-        private static void fExtractDirectory(IsoReader pOReader, IsoEntry pODirectory, string psTarget)
+        private static void fExtractDirectory(IsoReader pOReader, IsoEntry pODirectory, string psTarget, Action<long, long> pOProgress,
+            long[] plProgress)
         {
             Directory.CreateDirectory(psTarget);
 
@@ -956,10 +1113,31 @@ namespace UWDataImport.Install
                 string lsPath = Path.Combine(psTarget, lOEntry.Name.ToUpperInvariant());
 
                 if (lOEntry.IsDirectory)
-                    fExtractDirectory(pOReader, lOEntry, lsPath);
+                {
+                    fExtractDirectory(pOReader, lOEntry, lsPath, pOProgress, plProgress);
+                }
                 else
+                {
                     File.WriteAllBytes(lsPath, pOReader.Read(lOEntry));
+
+                    if (pOProgress != null)
+                    {
+                        plProgress[0] += lOEntry.Size;
+                        pOProgress(plProgress[0], plProgress[1]);
+                    }
+                }
             }
+        }
+
+        /// <summary>The bytes of a directory's files, its subdirectories' with them.</summary>
+        private static long fSizeOf(IsoReader pOReader, IsoEntry pODirectory)
+        {
+            long llSize = 0L;
+
+            foreach (IsoEntry lOEntry in pOReader.List(pODirectory))
+                llSize += lOEntry.IsDirectory ? fSizeOf(pOReader, lOEntry) : lOEntry.Size;
+
+            return llSize;
         }
 
         /// <summary>A file or directory of an ISO 9660 image.</summary>

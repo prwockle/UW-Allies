@@ -47,7 +47,7 @@ namespace UWCoop
         public static int StartTileY => IsUw2 ? UWGameProfileUw2.NewGameTileY : 2;
 
         // This machine's player's numbers, null before they run.
-        public static UWPlayerVitals Vitals => UWPlayerAvatar.CurrentVitals;
+        public static UWPlayerVitals Vitals => UWSessionPlayer.CurrentVitals;
 
         // A line in the game's own message scroll. False while there is none to write to.
         public static bool Say(string psText)
@@ -87,7 +87,7 @@ namespace UWCoop
             get
             {
                 if (IsUw2)
-                    return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.BodyHeightZ : 0;
+                    return UWVitalsUw2.Current != null ? UWCreatureWorld.PlayerBodyHeightZ : 0;
 
                 return UWScene.Character != null ? UWScene.Character.GetBodyHeightZ() : 0;
             }
@@ -99,7 +99,7 @@ namespace UWCoop
             {
                 if (IsUw2)
                 {
-                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                    UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                     return lOFile != null && UWPlayerRecordUw2.IsFemale(lOFile);
                 }
@@ -115,15 +115,15 @@ namespace UWCoop
             {
                 if (IsUw2)
                 {
-                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                    UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                     return lOFile != null ? UWPlayerRecordUw2.Name(lOFile) ?? string.Empty : string.Empty;
                 }
 
                 UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-                return lOLoader != null && lOLoader.UWDataImporter != null && lOLoader.UWDataImporter.InitialPlayer != null
-                    ? lOLoader.UWDataImporter.InitialPlayer.Name ?? string.Empty : string.Empty;
+                return lOLoader != null && lOLoader.UWDataImporter != null && lOLoader.UWDataImporter.Session.PlayerState.Record.CharacterUw1 != null
+                    ? lOLoader.UWDataImporter.Session.PlayerState.Record.CharacterUw1.Name ?? string.Empty : string.Empty;
             }
         }
 
@@ -134,7 +134,7 @@ namespace UWCoop
             {
                 if (IsUw2)
                 {
-                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                    UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                     return lOFile != null ? UWPlayerRecordUw2.BodyPortrait(lOFile) : 0;
                 }
@@ -150,7 +150,7 @@ namespace UWCoop
             {
                 if (IsUw2)
                 {
-                    UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                    UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                     return lOFile != null ? UWPlayerRecordUw2.CharacterClass(lOFile) : -1;
                 }
@@ -165,7 +165,7 @@ namespace UWCoop
         {
             UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-            return lOLoader != null && lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.InitialPlayer : null;
+            return lOLoader != null && lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.Session.PlayerState.Record.CharacterUw1 : null;
         }
 
         // The player's inventory and its weapon hand's slot, as the game's attack takes it (8 minus the handedness bit); null

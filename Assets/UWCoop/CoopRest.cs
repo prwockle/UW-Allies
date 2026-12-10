@@ -149,7 +149,7 @@ namespace UWCoop
 
             if (CoopGame.IsUw2)
             {
-                UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                 if (UWSleepUw2.Current == null || UWSleepUw2.Current.IsNight)
                     return Answer.Busy;

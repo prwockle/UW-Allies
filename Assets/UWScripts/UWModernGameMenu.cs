@@ -67,6 +67,9 @@ public class UWModernGameMenu
 
     private bool mbFocusName;
 
+    /// <summary>The slots' names as the save or load page read them when it opened, null while neither is open.</summary>
+    private string[] msSlotNames;
+
     public UWModernGameMenu(UWModernHud pOHud)
     {
         mOHud = pOHud;
@@ -256,7 +259,7 @@ public class UWModernGameMenu
 
     private static readonly string[] msButtonIds =
     {
-        "menu.resume", "menu.save_game", "menu.restore_game", "menu.edit_layout", "menu.quit", "menu.back", "menu.save", "menu.cancel"
+        "menu.resume", "menu.save_game", "menu.restore_game", "menu.combat_log", "menu.edit_layout", "menu.quit", "menu.back", "menu.save", "menu.cancel"
     };
 
     private static readonly string[] msPresetIds =
@@ -367,6 +370,10 @@ public class UWModernGameMenu
         mfMenuScale = lfScale;
         mfKitY = 0f;
         mOEntryRectsDrawing.Clear();
+
+        // The slots are read again when the save or load page is opened anew (a save closes the menu).
+        if (mePage != PageEnum.Save && mePage != PageEnum.Load && mePage != PageEnum.SaveName)
+            msSlotNames = null;
 
         switch (mePage)
         {
@@ -512,6 +519,16 @@ public class UWModernGameMenu
         if (fKitButton(UWText.T("menu.restore_game")))
             mePage = PageEnum.Load;
 
+        // THE COMBAT LOG'S WINDOW (Todo 11.11, step L2) while the log is switched on: the menu closes over it. Its only way
+        // in since 2026-12-08 (per user: the key it had is gone).
+        if (UWModernCombatLog.Instance != null && UWModernCombatLog.IsOffered && fKitButton(UWText.T("menu.combat_log")))
+        {
+            CloseMenu();
+
+            if (!UWModernCombatLog.Instance.IsOpen)
+                UWModernCombatLog.Instance.Toggle();
+        }
+
         // Music, sound and the detail level left this menu on 2026-10-06 (per user): the setup
         // bar at the top offers them in full while the menu is open (UWSetupMenu). The right button's
         // toggle or hold left it on 2026-11-19 (per user): the Interface window has it.
@@ -551,9 +568,20 @@ public class UWModernGameMenu
     {
         fKitTitle(pbSave ? UWText.T("menu.save_game") : UWText.T("menu.restore_game"));
 
+        // THE SLOTS READ ONCE AS THE PAGE OPENS (issue 49, 2026-12-05): this page is made anew every frame, as the IMGUI
+        // form it was, and asked every slot's name every frame - each ask working out the save folder from the
+        // installation, Steam's libraries on every drive included. A sleeping hard disk froze the game for seconds.
+        if (msSlotNames == null)
+        {
+            msSlotNames = new string[UWSavegameSlots.SlotCount + 1];
+
+            for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
+                msSlotNames[liSlot] = UWModernUi.Session.World.SaveSlotName(liSlot);
+        }
+
         for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
         {
-            string lsName = UWModernUi.Session.World.SaveSlotName(liSlot);
+            string lsName = msSlotNames[liSlot];
 
             if (!fKitButton(liSlot + ": " + lsName))
                 continue;

@@ -27,29 +27,43 @@ public static class UWGameSwitch
     /// The games the installation holds, the first first: those of its game.gog whose folder and
     /// program are there, each asked of its own image (the second game may have a folder of its own).
     /// Without an image (a developer's DATA folder, UW_DATA naming one) the first only. Asked once per
-    /// image path.
+    /// choice of folders: KEYED ON THE SETTINGS (Procmon after issue 49, per user 2026-12-05), not on the images found,
+    /// so a menu shown or a scene started again does not look at the installation folders and their game.gog; a folder
+    /// chosen in the Game window or the setup changes the key and asks again.
     /// </summary>
     public static IReadOnlyList<IUWGameProfile> Offered()
     {
-        UWSettings lOSettings = UWSettings.Instance;
-        string lsKey = lOSettings != null ? lOSettings.FindGogImage() + "|" + lOSettings.FindGogImage(UWGameProfiles.Uw2) : string.Empty;
-
-        if (mOOffered != null && msOfferedFor == lsKey)
-            return mOOffered;
-
-        msOfferedFor = lsKey;
-        mOOffered = new List<IUWGameProfile>();
-
-        foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+        // Under the start's lock and the asset compared by reference: the start asks it on a worker (UWBusy, 2026-12-06).
+        lock (UWSettings.PrepareLock)
         {
-            string lsImage = lOSettings != null ? lOSettings.FindGogImage(lOGame) : null;
+            UWSettings lOSettings = UWSettings.Instance;
+            bool lbSettings = (object)lOSettings != null;
+            string lsKey = lbSettings ? lOSettings.GogImageChoiceKey() : string.Empty;
 
-            if (lOGame == UWGameProfiles.Uw1 || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame)))
-                mOOffered.Add(lOGame);
+            if (mOOffered != null && msOfferedFor == lsKey)
+                return mOOffered;
+
+            List<IUWGameProfile> lOOffered = new List<IUWGameProfile>();
+
+            Lookups++;
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                string lsImage = lbSettings ? lOSettings.FindGogImage(lOGame) : null;
+
+                if (lOGame == UWGameProfiles.Uw1 || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame)))
+                    lOOffered.Add(lOGame);
+            }
+
+            mOOffered = lOOffered;
+            msOfferedFor = lsKey;
+
+            return mOOffered;
         }
-
-        return mOOffered;
     }
+
+    /// <summary>How often Offered looked at the installation for the games it holds (the smoke run's "menu asks").</summary>
+    public static int Lookups { get; private set; }
 
     /// <summary>The game this start builds: the one chosen last (settings.json's Game) when the
     /// installation holds it, else the first.</summary>
@@ -84,12 +98,35 @@ public static class UWGameSwitch
 
         Debug.Log("[Game] Switching to " + pOGame.Title + ".");
 
+        SwitchedAt = Time.realtimeSinceStartup;
+
+        // The line under the black before the new start stops to load (UWBusy, 2026-12-06).
+        UWScreenUi.ShowLoadingCover(true);
+
         // What this run was started from stays behind: the new start is the game's first.
         UWGameStart.ForgetStart();
+
+        // NO OPENING AFTER A SWITCH (per user 2026-12-05: "Beim Wechsel Intros überspringen"): with the opening on, every
+        // switch to the first game played its logos and title again, about 13 s; the second game's plays once a run.
+        UWSplashSequence.SkipOpeningOnce();
 
         // Time must run again before the restart - otherwise the scene starts frozen (as for a load).
         UWGameClock.ReleaseAll();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    /// <summary>When the last switch was asked for (Time.realtimeSinceStartup), or below 0 before any: the main menu tells the
+    /// log how long the way to it took (UWMainMenu.Show, per user 2026-12-05).</summary>
+    public static float SwitchedAt { get; private set; } = -1f;
+
+    /// <summary>The switch's time taken by the menu that ended it, so the next show is not counted again.</summary>
+    public static float TakeSwitchTime()
+    {
+        float lfAt = SwitchedAt;
+
+        SwitchedAt = -1f;
+
+        return lfAt < 0f ? -1f : Time.realtimeSinceStartup - lfAt;
     }
 
     /// <summary>The profile a stored id names ("Uw2"), or null for an empty or unknown one.</summary>

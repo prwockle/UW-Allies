@@ -22,11 +22,48 @@ public class UWLighting : MonoBehaviour
 
     [Header("Carried light source")]
     [SerializeField]
+    [UnityEngine.Serialization.FormerlySerializedAs("miCarriedLightObjectId")]
     [Tooltip("Object id of the carried light source. 0x0095 is the lit torch, 0x0094 the lit lantern, 0 means no light.")]
     // Default is NO light. Until 2026-09-03 this held the lit torch as a
     // placeholder while carried light sources were not built - but it has the same
     // brightness as the light spell and thereby made the spell mathematically ineffective.
-    private int miCarriedLightObjectId = 0;
+    // THE START VALUE since phase E step E2a: the light's state is the core's (fLight), which takes this id when it
+    // is made.
+    private int miStartCarriedLightObjectId = 0;
+
+    /// <summary>
+    /// THE PLAYER'S LIGHT, the core's (UWPlayerLight; phase E step E2a, 2026-12-04): the carried source, the spell's
+    /// brightness, the place's minimum, Roaming Sight, the crystal ball's visions and the debug's full brightness, and
+    /// the one rule that makes a level of them. This component writes what the game tells it and draws from it; the
+    /// session's player holds the same object (HandToSession), where the rules read the level. THE STATUS'S PART - the
+    /// spell's brightness and Roaming Sight - is the session's player's to write (step E3g); its Changed sets the light
+    /// up here.
+    /// </summary>
+    private UWPlayerLight mOLight;
+
+    private UWPlayerLight fLight
+    {
+        get
+        {
+            if (mOLight == null)
+            {
+                mOLight = new UWPlayerLight { CarriedLightObjectId = miStartCarriedLightObjectId };
+                mOLight.Changed += fApplyPlayerLight;
+            }
+
+            return mOLight;
+        }
+    }
+
+    /// <summary>The light's state itself, for the smoke run's comparison with the session's player.</summary>
+    public UWPlayerLight PlayerLightState => fLight;
+
+    /// <summary>The light to the current session's player: when the loader hands this component the data
+    /// (Init, after the session became current).</summary>
+    public void HandToSession()
+    {
+        UWGameSession.Current.PlayerState.TakeLight(fLight);
+    }
 
     [Header("Player lamp")]
     [SerializeField]
@@ -111,10 +148,8 @@ public class UWLighting : MonoBehaviour
     private DataImport mOData;
     private Light mOPlayerLight;
     private float mfBaseIntensity;
-    private bool mbDebugBrightnessOverride;
-
     public bool IsBright
-        => mbDebugBrightnessOverride;
+        => fLight.FullBrightness;
 
     /// <summary>
     /// The carried light in the Remastered render mode.
@@ -123,8 +158,15 @@ public class UWLighting : MonoBehaviour
     /// camera flash - every shadow falls exactly behind what casts it and stays
     /// invisible. With the placed lights it looked right, but no longer once the player turned on
     /// their own light (per user, 2026-09-12). Therefore: a torch or
-    /// candle shines from the right hand, a lantern from the belt (per user), a
-    /// light spell from the left hand. In addition it becomes weaker so that it does not outshine the mood of the
+    /// candle shines from the hand, a lantern from the belt (per user), a
+    /// light spell from the other hand.
+    ///
+    /// ON THE SIDE IT IS CARRIED ON (per user, 2026-12-05; until then a torch was always right, the lantern in the
+    /// middle, the spell left): the burning light's hand place decides - the right hand or the right shoulder right,
+    /// the left ones left -, the lantern's belt place too. A burning light on the pointer shines from the main hand,
+    /// a light spell that gives the light from the hand that is not the weapon hand (the character's handedness).
+    /// Which light counts stays the inventory's search (UWInventoryModel.CarriedLight: the brightest, of equally
+    /// bright ones the first in the original's order). The settings' offsets are mirrored by their x. In addition it becomes weaker so that it does not outshine the mood of the
     /// placed lights, and it gets the colour of its item like
     /// they do (UWLightColour).
     ///
@@ -152,22 +194,26 @@ public class UWLighting : MonoBehaviour
         }
 
         // Which source makes the light: the carried item, unless the spell shines
-        // brighter (see MagicBrightness - the original takes the larger) or a remote view has
+        // brighter (UWPlayerLight.MagicBrightness - the original takes the larger) or a remote view has
         // its own (fBrightness).
-        bool lbFromItem = miCarriedLightObjectId > 0 && CarriedBrightness >= fBrightness();
+        bool lbFromItem = fLight.CarriedLightObjectId > 0 && CarriedBrightness >= fBrightness();
 
         // What is carried is always the LIT number (lantern 148, torch 149, candle 150),
         // the comparisons below refer to the base number 144 to 147. The colour still comes from the
         // lit image, only there is the flame visible.
         // Without this the torch in the hand did not flicker and the lantern did not hang at the
         // belt (per user, 2026-09-13: "shadow does not move").
-        int liBaseId = UWDataImport.UWData.UWObjectMechanics.IsLitLight(miCarriedLightObjectId)
-            ? miCarriedLightObjectId - UWDataImport.UWData.UWObjectMechanics.LitLightOffset
-            : miCarriedLightObjectId;
+        int liBaseId = UWDataImport.UWData.UWObjectMechanics.IsLitLight(fLight.CarriedLightObjectId)
+            ? fLight.CarriedLightObjectId - UWDataImport.UWData.UWObjectMechanics.LitLightOffset
+            : fLight.CarriedLightObjectId;
 
-        Vector3 lOOffset = !lbFromItem ? lOSettings.RemasterMagicLightOffset
+        bool lbLeft = !lbFromItem ? !mOCarriedLight.IsLeftHanded
+            : mOCarriedLight.IsOnPointer ? mOCarriedLight.IsLeftHanded
+            : mOCarriedLight.IsInLeftPlace;
+
+        Vector3 lOOffset = fOnSide(!lbFromItem ? lOSettings.RemasterMagicLightOffset
             : liBaseId == LanternObjectId ? lOSettings.RemasterBeltLightOffset
-            : lOSettings.RemasterHandLightOffset;
+            : lOSettings.RemasterHandLightOffset, lbLeft);
 
         mOPlayerLight.transform.localPosition = lOOffset;
 
@@ -176,7 +222,7 @@ public class UWLighting : MonoBehaviour
         mbCarriedOpenFire = lbFromItem && UWLightSourceTable.IsOpenFire(liBaseId);
 
         mOPlayerLight.color = lbFromItem
-            ? UWLightColour.FromObject(mOData, miCarriedLightObjectId, UWLightColour.Fallback)
+            ? UWLightColour.FromObject(mOData, fLight.CarriedLightObjectId, UWLightColour.Fallback)
             : fMagicLightColour();
 
         mfBaseIntensity *= lOSettings.RemasterCarriedLightFactor;
@@ -221,7 +267,7 @@ public class UWLighting : MonoBehaviour
         fApplyPlayerLight();
 
         // The level's minimum light is ambient light in Remastered only.
-        if (!mbDebugBrightnessOverride)
+        if (!fLight.FullBrightness)
             fApplyEnvironment();
     }
 
@@ -239,7 +285,7 @@ public class UWLighting : MonoBehaviour
     private static readonly Color MagicLightColour = new Color(0.8f, 0.88f, 1f);
 
     /// <summary>The brightest spell light that still takes the torch's warm colour: In Lor's
-    /// level 3 (MagicBrightness).</summary>
+    /// level 3 (UWPlayerLight.MagicBrightness).</summary>
     private const int WarmMagicBrightness = 3;
 
     /// <summary>
@@ -250,7 +296,7 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     private Color fMagicLightColour()
     {
-        if (miMagicBrightness > WarmMagicBrightness)
+        if (fLight.MagicBrightness > WarmMagicBrightness)
             return UWLightColour.Toned(MagicLightColour);
 
         return UWLightColour.FromObject(mOData,
@@ -270,44 +316,15 @@ public class UWLighting : MonoBehaviour
         fApplyPlayerLight();
     }
 
-    /// <summary>
-    /// Brightness from an active light spell, 0 to 5.
-    ///
-    /// The original takes the LARGER of carried and cast brightness, it does
-    /// not add (reference: "if (lightlevel < minorclass) lightlevel = minorclass").
-    /// In Lor carries minor class 3.
-    /// </summary>
-    public int MagicBrightness
-    {
-        get { return miMagicBrightness; }
-        set
-        {
-            if (miMagicBrightness == value)
-                return;
-
-            miMagicBrightness = value;
-
-            fApplyPlayerLight();
-        }
-    }
-
-    private int miMagicBrightness;
-
     public int CarriedLightObjectId
     {
-        get { return miCarriedLightObjectId; }
+        get { return fLight.CarriedLightObjectId; }
     }
 
     /// <summary>Brightness level of the carried light source, 0 to 4.</summary>
     public int CarriedBrightness
     {
-        get
-        {
-            if (mOData == null || mOData.ObjectProperties == null)
-                return 0;
-
-            return mOData.ObjectProperties.GetLightBrightness(miCarriedLightObjectId);
-        }
+        get { return fLight.CarriedBrightness; }
     }
 
     /// <summary>
@@ -323,13 +340,7 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     public int LightLevel
     {
-        get
-        {
-            if (mbDebugBrightnessOverride)
-                return UWDataImport.UWData.UWShades.EntryCount - 1;
-
-            return Mathf.Clamp(fBrightness(), 0, UWDataImport.UWData.UWShades.EntryCount - 1);
-        }
+        get { return fLight.Level(!fMinimumAsAmbient); }
     }
 
     /// <summary>
@@ -342,35 +353,16 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     public int GameLightLevel
     {
-        get
-        {
-            if (mbDebugBrightnessOverride)
-                return UWDataImport.UWData.UWShades.EntryCount - 1;
-
-            return Mathf.Clamp(fBrightness(true), 0, UWDataImport.UWData.UWShades.EntryCount - 1);
-        }
+        get { return fLight.RuleLevel; }
     }
 
     /// <summary>
-    /// THE ONE HOME of the player's brightness: level 6 while Roaming Sight is active or a
-    /// crystal ball shows its vision (UWMiscSpellRules.RemoteViewLightLevel, set_light(6) in
-    /// FixPlayerEquips and crystal_ball), otherwise the larger of carried and cast brightness.
+    /// The player's brightness as the picture draws it - the core's rule (UWPlayerLight.Brightness, its one home),
+    /// the place's minimum left out where Remastered draws it as ambient light.
     /// </summary>
     private int fBrightness()
     {
-        return fBrightness(false);
-    }
-
-    /// <summary>pbForRules: the level's minimum counts even where Remastered draws it as ambient (GameLightLevel).</summary>
-    private int fBrightness(bool pbForRules)
-    {
-        int liMinimum = fMinimumAsAmbient && !pbForRules ? 0 : LevelMinimum;
-
-        // WizEye's 6 is compared with the level's minimum like any light (uw2 game/PLAYDATA.C:413-416).
-        if (mbRoamingSightLight || miCrystalBallViews > 0)
-            return Mathf.Max(UWDataImport.UWData.UWMiscSpellRules.RemoteViewLightLevel, liMinimum);
-
-        return Mathf.Max(Mathf.Max(CarriedBrightness, miMagicBrightness), liMinimum);
+        return fLight.Brightness(!fMinimumAsAmbient);
     }
 
     /// <summary>Whether the level's minimum light is drawn as ambient light (Remastered) rather than as the player's
@@ -383,21 +375,19 @@ public class UWLighting : MonoBehaviour
     /// has no such light. A change sets the light up anew.</summary>
     public int LevelMinimum
     {
-        get => miLevelMinimum;
+        get => fLight.LevelMinimum;
         set
         {
-            if (miLevelMinimum == value)
+            if (fLight.LevelMinimum == value)
                 return;
 
-            miLevelMinimum = value;
+            fLight.LevelMinimum = value;
             fApplyPlayerLight();
 
-            if (!mbDebugBrightnessOverride)
+            if (!fLight.FullBrightness)
                 fApplyEnvironment();
         }
     }
-
-    private int miLevelMinimum = UWDataImport.UWData.UWDarknessUw2.NoMinimum;
 
     /// <summary>
     /// Hangs the player's light on another object - the second game's session, whose view is the noclip
@@ -417,41 +407,19 @@ public class UWLighting : MonoBehaviour
         fApplyPlayerLight();
     }
 
-    /// <summary>Whether Roaming Sight is among the active spells (the original's WizEye, set by
-    /// the status pass from the active spells only - the slotless Roaming Sight does not set
-    /// it). UWCharacter.OnActiveSpellsChanged keeps it.</summary>
-    public bool RoamingSightLight
-    {
-        get { return mbRoamingSightLight; }
-        set
-        {
-            if (mbRoamingSightLight == value)
-                return;
-
-            mbRoamingSightLight = value;
-
-            fApplyPlayerLight();
-        }
-    }
-
-    private bool mbRoamingSightLight;
-
-    /// <summary>How many crystal ball visions are showing (hack trap 2, UWTriggerSystem
-    /// .FireCameraTrap); at the end of the last the brightness is the player's again, as
-    /// crystal_ball's FixPlayerEquips makes it.</summary>
-    private int miCrystalBallViews;
-
+    /// <summary>A crystal ball vision begins (hack trap 2, UWTriggerSystem.FireCameraTrap); at the end of the last
+    /// the brightness is the player's again, as crystal_ball's FixPlayerEquips makes it.</summary>
     public void BeginCrystalBallLight()
     {
-        miCrystalBallViews++;
+        fLight.CrystalBallViews++;
 
         fApplyPlayerLight();
     }
 
     public void EndCrystalBallLight()
     {
-        if (miCrystalBallViews > 0)
-            miCrystalBallViews--;
+        if (fLight.CrystalBallViews > 0)
+            fLight.CrystalBallViews--;
 
         fApplyPlayerLight();
     }
@@ -519,16 +487,30 @@ public class UWLighting : MonoBehaviour
     public void Init(DataImport pOData)
     {
         mOData = pOData;
+        fLight.ObjectProperties = pOData != null ? pOData.ObjectProperties : null;
+        HandToSession();
 
         fApplyEnvironment();
         fApplyPlayerLight();
     }
 
-    /// <summary>Changes the carried light source, e.g. when lighting a torch.</summary>
-    public void SetCarriedLight(int piObjectId)
+    /// <summary>Changes the carried light source, e.g. when lighting a torch, or its place (the inventory's
+    /// CarriedLightChanged, both games).</summary>
+    public void SetCarriedLight(UWInventoryModel.CarriedLight pOLight)
     {
-        miCarriedLightObjectId = piObjectId;
+        fLight.CarriedLightObjectId = pOLight.ObjectId;
+        mOCarriedLight = pOLight;
         fApplyPlayerLight();
+    }
+
+    /// <summary>Where the carried light burns and the handedness, as the inventory last told it (SetCarriedLight).</summary>
+    private UWInventoryModel.CarriedLight mOCarriedLight;
+
+    /// <summary>An offset on one side of the body: its x to the right, or mirrored to the left. The settings' offsets are
+    /// taken by their size across, whichever side they were given on.</summary>
+    private static Vector3 fOnSide(Vector3 pOOffset, bool pbLeft)
+    {
+        return new Vector3(pbLeft ? -Mathf.Abs(pOOffset.x) : Mathf.Abs(pOOffset.x), pOOffset.y, pOOffset.z);
     }
 
     /// <summary>
@@ -538,9 +520,9 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     public void ToggleDebugBrightness()
     {
-        mbDebugBrightnessOverride = !mbDebugBrightnessOverride;
+        fLight.FullBrightness = !fLight.FullBrightness;
 
-        if (mbDebugBrightnessOverride)
+        if (fLight.FullBrightness)
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.9f, 0.9f, 0.95f);
@@ -635,9 +617,9 @@ public class UWLighting : MonoBehaviour
         // MagicBrightness).
         miDebugApplyCount++;
         miDebugInstanceCount = FindObjectsByType<UWLighting>().Length;
-        miDebugCarriedLightId = miCarriedLightObjectId;
+        miDebugCarriedLightId = fLight.CarriedLightObjectId;
         miDebugCarriedBrightness = CarriedBrightness;
-        miDebugMagicBrightness = miMagicBrightness;
+        miDebugMagicBrightness = fLight.MagicBrightness;
         mbDebugHasPlayerLight = mOPlayerLight != null;
 
         int liBrightness = fBrightness();
@@ -779,7 +761,7 @@ public class UWLighting : MonoBehaviour
         fRefreshOnRemasterChange();
 
         // THE VIEWER'S AMBIENT LIGHT AND LIGHT COLOUR (effects window) take effect while it is moved.
-        if (!mbDebugBrightnessOverride && !Mathf.Approximately(mfAppliedAmbient, UWUserSettings.AmbientLight))
+        if (!fLight.FullBrightness && !Mathf.Approximately(mfAppliedAmbient, UWUserSettings.AmbientLight))
         {
             fApplyEnvironment();
 

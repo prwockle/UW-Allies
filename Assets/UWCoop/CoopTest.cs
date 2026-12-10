@@ -326,8 +326,8 @@ namespace UWCoop
 
             lOState.SetKind(AttackTypes.Slash);
             lOState.Begin(UWCombat.FullCharge);
-            lOState.StepCharge(0f, 0.1f);
-            lOState.StepCharge(0.15f, 0.1f);
+            lOState.StepCharge(0, 100);
+            lOState.StepCharge(UWSessionClock.FineTicksPerSecond * 150 / 1000, 100);
             lOState.Release(true);
             lOState.TakePendingBlow();
             miSwings++;
@@ -1339,7 +1339,7 @@ namespace UWCoop
 
         // Quest flags, variables and the backpack of the running game: the second game keeps the first two in its player
         // record and the third in its game screen.
-        private static UWPlayerFile fRecordUw2 => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        private static UWPlayerFile fRecordUw2 => UWPlayerStore.CurrentFileUw2;
 
         private static void fSetQuest(int piQuest, int piValue)
         {
@@ -1379,7 +1379,7 @@ namespace UWCoop
             if (CoopGame.IsUw2)
                 return fRecordUw2 != null ? UWPlayerRecordUw2.Name(fRecordUw2) : "?";
 
-            return pOLoader.UWDataImporter != null && pOLoader.UWDataImporter.InitialPlayer != null ? pOLoader.UWDataImporter.InitialPlayer.Name : "?";
+            return pOLoader.UWDataImporter != null && pOLoader.UWDataImporter.Session.PlayerState.Record.CharacterUw1 != null ? pOLoader.UWDataImporter.Session.PlayerState.Record.CharacterUw1.Name : "?";
         }
 
         private static string fSummary(UWLevelLoader pOLoader)
@@ -3567,7 +3567,7 @@ namespace UWCoop
 
             if (CoopGame.IsUw2)
             {
-                UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+                UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
                 if (lOFile != null)
                     lOFile.Record[UWStoryRulesUw2.DreamFlagsOffset] = 0x7F;
@@ -3608,7 +3608,7 @@ namespace UWCoop
         // -coop-jail: one of the castle's people on this level written down as the last to hit this player, as his blow would.
         private static void fNameACastleKiller(UWLevelLoader pOLoader)
         {
-            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
             UWLevel lOLevel = pOLoader.CurrentLevel;
 
             for (int liSlot = 2; lOFile != null && liSlot < 256 && liSlot < lOLevel.Masterlist.Count; liSlot++)

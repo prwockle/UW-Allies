@@ -40,6 +40,24 @@ public partial class UWSetupMenu
 
     private UWSetupPage mOGamePage;
 
+    /// <summary>The Game window's page, built when the window first opens (issue 49 follow-up, 2026-12-05): its
+    /// installation list searches the common folders on every drive, which a start without the window needs not.</summary>
+    private UWSetupPage fGamePage
+    {
+        get
+        {
+            if (mOGamePage == null)
+            {
+                System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+
+                mOGamePage = fBuildGamePage();
+                mdGamePageMs = lOWatch.Elapsed.TotalMilliseconds;
+            }
+
+            return mOGamePage;
+        }
+    }
+
     private UWSetupPage mOGameplayPage;
 
     private UWSetupPage mOInterfacePage;
@@ -63,7 +81,7 @@ public partial class UWSetupMenu
         mOPaletteEffectsPage = fBuildPaletteEffectsPage();
         mOFolderPage = fBuildFolderPage();
         mOGraphicsPage = fBuildGraphicsPage();
-        mOGamePage = fBuildGamePage();
+        mOGamePage = null;
         mOGameplayPage = fBuildGameplayPage();
         mOInterfacePage = fBuildInterfacePage();
     }
@@ -173,7 +191,11 @@ public partial class UWSetupMenu
             // choice is saved at once and shows at once, this window included (the entries' OnChange, UWGuiTheme.Changed).
             .Add(new UWSetupRow { Kind = Kind.ChoiceRow, Id = Defs.WindowTheme.LabelId, Def = Defs.WindowTheme, ChoiceColumns = ThemeChoiceColumns, Advance = 30f })
             .Add(new UWSetupRow { Kind = Kind.ChoiceRow, Id = Defs.WindowBackground.LabelId, Def = Defs.WindowBackground, ChoiceColumns = ThemeChoiceColumns, Advance = 30f })
-            .Add(fHint(Defs.WindowTheme, 0f));
+            .Add(fHint(Defs.WindowTheme, 14f))
+            // THE COMBAT LOG (Todo 11.11, step L2): off at first; on, it records, the modern scheme has its window and the
+            // help its Combat tab in both schemes.
+            .Add(fToggle(Defs.CombatLog, 30f))
+            .Add(fHint(Defs.CombatLog, 0f));
     }
 
     /// <summary>The theme rows: the label in the sliders' column (140 wide), the choices from 150.</summary>
@@ -217,7 +239,7 @@ public partial class UWSetupMenu
     private UWSetupPage fBuildKeyboardPage()
     {
         return new UWSetupPage("controls.keyboard")
-            .Add(fHint("controls.keyboard.hint", UWText.T("setup.controls.keyboard.hint"), 12f))
+            .Add(fHint("controls.keyboard.hint", UWText.T("setup.controls.keyboard.hint") + " " + UWText.T("setup.controls.clear.hint"), 12f))
             // The easy movement repeats while a key or one of the three arrows under the compass
             // is held. The original's pace is too fast to aim with (per user, 2026-09-21: "one
             // overshoots the target very easily"), and whether that is the game or the DOSBox
@@ -254,7 +276,7 @@ public partial class UWSetupMenu
     private UWSetupPage fBuildGamepadPage()
     {
         return new UWSetupPage("controls.gamepad")
-            .Add(fHint("controls.gamepad.hint", UWText.T("setup.controls.gamepad.hint"), 12f))
+            .Add(fHint("controls.gamepad.hint", UWText.T("setup.controls.gamepad.hint") + " " + UWText.T("setup.controls.clear.hint"), 12f))
             // THE BUTTON NAMES: chosen here, never detected (per user: a PlayStation controller often
             // reports as an Xbox one through Steam or DS4Windows).
             .Add(new UWSetupRow
@@ -423,7 +445,7 @@ public partial class UWSetupMenu
             .Add(new UWSetupRow
             {
                 Kind = Kind.Choices, Id = Defs.MusicDevice.LabelId + ".choices", Def = Defs.MusicDevice, X = 230f, WidthLess = 230f, Gap = 4f, Advance = 36f,
-                EnabledChoices = () => 1 | (UWAudioMixer.IsGeneralMidiAvailable ? 2 : 0) | (UWAudioMixer.Mt32Roms != null ? 4 : 0)
+                EnabledChoices = () => 1 | (mbGeneralMidiShown ? 2 : 0) | (mOMt32RomsShown != null ? 4 : 0)
             })
             .Add(fHint(Defs.MusicDevice, 6f))
             .Add(new UWSetupRow { Kind = Kind.Custom, Id = "sound.mt32roms", Draw = fDrawRomLine })
@@ -459,8 +481,8 @@ public partial class UWSetupMenu
     /// through the drawer the Sound window is drawn with (the pass's, cleanup 8b.2).</summary>
     private float fDrawRomLine(float pfLeft, float pfTop, float pfInner)
     {
-        UWDataImport.Audio.UWMt32MusicDriver.RomSet lORoms = UWAudioMixer.Mt32Roms;
-        string lsRomState = lORoms != null ? UWText.F("setup.sound.mt32_roms", lORoms.Description) : UWText.F("setup.sound.mt32_problem", UWAudioMixer.Mt32Problem);
+        UWDataImport.Audio.UWMt32MusicDriver.RomSet lORoms = mOMt32RomsShown;
+        string lsRomState = lORoms != null ? UWText.F("setup.sound.mt32_roms", lORoms.Description) : UWText.F("setup.sound.mt32_problem", msMt32ProblemShown);
 
         return fDrawFolderLine(pfLeft, pfTop, pfInner, lsRomState, UWAudioMixer.Mt32RomFolder);
     }
@@ -469,10 +491,31 @@ public partial class UWSetupMenu
     /// out as the ROM line.</summary>
     private float fDrawRecordingLine(float pfLeft, float pfTop, float pfInner)
     {
-        int liCount = UWAudioMixer.RecordingCount;
+        int liCount = miRecordingsShown;
         string lsState = liCount > 0 ? UWText.F("setup.sound.recordings", liCount) : UWText.T("setup.sound.recordings_none");
 
         return fDrawFolderLine(pfLeft, pfTop, pfInner, lsState, UWAudioMixer.RecordingFolder);
+    }
+
+    // THE SOUND WINDOW'S FILES, LOOKED AT WHEN IT OPENS (2026-12-05, file accesses reviewed per user): the soundfont, the
+    // MT-32 ROMs' folder and the recordings' folder were asked every frame while the window showed. Looked at again when
+    // the program gets the focus back (OnApplicationFocus), so ROMs or recordings put in through "Open folder" show on the
+    // way back from the file manager.
+
+    private bool mbGeneralMidiShown;
+
+    private UWDataImport.Audio.UWMt32MusicDriver.RomSet mOMt32RomsShown;
+
+    private string msMt32ProblemShown;
+
+    private int miRecordingsShown;
+
+    private void fLookAtSoundFiles()
+    {
+        mbGeneralMidiShown = UWAudioMixer.IsGeneralMidiAvailable;
+        mOMt32RomsShown = UWAudioMixer.Mt32Roms;
+        msMt32ProblemShown = mOMt32RomsShown == null ? UWAudioMixer.Mt32Problem : null;
+        miRecordingsShown = UWAudioMixer.RecordingCount;
     }
 
     /// <summary>What "Make portable" answered, shown in the line until the window is closed.</summary>
@@ -884,6 +927,8 @@ public partial class UWSetupMenu
 
                 UWUserSettings.SaveFolder = lsNames[piChoice];
                 UWUserSettings.Save();
+                // The save line follows the new folder (worked out once per opening otherwise).
+                mbInstallationAsked = false;
             }
         };
     }

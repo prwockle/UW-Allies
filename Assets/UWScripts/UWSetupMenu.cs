@@ -218,6 +218,8 @@ public partial class UWSetupMenu : MonoBehaviour
 
     private void OnDestroy()
     {
+        UWUserSettings.FlushPending();
+
         if (msMainMenuInstance == this || mbFirstRun)
         {
             if (msMainMenuInstance == this)
@@ -377,6 +379,28 @@ public partial class UWSetupMenu : MonoBehaviour
             msMainMenuInstance.fOpenEffectsWindow();
     }
 
+    /// <summary>The Game window as the bar's one open window, the bar shown over it - for the smoke run (issue 49: opening
+    /// it searches no drive). Nothing without the bar.</summary>
+    public static void OpenGameWindow()
+    {
+        if (msMainMenuInstance == null)
+            return;
+
+        msMainMenuInstance.fOpenDialog(DialogEnum.Game);
+        msMainMenuInstance.mbBarShown = true;
+    }
+
+    /// <summary>Closes the bar's open window, whichever it is.</summary>
+    public static void CloseWindow()
+    {
+        if (msMainMenuInstance != null)
+            msMainMenuInstance.fOpenDialog(DialogEnum.None);
+    }
+
+    /// <summary>The Game window is open and its page was built (drawn at least once).</summary>
+    public static bool IsGameWindowShown => msMainMenuInstance != null && msMainMenuInstance.meOpenDialog == DialogEnum.Game
+        && msMainMenuInstance.mOGamePage != null;
+
     /// <summary>The effects window as the bar's one open window, the bar shown over it.</summary>
     private void fOpenEffectsWindow()
     {
@@ -419,7 +443,39 @@ public partial class UWSetupMenu : MonoBehaviour
     private void fOpenDialog(DialogEnum peDialog)
     {
         fCloseDialogs();
+
+        if (peDialog == DialogEnum.Game)
+            fStartGameWindowWatch();
+
+        fOnOpening(peDialog);
         meOpenDialog = peDialog;
+    }
+
+    /// <summary>What a window works out once when it opens (2026-12-05, file accesses reviewed per user): the Game window
+    /// its save line, the Sound window its devices and recordings, the Mods window its folder.</summary>
+    private void fOnOpening(DialogEnum peDialog)
+    {
+        if (peDialog == DialogEnum.Game)
+            mbInstallationAsked = false;
+        else if (peDialog == DialogEnum.Sound)
+            fLookAtSoundFiles();
+        else if (peDialog == DialogEnum.Mods)
+            UWMods.Rescan();
+    }
+
+    /// <summary>Back from another program (the file manager "Open folder" opened, the original saving in DOSBox): the open
+    /// window's files looked at again, as when it opened - files put into its folder show without closing it.</summary>
+    private void OnApplicationFocus(bool pbFocus)
+    {
+        if (!pbFocus)
+            UWUserSettings.FlushPending();
+        else if (meOpenDialog != DialogEnum.None)
+            fOnOpening(meOpenDialog);
+    }
+
+    private void OnApplicationQuit()
+    {
+        UWUserSettings.FlushPending();
     }
 
     /// <summary>A bar item's click: its dialog closes when it is open, else opens as the only one.
@@ -616,6 +672,17 @@ public partial class UWSetupMenu : MonoBehaviour
         });
     }
 
+    /// <summary>A right-click on a key's button leaves it empty (per user, 2026-12-05), not while a
+    /// key is awaited - then the right button is the key being bound.</summary>
+    private void fClearBinding(UWKeyBindings.Entry pOEntry)
+    {
+        if (mOListeningFor != null || UWKeyBindings.HoldsKeys)
+            return;
+
+        UWKeyBindings.Clear(pOEntry);
+        msBindingNotice = string.Empty;
+    }
+
     /// <summary>The Controls dialog's slider rows (the easy movement, the mouse's and the stick's look
     /// speed): the label 220 wide, the slider from 230 over the row less 400, the arrows 160 and the
     /// value 95 from the right edge.</summary>
@@ -725,9 +792,11 @@ public partial class UWSetupMenu : MonoBehaviour
             string lsKey = fKeyName(lOEntry);
             float lfHeight = mOPassRows.RebindHeight(lfWidth, lOEntry.Label, lsKey, false, 28f);
 
-            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false)
+            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false, out bool lbClear)
                 && mOListeningFor == null)
                 fListenFor(lOEntry);
+            else if (lbClear)
+                fClearBinding(lOEntry);
 
             lfRowTop += lfHeight;
         }
@@ -745,9 +814,11 @@ public partial class UWSetupMenu : MonoBehaviour
             string lsKey = fKeyName(lOEntry);
             float lfHeight = mOPassRows.RebindHeight(lfWidth, lOEntry.Label, lsKey, false, 28f);
 
-            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false)
+            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false, out bool lbClear)
                 && lbDebugKeys && mOListeningFor == null)
                 fListenFor(lOEntry);
+            else if (lbClear && lbDebugKeys)
+                fClearBinding(lOEntry);
 
             lfRowTop += lfHeight;
         }
@@ -809,8 +880,9 @@ public partial class UWSetupMenu : MonoBehaviour
         // THE GAME'S INSTALLATIONS, EACH ONCE (2026-11-12, the user's screenshot: eleven found, D:\GOG Galaxy\Ultima
         // Underworld 2 twice - by the registry and as the first game's neighbour - and the list ran into the drives):
         // as the Game window lists them (UWInstallations), the first game's for the game folder, the second's for its own.
-        List<string> lOFound = UWDataImport.Install.UWInstallations.Find(pbSecondGame ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1,
-            fInstallationFolders(pbSecondGame)).ConvertAll(pOAt => pOAt.Folder);
+        // Opened on request (the first-run screen, "Other folder..."), so it may search; the game's own folders only.
+        IUWGameProfile lOGame = pbSecondGame ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1;
+        List<string> lOFound = UWDataImport.Install.UWInstallations.Find(lOGame, fInstallationFolders(lOGame, pbSecondGame)).ConvertAll(pOAt => pOAt.Folder);
 
         if (lOFound.Count > MaxFoundFolders)
             lOFound.RemoveRange(MaxFoundFolders, lOFound.Count - MaxFoundFolders);
@@ -886,6 +958,10 @@ public partial class UWSetupMenu : MonoBehaviour
     /// </summary>
     private void LateUpdate()
     {
+        // A slider's drag written once its button is up (UWUserSettings.SaveWhenSettled).
+        if (UWUserSettings.HasPendingSave && !UWPointer.LeftHeld)
+            UWUserSettings.FlushPending();
+
         // A language switched while the game runs (translation step 3R; the Language row): the pages
         // take their row texts and choices when they are built, so they are built anew.
         if (miPagesLanguage != UWText.LanguageVersion)
@@ -1555,10 +1631,13 @@ public partial class UWSetupMenu : MonoBehaviour
     /// </summary>
     private void fDrawGameDialog(float pfWidth)
     {
-        Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(mOGamePage) + ScrollBarRoom), 150f, 280f, 54f);
+        fTakeInstallationSearch();
+
+        Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(fGamePage) + ScrollBarRoom), 150f, 280f, 54f);
         float lfLeft = lODialog.x + 20f;
 
-        fDrawPageScrolled(lODialog, mOGamePage, 54f);
+        fDrawPageScrolled(lODialog, fGamePage, 54f);
+        fReportGameWindowWatch();
 
         string lsQuit = UWText.T("setup.game.quit");
 

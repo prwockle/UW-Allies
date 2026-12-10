@@ -44,6 +44,23 @@ public class UWInventory : MonoBehaviour
         fEnsureModel();
     }
 
+    private void Start()
+    {
+        HandToSession();
+    }
+
+    /// <summary>
+    /// The first game's inventory to the current session's player (phase E step E2a, 2026-12-04): at this component's
+    /// start, and again by the loader once its session is current (UWLevelLoader.fInitialiseUi) - a Start that ran
+    /// before that handed it to the last scene's session. Not in the second game, whose inventory is its game
+    /// screen's (UWGameScreenUw2).
+    /// </summary>
+    public void HandToSession()
+    {
+        if (UnderworldRevisited.UWSettings.Game.Game != UWGame.Uw2)
+            UWGameSession.Current.PlayerState.TakeInventory(Model);
+    }
+
     private void fEnsureModel()
     {
         if (mOModel != null)
@@ -58,13 +75,13 @@ public class UWInventory : MonoBehaviour
         mOModel.CarriedLightChanged += fSetCarriedLight;
     }
 
-    /// <summary>Turns the player light on for a burning light source, or off (0).</summary>
-    private void fSetCarriedLight(int piObjectId)
+    /// <summary>Turns the player light on for a burning light source, or off (ObjectId 0), and places it.</summary>
+    private void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
     {
         UWLighting lOLighting = UWScene.Lighting;
 
         if (lOLighting != null)
-            lOLighting.SetCarriedLight(piObjectId);
+            lOLighting.SetCarriedLight(pOLight);
     }
 
     // ------------------------------------------------- State

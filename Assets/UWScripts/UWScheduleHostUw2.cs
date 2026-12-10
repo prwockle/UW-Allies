@@ -57,13 +57,13 @@ public sealed class UWScheduleHostUw2 : IUWScheduleHost
     {
         // Co-op: a client in the host's world leaves the schedules to the host.
         return UWGameRun.IsSecondGame && pOLoader != null && pOLoader.CurrentLevel != null && UWGameSession.Current != null
-            && UWGameSession.Current.PlayerFileUw2 != null && UWWorld.Of(pOLoader) != null
+            && UWPlayerStore.CurrentFileUw2 != null && UWWorld.Of(pOLoader) != null
             && (UWCoopHooks.WorldRunsElsewhere == null || !UWCoopHooks.WorldRunsElsewhere());
     }
 
     // ------------------------------------------------- IUWScheduleHost
 
-    public UWPlayerFile Record => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+    public UWPlayerFile Record => UWPlayerStore.CurrentFileUw2;
 
     public int LevelNumber => mOLoader.CurrentLevelIndex + 1;
 

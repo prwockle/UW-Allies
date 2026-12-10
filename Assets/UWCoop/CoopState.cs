@@ -69,7 +69,7 @@ namespace UWCoop
         // The second game's running player record, null in the first game.
         private static byte[] fRecord()
         {
-            UWPlayerFile lOFile = CoopGame.IsUw2 && UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWPlayerFile lOFile = CoopGame.IsUw2 ? UWPlayerStore.CurrentFileUw2 : null;
 
             return lOFile != null ? lOFile.Record : null;
         }

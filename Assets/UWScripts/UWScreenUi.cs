@@ -226,7 +226,7 @@ public static class UWScreenUi
     /// <summary>Is the pointer over the field?</summary>
     /// <summary>A shown image's rectangle on the screen (pixels, bottom-left origin) - these
     /// screens are overlay canvases, so the world corners are screen pixels - or an empty rect.</summary>
-    public static Rect ScreenRectOf(RawImage pOImage)
+    public static Rect ScreenRectOf(Graphic pOImage)
     {
         if (pOImage == null || !pOImage.gameObject.activeInHierarchy)
             return Rect.zero;
@@ -287,24 +287,35 @@ public static class UWScreenUi
     /// <summary>The black loading cover stands (the smoke run asks: a cover left up after a start is a black game).</summary>
     public static bool IsLoadingCoverShown => msLoadingCover != null && msLoadingCover.activeSelf;
 
-    public static void ShowLoadingCover()
+    /// <summary>The black cover; pbBusy puts the busy line under it (UWBusy, 2026-12-06, per user: a load, the search, the
+    /// extraction say what they do), which stays until the cover goes. The conversations' fades keep it plain.</summary>
+    public static void ShowLoadingCover(bool pbBusy = false)
     {
         if (msLoadingCover != null)
         {
             msLoadingCover.SetActive(true);
             SetLoadingCoverAlpha(1f);
-            return;
+        }
+        else
+        {
+            msLoadingCover = new GameObject("UW Loading Cover", typeof(Canvas));
+            Object.DontDestroyOnLoad(msLoadingCover);
+
+            Canvas lOCanvas = msLoadingCover.GetComponent<Canvas>();
+            lOCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            lOCanvas.sortingOrder = UWUiSorting.LoadingCover;
+
+            msLoadingCoverImage = UWUiKit.CreateBackdrop(msLoadingCover.transform, "Black", Color.black);
         }
 
-        msLoadingCover = new GameObject("UW Loading Cover", typeof(Canvas));
-        Object.DontDestroyOnLoad(msLoadingCover);
-
-        Canvas lOCanvas = msLoadingCover.GetComponent<Canvas>();
-        lOCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        lOCanvas.sortingOrder = UWUiSorting.LoadingCover;
-
-        msLoadingCoverImage = UWUiKit.CreateBackdrop(msLoadingCover.transform, "Black", Color.black);
+        if (pbBusy && msBusyLine == null)
+            msBusyLine = UWBusyLine.Create(msLoadingCover.transform);
     }
+
+    private static UWBusyLine msBusyLine;
+
+    /// <summary>The busy line stands on the cover (the smoke run asks).</summary>
+    public static bool IsBusyLineShown => msLoadingCover != null && msBusyLine != null;
 
     private static Image msLoadingCoverImage;
 
@@ -322,6 +333,7 @@ public static class UWScreenUi
         {
             Object.Destroy(msLoadingCover);
             msLoadingCover = null;
+            msBusyLine = null;
         }
     }
 }
