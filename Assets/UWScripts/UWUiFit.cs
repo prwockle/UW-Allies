@@ -49,7 +49,7 @@ public static class UWUiFit
 
         float lfFit = Mathf.Min(Screen.width / pfFrameWidth, Screen.height / FrameHeight);
 
-        return lfFit >= 1f ? Mathf.Floor(lfFit + 0.001f) : lfFit;
+        return UWPerfectPixels.Active && lfFit >= 1f ? Mathf.Floor(lfFit + 0.001f) : lfFit;
     }
 
     /// <summary>The canvas' size in its units, straight from the window - the same as the
@@ -70,9 +70,17 @@ public static class UWUiFit
         if (pOScaler == null)
             return;
 
-        // Co-op: the scale set outright, so it is the whole number (ScaleWithScreenSize fills the height).
-        pOScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         pOScaler.referenceResolution = new Vector2(FrameWidth, FrameHeight);
-        pOScaler.scaleFactor = Scale;
+
+        if (UWPerfectPixels.Active)
+        {
+            // Co-op: the scale set outright, so it is the whole number (ScaleWithScreenSize fills the height).
+            pOScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            pOScaler.scaleFactor = Scale;
+            return;
+        }
+
+        pOScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        pOScaler.matchWidthOrHeight = IsNarrow ? 0f : 1f;
     }
 }

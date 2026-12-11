@@ -207,7 +207,7 @@ namespace UWCoop
         {
             CoopHud.Place(pOImage, piLeft, piTop, FaceSize, FaceSize);
 
-            if (pOFace == null)
+            if (pOFace == null || !UWPerfectPixels.Active)
                 return;
 
             float lfScreen = Mathf.Max(0.01f, UWUiFit.Scale * (Scale > 0f ? Scale : 1f));

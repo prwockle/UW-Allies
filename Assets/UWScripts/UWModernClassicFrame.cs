@@ -133,9 +133,16 @@ public class UWModernClassicFrame : MonoBehaviour
     /// shrinks): the smaller of the height's and the width's share, so the original's 320 columns always fit; a
     /// frame that does not fill the height then stands in the middle, black above and below (OffsetY).
     /// </summary>
-    // Co-op: whole screen pixels per original pixel.
-    public static float RowScale => Mathf.Max(1f, Mathf.Floor(Mathf.Min(Screen.height / (float)FrameHeight,
-        Screen.width / (FrameWidth * UWModernHudArt.PixelAspectX)) + 0.001f));
+    // Co-op: whole screen pixels per original pixel with perfect pixel ratios.
+    public static float RowScale
+    {
+        get
+        {
+            float lfFit = Mathf.Min(Screen.height / (float)FrameHeight, Screen.width / (FrameWidth * UWModernHudArt.PixelAspectX));
+
+            return UWPerfectPixels.Active ? Mathf.Max(1f, Mathf.Floor(lfFit + 0.001f)) : lfFit;
+        }
+    }
 
     /// <summary>The screen pixels below the frame (and as many above it) when the width limits it (RowScale).</summary>
     public static float OffsetY => Mathf.Max(0f, (Screen.height - (FrameHeight * RowScale)) * 0.5f);

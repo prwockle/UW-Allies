@@ -340,9 +340,9 @@ public static class UWUiFonts
         lOMaterial.mainTexture = msAtlas;
         lOFont.material = lOMaterial;
 
-        // Co-op: square font pixels. Squeezed to the original's 5:6 (UWModernHudArt.PixelAspectX) the strokes of one
-        // line came out 1 and 2, or 2 and 3, screen pixels wide by turns.
-        float lfAcross = liScale;
+        // Co-op: with perfect pixel ratios (UWPerfectPixels) PixelAspectX is 1: squeezed to the original's 5:6 the strokes
+        // of one line came out 1 and 2, or 2 and 3, screen pixels wide by turns.
+        float lfAcross = liScale * UWModernHudArt.PixelAspectX;
         List<CharacterInfo> lOInfos = new List<CharacterInfo>();
 
         for (int liCell = 0; liCell < msCellCodes.Count; liCell++)

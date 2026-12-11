@@ -4878,7 +4878,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         // The aspect of the CRT's pixels, not the window's (UWViewportCamera.Apply).
         mOCamera.ResetAspect();
 
-        float lfAspect = mOCamera.aspect; // Co-op: the world as it is (UWViewportCamera)
+        float lfAspect = UWPerfectPixels.Active ? mOCamera.aspect : mOCamera.aspect * UWClassicScreen.VgaPixelAspectCorrection / lfFactor; // Co-op: (UWViewportCamera)
 
         mOCamera.aspect = lfAspect;
         mOCamera.fieldOfView = UWViewAngle.Vertical(lfAspect, OriginalVerticalAngle);

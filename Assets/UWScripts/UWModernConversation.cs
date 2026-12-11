@@ -207,7 +207,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     private int fExtraRows => (miSlots / SlotColumns) - (UWConversationTrade.SlotCount / SlotColumns);
 
     // Co-op: and the second game's heads at their full size - shrunk to the room, their pixels came out uneven.
-    private int fTopHeight => TopHeight + (fExtraRows * SlotPitch) + (fExtraRows > 0 ? HeadRise : 0);
+    private int fTopHeight => TopHeight + (fExtraRows * SlotPitch) + (fExtraRows > 0 && UWPerfectPixels.Active ? HeadRise : 0);
 
     private const int HeadRise = 15; // Co-op: for heads of 64 x 70
 
@@ -647,7 +647,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         fShowModernParts(true);
 
         float lfAvailable = lfRight - (Margin * UWModernUi.PixelScale) - lfLeft;
-        int liWidth = Mathf.Clamp(Mathf.FloorToInt(lfAvailable / lfScale), MinWidth, MaxWidth + (fExtraRows > 0 ? HeadWiden : 0)); // Co-op:
+        int liWidth = Mathf.Clamp(Mathf.FloorToInt(lfAvailable / lfScale), MinWidth, MaxWidth + (fExtraRows > 0 && UWPerfectPixels.Active ? HeadWiden : 0)); // Co-op:
         float lfX = Mathf.Round(lfLeft + Mathf.Max(0f, (lfAvailable - (liWidth * lfScale)) * 0.5f));
 
         // Its own place (UWModernLayout): the block from the top margin to the bottom one.
@@ -723,19 +723,28 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
             int liInner = lOPortrait != null ? lOPortrait.width : 34;
             int liInnerHigh = lOPortrait != null ? lOPortrait.height : 34;
 
-            // The second game's heads are larger. Co-op: at their full size, their edges cut where the room between the
-            // edge and the trade area is short all the same (shrunk, their pixels came out uneven).
-            if (fExtraRows > 0)
-            {
-                liInner = Mathf.Min(liInner, fTradeLeft(piWidth) - 8 - (2 * FramePad));
-                liInnerHigh = Mathf.Min(liInnerHigh, fTopHeight - 14 - (2 * FramePad));
-            }
-
+            // The second game's heads are larger: they fit the room between the edge and the trade area. Co-op: with perfect
+            // pixel ratios at their full size, their edges cut where the room is short all the same (shrunk, their pixels
+            // came out uneven).
             float lfFit = 1f;
 
-            mOPortraits[liSide].uvRect = lOPortrait == null ? new Rect(0f, 0f, 1f, 1f)
-                : new Rect((lOPortrait.width - liInner) / 2 / (float)lOPortrait.width, (lOPortrait.height - liInnerHigh) / 2 / (float)lOPortrait.height,
-                    liInner / (float)lOPortrait.width, liInnerHigh / (float)lOPortrait.height);
+            if (UWPerfectPixels.Active)
+            {
+                if (fExtraRows > 0)
+                {
+                    liInner = Mathf.Min(liInner, fTradeLeft(piWidth) - 8 - (2 * FramePad));
+                    liInnerHigh = Mathf.Min(liInnerHigh, fTopHeight - 14 - (2 * FramePad));
+                }
+
+                mOPortraits[liSide].uvRect = lOPortrait == null ? new Rect(0f, 0f, 1f, 1f)
+                    : new Rect((lOPortrait.width - liInner) / 2 / (float)lOPortrait.width, (lOPortrait.height - liInnerHigh) / 2 / (float)lOPortrait.height,
+                        liInner / (float)lOPortrait.width, liInnerHigh / (float)lOPortrait.height);
+            }
+            else if (fExtraRows > 0)
+            {
+                lfFit = Mathf.Min(1f, (fTradeLeft(piWidth) - 8f - (2 * FramePad)) / (liInner * UWModernHudArt.PixelAspectX),
+                    (fTopHeight - 14f - (2 * FramePad)) / liInnerHigh);
+            }
 
             int liFrame = Mathf.RoundToInt(liInner * lfFit * UWModernHudArt.PixelAspectX) + (2 * FramePad);
             int liFrameHigh = Mathf.RoundToInt(liInnerHigh * lfFit) + (2 * FramePad);

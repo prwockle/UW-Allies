@@ -106,7 +106,8 @@ public static class UWModernUi
     /// </summary>
     // Co-op: whole numbers only - the automatic one rounded down (the bottom row must fit), the player's percent
     // then rounded to the nearest.
-    public static float PixelScale => Mathf.Max(1f, Mathf.Floor((Mathf.Floor(AutoPixelScale + 0.001f) * UiPercent / 100f) + 0.5f));
+    public static float PixelScale => !UWPerfectPixels.Active ? AutoPixelScale * (UiPercent / 100f)
+        : Mathf.Max(1f, Mathf.Floor((Mathf.Floor(AutoPixelScale + 0.001f) * UiPercent / 100f) + 0.5f));
 
     /// <summary>The chosen size, 100 when none was chosen.</summary>
     public static int UiPercent

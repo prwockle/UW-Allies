@@ -269,6 +269,19 @@ internal static class CopyFiles
             Write(Path.Combine(paths.UserData(role), "true-dark.json"), "{\"On\": " + (on ? "true" : "false") + "}");
     }
 
+    // Perfect pixel ratios (the game's Assets/PerfectPixels): on unless its file says otherwise.
+    public static bool PerfectPixels(Paths paths)
+    {
+        object v;
+        return !ReadJson(Path.Combine(paths.UserData("host"), "perfect-pixels.json")).TryGetValue("On", out v) || !(v is bool) || (bool)v;
+    }
+
+    public static void SetPerfectPixels(Paths paths, bool on)
+    {
+        foreach (string role in Roles)
+            Write(Path.Combine(paths.UserData(role), "perfect-pixels.json"), "{\"On\": " + (on ? "true" : "false") + "}");
+    }
+
     // The Mods window's switch for the PSX mod (Mods\order.json), leaving the other mods' entries as they are.
     public static void SetPsxMod(string modsFolder, bool on)
     {
@@ -1207,9 +1220,11 @@ internal sealed class LauncherForm : Form
 
         Option(5, "True Dark (wall torches)", OnOff(CopyFiles.TrueDark(paths)), delegate { CopyFiles.SetTrueDark(paths, !CopyFiles.TrueDark(paths)); });
 
-        Middle(small, Fit(disc, 270), 160, 164, Dim);
+        Option(6, "Perfect pixel ratios", OnOff(CopyFiles.PerfectPixels(paths)), delegate { CopyFiles.SetPerfectPixels(paths, !CopyFiles.PerfectPixels(paths)); });
+
+        Middle(small, Fit(disc, 270), 160, 172, Dim);
         Middle(small, "The disc is your own Japanese PlayStation copy.", 160, 181, Dim);
-        Middle(small, "Combat music, candle light and True Dark are in the game too.", 160, 190, Dim);
+        Middle(small, "Combat music, light, True Dark, pixels: also in the game.", 160, 190, Dim);
     }
 
     private void DrawCoopPage()

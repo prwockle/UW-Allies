@@ -52,7 +52,10 @@ public class UWModernWeaponView : UWModernPart
 
         Texture2D lOTexture = lOFrameNow.Texture;
 
-        float lfScale = Mathf.Max(1f, Mathf.Round(Screen.height / lOFrameNow.ViewHeight * WeaponScale)); // Co-op: whole
+        float lfScale = Screen.height / lOFrameNow.ViewHeight * WeaponScale;
+
+        if (UWPerfectPixels.Active)
+            lfScale = Mathf.Max(1f, Mathf.Round(lfScale)); // Co-op: whole
         float lfCentreX = Screen.width * 0.5f;
         float lfBottom = 0f;
 

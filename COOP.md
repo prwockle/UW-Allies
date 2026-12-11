@@ -450,19 +450,25 @@ icon, `UW Allies.lnk`, in the UWCoop folder) and starts the built player from `b
 - Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
   game's fonts (`CoopTitle`, which also names the player's window "UW Allies"). The program, its folders and its settings
   keep their old names.
-- **Every pixel of a picture or a letter is one size.** Pixels are square (upstream showed them as DOS did, squeezed to
-  5:6, which made strokes 1 and 2, or 2 and 3, screen pixels wide by turns) and every scale is a whole number:
+- **Perfect pixel ratios** (`Assets/PerfectPixels`, a switch like True Dark's: `perfect-pixels.json` in the user folder, a
+  row in the Graphics window, a row on the launcher's Mods page; on by default; a change takes effect at the next start,
+  since the letters and backs are built once). The DOS pictures were made for 4:3 monitors, where a pixel stands 20 % taller
+  than wide, and upstream shows them that way - squeezed to 5:6 and scaled by whatever fraction the window gives, so one
+  stroke is 3 screen pixels wide and the next 4. On, every pixel of a picture or letter is one size: square, at a whole
+  number of screen pixels. Off, it is upstream's. The code asks `UWPerfectPixels.Active`:
   - The classic 320x200 screens are fitted at the largest whole number (`UWUiFit`), with black bars round them: 3 at
     960x720 (bars above and below), 5 at 1920x1080 (bars all round). So is the 3D view at the original's resolution.
   - The modern interface's scale is rounded down to a whole number (`UWModernUi.PixelScale`; 2 at 960x720, 4 at 1080p);
     the menu's size steps go from one whole number to the next, and so do a part's own size and the weapon.
-  - The 3D world itself keeps its proportions; it is not stretched to go with the square 2D pixels.
+    `UWModernHudArt.PixelAspectX` (the 5:6 narrowing of pictures and the game's font) is 1.
+  - The 3D world keeps its proportions; it is not stretched to go with the square 2D pixels.
   - On the canvases of the port's windows, scaled by a fraction at a window height other than 720, `UWFontPixels` draws
     the letters at the whole number below.
-- Fitted to this: at scale 2 the character panel is wider with higher rows (its letters are as large as its art there),
-  tabs are as wide as their word, a stat's name too long for its column is cut to three letters, "35/35" goes without
-  spaces and a bag's load is written tighter beside its name. The second game's conversation heads show at full size, the
-  party panel's faces and the Looks preview's figure at whole pixels (a Short or Tall preview keeps its true fraction).
+  - Fitted to it: at scale 2 the character panel is wider with higher rows (its letters are as large as its art there),
+    the second game's conversation heads show at full size, the party panel's faces and the Looks preview's figure at
+    whole pixels (a Short or Tall preview keeps its true fraction).
+- Fitted to the wider letters either way: tabs as wide as their word, a stat's name too long for its column cut to three
+  letters, "35/35" without spaces, a bag's load written tighter beside its name.
 - Still by a fraction: the world's sprites and textures (by their distance), and the port's own settings windows.
 
 ## Roadmap

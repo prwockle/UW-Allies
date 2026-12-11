@@ -390,6 +390,17 @@ public partial class UWSetupMenu : MonoBehaviour
         msMainMenuInstance.mbBarShown = true;
     }
 
+    /// <summary>Co-op: the Graphics window as the bar's one open window, the bar shown over it - for the test's picture of
+    /// the perfect pixel ratios row (CoopTest). Nothing without the bar.</summary>
+    public static void OpenGraphicsWindow()
+    {
+        if (msMainMenuInstance == null)
+            return;
+
+        msMainMenuInstance.fOpenDialog(DialogEnum.Graphics);
+        msMainMenuInstance.mbBarShown = true;
+    }
+
     /// <summary>Closes the bar's open window, whichever it is.</summary>
     public static void CloseWindow()
     {

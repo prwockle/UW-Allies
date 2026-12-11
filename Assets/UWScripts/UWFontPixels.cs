@@ -12,7 +12,7 @@ public class UWFontPixels : BaseMeshEffect
 
     public static void Add(Text pOText)
     {
-        if (pOText != null && pOText.GetComponent<UWFontPixels>() == null)
+        if (UWPerfectPixels.Active && pOText != null && pOText.GetComponent<UWFontPixels>() == null)
             pOText.gameObject.AddComponent<UWFontPixels>();
     }
 

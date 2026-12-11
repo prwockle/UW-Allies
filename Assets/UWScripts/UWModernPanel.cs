@@ -67,7 +67,7 @@ public class UWModernPanel : UWModernDockedPanel
     /// <summary>The layout in original pixels (the docked panel's measures are UWModernDockedPanel's).</summary>
     // Co-op: at 2 screen pixels per original pixel the panel's letters (2 each) are as large as its art, and the
     // page needs wider and higher rows. At larger scales as upstream had it.
-    private static bool fRoomy => UWModernUi.PixelScale * UWModernLayout.Scale(UWModernLayout.ElementEnum.CharacterPanel) < 2.5f;
+    private static bool fRoomy => UWPerfectPixels.Active && UWModernUi.PixelScale * UWModernLayout.Scale(UWModernLayout.ElementEnum.CharacterPanel) < 2.5f;
 
     private static int CharacterWidth => fRoomy ? 112 : 96;
 
@@ -1175,7 +1175,7 @@ public class UWModernPanel : UWModernDockedPanel
     /// the panel's height: the figure and its armour are drawn 1/1.2 as wide, around the figure's
     /// middle (FigureAxisX); the page, its circles and the things in them stay as they are.
     /// </summary>
-    private const float FigureWidthFactor = UWModernHudArt.PixelAspectX;
+    private static float FigureWidthFactor => UWModernHudArt.PixelAspectX;
 
     // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
     private readonly RawImage[] mOWorn = new RawImage[5];

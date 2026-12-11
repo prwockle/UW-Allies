@@ -259,6 +259,9 @@ public static class UWModernLayout
         if (IsClassic)
             return UWModernClassicFrame.RowScale / Mathf.Max(0.01f, UWModernUi.PixelScale);
 
+        if (!UWPerfectPixels.Active)
+            return Percent(peElement) / 100f;
+
         // Co-op: an element's own size lands on a whole number of screen pixels too.
         float lfBase = Mathf.Max(0.01f, UWModernUi.PixelScale);
 

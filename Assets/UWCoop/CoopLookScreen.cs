@@ -1075,7 +1075,7 @@ namespace UWCoop
             float lfScaleY = lfScale * lfUp;
 
             // The usual size at whole screen pixels per picture pixel; Short and Tall at their true fraction, to be seen.
-            if (CoopLook.SizeFactor(mOLook.Size) == 1f)
+            if (UWPerfectPixels.Active && CoopLook.SizeFactor(mOLook.Size) == 1f)
             {
                 lfScaleX = fWholePixels(lfScaleX);
                 lfScaleY = fWholePixels(lfScaleY);

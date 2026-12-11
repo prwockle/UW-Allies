@@ -707,6 +707,14 @@ public partial class UWSetupMenu
             // classic screen is always at 4:3 since 2026-10-10 (per user); the place is the classic
             // frame's widescreen now (UWClassicWide).
             .Add(fToggle(Defs.ClassicWidescreen, 30f))
+            // Co-op: PERFECT PIXEL RATIOS (UWPerfectPixels), in the place of the old 4:3 switch: square pixels at whole
+            // scales. At the next start - the letters and backs are built once.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = "graphics.perfect_pixels", Text = UWText.T("setup.graphics.perfect_pixels"), Advance = 30f,
+                GetOn = () => UWPerfectPixels.On, SetOn = pbOn => UWPerfectPixels.On = pbOn
+            })
+            .Add(fHint("graphics.perfect_pixels.hint", UWText.T("setup.graphics.perfect_pixels.hint"), 10f))
             // The view angle's row under the widescreen switch (UWViewAngle), measured from 8 left
             // of the text as in the menu.
             .Add(new UWSetupRow { Kind = Kind.Custom, Id = Defs.ViewAngle.LabelId, Draw = fDrawViewAngle })

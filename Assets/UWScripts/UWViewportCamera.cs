@@ -128,7 +128,9 @@ public sealed class UWViewportCamera
         mOCamera.ResetAspect();
         // General form for every factor in between, as the help window blends it: 1 corrects by
         // 5/6, 5/6 by nothing.
-        float lfCorrectedAspect = mOCamera.aspect; // Co-op: the world as it is, not stretched with the 2D pixels
+        // Co-op: with perfect pixel ratios the world as it is, not stretched with the 2D pixels.
+        float lfCorrectedAspect = UWPerfectPixels.Active ? mOCamera.aspect
+            : mOCamera.aspect * UWClassicScreen.VgaPixelAspectCorrection / UWClassicScreen.HorizontalPixelFactor;
         mOCamera.aspect = lfCorrectedAspect;
 
         // The vertical field of view is the original's over the hole's rows: a hole widened by

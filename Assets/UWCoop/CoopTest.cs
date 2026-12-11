@@ -2923,7 +2923,7 @@ namespace UWCoop
 
         private void fEffectsScenario()
         {
-            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 2)
+            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 4)
                 return;
 
             if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
@@ -2965,6 +2965,20 @@ namespace UWCoop
                 Debug.Log("[Coop] scenario: effects: classic texts in the port's font " + UWTextLabel.UseModernFont + " (asked True), modern interface face "
                     + UWUiFonts.Face + " (setting " + UWUserSettings.InterfaceFont + ")");
                 fNamedShot("effects");
+                mfEffectsAt = Time.unscaledTime;
+            }
+            else if (miEffectsStep == 2 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                // The graphics window (the perfect pixel ratios row).
+                miEffectsStep = 3;
+                mfEffectsAt = Time.unscaledTime;
+                UWSetupMenu.OpenGraphicsWindow();
+                Debug.Log("[Coop] scenario: effects: the graphics window opened");
+            }
+            else if (miEffectsStep == 3 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                miEffectsStep = 4;
+                fNamedShot("graphics");
             }
         }
 

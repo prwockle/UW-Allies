@@ -105,6 +105,10 @@ namespace UWDataImport.UWData
 			fAdd("setup.sound.title", "Sound");
 			fAdd("setup.sound.hint",
 				"Sound comes from the emulated AdLib card, as in 1992; the music can also play its MT-32 version on General MIDI. The original only knew on and off, and the same two switches sit in the options panel in the game; the volumes are ours. The two switches belong to the save game, as in the original - a save loaded here brings the state it was saved with, the volumes stay.");
+			// Perfect pixel ratios mod.
+			fAdd("setup.graphics.perfect_pixels", "Perfect pixel ratios");
+			fAdd("setup.graphics.perfect_pixels.hint",
+				"On: every pixel of a picture or a letter is drawn the same size - square, and at a whole number of screen pixels, with black bars round the 320x200 screens. Off: the original's 4:3 shapes (pixels a fifth taller than wide) at any scale, as upstream draws them. Takes effect at the next start.");
 			// Combat music mod.
 			fAdd("setup.sound.combat_music", "Combat music");
 			fAdd("setup.sound.combat_music.hint",
