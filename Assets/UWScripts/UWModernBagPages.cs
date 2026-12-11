@@ -424,6 +424,7 @@ internal sealed class UWModernBagPages
 
         pOWindow.Weight.fontSize = Mathf.Max(9, Mathf.RoundToInt(3.6f * liScale));
         pOWindow.Weight.text = psWeight;
+        fWeightBeside(pOWindow, psWeight, (liWidth * liScale) - lfTitleLeft - ((SidePad + 1) * liScale)); // Co-op:
         UWUiKit.SetRect(pOWindow.Weight.rectTransform, SidePad * liScale, (liHeight - TitleRows) * liScale, (liWidth - (2 * SidePad)) * liScale, (TitleRows - 2) * liScale);
 
         int liSlots = piRows * Columns;
@@ -648,6 +649,25 @@ internal sealed class UWModernBagPages
     internal string Title(UWObject pOItem)
     {
         return UWText.Capitalised(UWText.ObjectName(mOBags.Data, pOItem.ID));
+    }
+
+    // Co-op: the game's font is wider with square pixels. Where a window's name and its load do not fit side by side,
+    // the load is written tighter: "11.7 / 50.0 st", then "11.7/50 st", "11.7/50st", "11.7/50".
+    private static void fWeightBeside(Window pOWindow, string psWeight, float pfRoom)
+    {
+        UWUiFonts.ApplyNow(pOWindow.Title);
+        UWUiFonts.ApplyNow(pOWindow.Weight);
+
+        string lsTight = psWeight.Replace(" / ", "/").Replace(".0 ", " ");
+        int liUnit = lsTight.LastIndexOf(' ');
+
+        foreach (string lsForm in new[] { psWeight, lsTight, lsTight.Replace(" ", ""), liUnit > 0 ? lsTight.Substring(0, liUnit) : lsTight })
+        {
+            pOWindow.Weight.text = lsForm;
+
+            if (pOWindow.Title.preferredWidth + pOWindow.Weight.preferredWidth <= pfRoom)
+                break;
+        }
     }
 
     /// <summary>What a bag holds against what it takes; a bag without a limit (quiver, rune

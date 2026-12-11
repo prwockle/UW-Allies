@@ -1,11 +1,11 @@
-// Ultima Underworld co-op launcher: pick the game (tab 1), then play alone, host or join (tab 2); the Options screen holds
-// every switch the co-op and its mods added. Everything is drawn on a 320x200 screen in the game's own bitmap fonts over its
+// The launcher of Ultima Underworld: Britannia Allies (UW Allies), the co-op release: pick the game with the two buttons
+// at the top, then play alone, host or join (the Play tab); the Options tab holds every switch the co-op and its mods added. Everything is drawn on a 320x200 screen in the game's own bitmap fonts over its
 // own title pictures, read from the player's extracted game files (nothing of the game is part of this program), and scaled
 // up in whole steps. It starts the built player the way tools\play_coop.ps1 does: a copy of its own per side under
 // build\play\host (also single player) and build\play\client.
 // Built by UWCoop\tools\make_launcher.ps1 with the C# compiler that comes with Windows (C# 5).
 //
-// For unattended checks:  --shot FILE.png [--tab game|play|options] [--page 0-3] [--game uw1|uw2] [--mode single|host|join]
+// For unattended checks:  --shot FILE.png [--tab play|options] [--page 0-3] [--game uw1|uw2] [--mode single|host|join]
 //                         --dry FILE (write the command it would run)   --go FILE [--extra "ARGS"] (start without a window)
 //                         --root DIR  --play DIR (where the copies are made)  --config FILE (the launcher's own settings)
 using System;
@@ -27,8 +27,8 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Ultima Underworld Co-op")]
-[assembly: AssemblyProduct("UWCoop")]
+[assembly: AssemblyTitle("UW Allies")]
+[assembly: AssemblyProduct("Ultima Underworld: Britannia Allies")]
 
 internal static class Program
 {
@@ -853,8 +853,9 @@ internal sealed class LauncherForm : Form
     private readonly int[] firstArt, secondArt;
     private readonly List<string> addresses;
 
-    private string tab = "game";
-    private string before = "play";     // where Options goes back to
+    private const string ReleaseName = "Britannia Allies", Credit = "UW Allies v1.0 by prwockle";
+
+    private string tab = "play";
     private int page;
     private string hover = "";
     private string field = "";          // the box being typed in
@@ -867,7 +868,7 @@ internal sealed class LauncherForm : Form
         this.paths = paths;
         this.settings = settings;
         extra = command.Extra;
-        tab = command.Tab ?? "game";
+        tab = command.Tab == "options" ? "options" : "play";
         page = Math.Max(0, Math.Min(3, command.Page));
 
         small = GameFont.Load(paths.GameFile("UW1\\DATA\\FONT5X6P.SYS"), 8);
@@ -880,7 +881,7 @@ internal sealed class LauncherForm : Form
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         zoom = Math.Max(2, Math.Min(5, Math.Min((area.Width - 40) / 320, (int)Math.Round(area.Height / 350.0))));
 
-        Text = "Ultima Underworld Co-op";
+        Text = "UW Allies";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -1013,19 +1014,16 @@ internal sealed class LauncherForm : Form
 
         int[] art = settings.Game == "uw2" ? secondArt : firstArt;
 
-        if (art != null) Array.Copy(art, screen, 64000);
-        else
+        if (art != null)
         {
-            Fill(new Rectangle(0, 0, 320, 200), unchecked((int)0xFF2A241C));
-            Middle(big, settings.Game == "uw2" ? "Ultima Underworld II" : "Ultima Underworld", 160, 28, Gold);
-        }
+            Array.Copy(art, screen, 64000);
 
-        if (tab == "options")
-        {
-            if (art != null) Array.Copy(screen, 100 * 320, screen, 0, 100 * 320);
-            DrawOptions();
+            // the title lettering fills the upper half: the stone of the lower half, mirrored, in its place
+            for (int y = 0; y < 100; y++) Array.Copy(screen, (199 - y) * 320, screen, y * 320, 320);
         }
-        else DrawMain();
+        else Fill(new Rectangle(0, 0, 320, 200), unchecked((int)0xFF2A241C));
+
+        DrawMain();
 
         BitmapData data = picture.LockBits(new Rectangle(0, 0, 320, 200), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
         Marshal.Copy(screen, 0, data.Scan0, 64000);
@@ -1035,40 +1033,45 @@ internal sealed class LauncherForm : Form
 
     private void DrawMain()
     {
-        Push("tab_game", medium, "1  Game", new Rectangle(20, 66, 72, 15), tab == "game", delegate { Go("game"); });
-        Push("tab_play", medium, "2  Play", new Rectangle(94, 66, 72, 15), tab == "play", delegate { Go("play"); });
-        Push("tab_options", medium, "Options", new Rectangle(236, 66, 64, 15), false, delegate { before = tab; Go("options"); });
+        Choice("game_uw1", "Ultima Underworld", "The Stygian Abyss", new Rectangle(83, 4, 154, 27), "uw1");
+        Choice("game_uw2", "Ultima Underworld II", "Labyrinth of Worlds", new Rectangle(83, 38, 154, 27), "uw2");
 
-        Rectangle panel = new Rectangle(20, 80, 280, 107);
+        Push("tab_play", medium, "Play", new Rectangle(20, 66, 72, 15), tab == "play", delegate { Go("play"); });
+        Push("tab_options", medium, "Options", new Rectangle(236, 66, 64, 15), tab == "options", delegate { Go("options"); });
+
+        // the release's name, between the two tabs
+        int wide = medium.Width(ReleaseName) + 8;
+        Shade(new Rectangle(160 - wide / 2, 66, wide, 14), 45);
+        Middle(medium, ReleaseName, 160, 66 + (14 - medium.Height) / 2, Gold);
+
+        // the options need more room than the play page; the credit gives it to them
+        Rectangle panel = new Rectangle(20, 80, 280, tab == "options" ? 119 : 107);
         Shade(panel, 35);
         Frame(panel, Edge);
 
-        if (tab == "game")
+        if (tab == "options")
         {
-            Choice("game_uw1", "Ultima Underworld", "The Stygian Abyss", new Rectangle(50, 90, 220, 38), "uw1");
-            Choice("game_uw2", "Ultima Underworld II", "Labyrinth of Worlds", new Rectangle(50, 138, 220, 38), "uw2");
-        }
-        else
-        {
-            DrawPlay();
+            DrawOptions();
+            return;
         }
 
-        if (status.Length > 0)
-        {
-            Shade(new Rectangle(0, 188, 320, 12), 20);
-            Middle(small, status, 160, 191, Gold);
-        }
+        DrawPlay();
+
+        string bottom = status.Length > 0 ? status : Credit;
+        int under = small.Width(bottom) + 8;
+        Shade(new Rectangle(160 - under / 2, 189, under, 11), 30);
+        Middle(small, bottom, 160, 191, status.Length > 0 ? Gold : Dim);
     }
 
     private void Choice(string name, string title, string under, Rectangle r, string game)
     {
-        bool chosen = settings.Game == game, over = hover == name;
+        bool chosen = settings.Game == game, over = hover == name && !busy;
 
         Shade(r, over ? 75 : 45);
         Frame(r, chosen ? Gold : over ? Cream : Edge);
-        Middle(big, title, 160, r.Top + 6, chosen ? Gold : Cream);
-        Middle(small, under, 160, r.Top + 27, chosen ? Cream : Dim);
-        Hot(name, r, delegate { settings.Game = game; Go("play"); });
+        Middle(medium, title, 160, r.Top + 5, chosen ? Gold : Cream);
+        Middle(small, under, 160, r.Top + 17, chosen ? Cream : Dim);
+        Hot(name, r, delegate { settings.Game = game; field = ""; listening = ""; status = ""; });
     }
 
     private void DrawPlay()
@@ -1084,7 +1087,6 @@ internal sealed class LauncherForm : Form
         {
             Middle(medium, game, 160, 110, Cream);
             Middle(small, "Just you, with your own settings and save slots.", 160, 128, Dim);
-            Middle(small, "Pick another game on the Game tab.", 160, 138, Dim);
         }
         else if (settings.Mode == "host")
         {
@@ -1143,46 +1145,37 @@ internal sealed class LauncherForm : Form
 
     private void DrawOptions()
     {
-        Shade(new Rectangle(0, 0, 320, 200), 35);
-        Middle(big, "Options", 160, 3, Gold);
-
         string[] names = { "Mods", "Co-op", "Host rules", "Keys" };
 
         for (int i = 0; i < names.Length; i++)
         {
             int at = i;
-            Push("page" + i, small, names[i], new Rectangle(34 + i * 64, 22, 60, 12), page == i, delegate { page = at; listening = ""; });
+            Push("page" + i, small, names[i], new Rectangle(26 + i * 68, 84, 64, 12), page == i, delegate { page = at; listening = ""; });
         }
-
-        Rectangle panel = new Rectangle(14, 38, 292, 138);
-        Shade(panel, 55);
-        Frame(panel, Edge);
 
         if (page == 0) DrawModPage();
         else if (page == 1) DrawCoopPage();
         else if (page == 2) DrawRulePage();
         else DrawKeyPage();
-
-        Push("done", medium, "Done", new Rectangle(120, 181, 80, 15), false, delegate { Go(before); });
     }
 
     // one line of the options: a left click takes the next value, a right click the one before
     private void Option(int row, string label, string value, Action<int> turn)
     {
-        int y = 44 + row * 13;
+        int y = 100 + row * 10;
         string name = "option" + row;
         bool over = hover == name;
-        Rectangle r = new Rectangle(18, y - 2, 284, 11);
+        Rectangle r = new Rectangle(22, y - 2, 276, 10);
 
         if (over) Shade(r, 150);
 
-        Words(small, label, 24, y, Cream);
+        Words(small, label, 26, y, Cream);
         Words(small, "<", 180, y, over ? Gold : Edge);
-        Middle(small, value, 238, y, Gold);
-        Words(small, ">", 292, y, over ? Gold : Edge);
+        Middle(small, value, 236, y, Gold);
+        Words(small, ">", 288, y, over ? Gold : Edge);
 
         // the left arrow turns back
-        Hot(name + "_back", new Rectangle(176, y - 2, 14, 11), delegate { turn(-1); });
+        Hot(name + "_back", new Rectangle(176, y - 2, 14, 10), delegate { turn(-1); });
         Hot(name, r, delegate(bool right) { turn(right ? -1 : 1); });
     }
 
@@ -1214,9 +1207,9 @@ internal sealed class LauncherForm : Form
 
         Option(5, "True Dark (wall torches)", OnOff(CopyFiles.TrueDark(paths)), delegate { CopyFiles.SetTrueDark(paths, !CopyFiles.TrueDark(paths)); });
 
-        Middle(small, Fit(disc, 270), 160, 124, Dim);
-        Middle(small, "The disc is your own Japanese PlayStation copy.", 160, 142, Dim);
-        Middle(small, "Combat music, candle light and True Dark are in the game too.", 160, 152, Dim);
+        Middle(small, Fit(disc, 270), 160, 164, Dim);
+        Middle(small, "The disc is your own Japanese PlayStation copy.", 160, 181, Dim);
+        Middle(small, "Combat music, candle light and True Dark are in the game too.", 160, 190, Dim);
     }
 
     private void DrawCoopPage()
@@ -1235,8 +1228,8 @@ internal sealed class LauncherForm : Form
         Option(7, "Stay close within", settings.Tether + " squares",
             delegate(int step) { settings.Tether = Next(new[] { 4, 8, 12, 16, 24 }, settings.Tether, step); });
 
-        Middle(small, "V turns the microphone on and off in the game.", 160, 156, Dim);
-        Middle(small, "Use headphones when both play on one PC.", 160, 165, Dim);
+        Middle(small, "V turns the microphone on and off in the game.", 160, 181, Dim);
+        Middle(small, "Use headphones when both play on one PC.", 160, 190, Dim);
     }
 
     private void DrawRulePage()
@@ -1250,8 +1243,8 @@ internal sealed class LauncherForm : Form
             delegate(int step) { settings.DownSeconds = Next(new[] { "30", "60", "120", "300", "forever" }, settings.DownSeconds, step); });
         Option(4, "Wake again instead of dying", OnOff(settings.Respawn), delegate { settings.Respawn = !settings.Respawn; });
 
-        Middle(small, "Used when you host: the host's rules count for both.", 160, 128, Dim);
-        Middle(small, "(The downed time is each player's own.)", 160, 138, Dim);
+        Middle(small, "Used when you host: the host's rules count for both.", 160, 181, Dim);
+        Middle(small, "(The downed time is each player's own.)", 160, 190, Dim);
     }
 
     private void DrawKeyPage()
@@ -1264,19 +1257,18 @@ internal sealed class LauncherForm : Form
         Key(5, "Call out to the other player", "CallKey", settings.CallKey);
         Key(6, "Look at yourself (vanity camera)", "VanityKey", settings.VanityKey);
 
-        int y = 144;
-        if (settings.PushKey == "B") { Middle(small, "B also opens your bags in the modern controls.", 160, y, Dim); y += 10; }
-        if (settings.ChatKey == "Y") { Middle(small, "Y also steps left in the classic controls.", 160, y, Dim); y += 10; }
-        Middle(small, "Click a key, then press the new one. Esc keeps the old.", 160, 164, Dim);
+        string also = (settings.PushKey == "B" ? "B opens bags (modern). " : "") + (settings.ChatKey == "Y" ? "Y steps left (classic)." : "");
+        if (also.Length > 0) Middle(small, also.TrimEnd(), 160, 181, Dim);
+        Middle(small, "Click a key, then press the new one. Esc keeps the old.", 160, 190, Dim);
     }
 
     private void Key(int row, string label, string name, string value)
     {
-        int y = 46 + row * 14;
-        Words(small, label, 24, y, Cream);
+        int y = 101 + row * 11;
+        Words(small, label, 26, y, Cream);
 
         string shown = listening == name ? "press a key" : value == "Period" ? "." : value;
-        Push("key_" + name, small, shown, new Rectangle(204, y - 3, 76, 12), listening == name, delegate { listening = name; });
+        Push("key_" + name, small, shown, new Rectangle(204, y - 2, 76, 10), listening == name, delegate { listening = name; });
     }
 
     private void ChooseDisc()
@@ -1413,14 +1405,13 @@ internal sealed class LauncherForm : Form
         if (e.KeyCode == Keys.Escape)
         {
             if (field.Length > 0) field = "";
-            else if (tab == "options") Go(before);
-            else if (tab == "play") Go("game");
+            else if (tab == "options") Go("play");
             else Close();
         }
         else if (e.KeyCode == Keys.Enter)
         {
             if (tab == "play") Start();
-            else Go(tab == "game" ? "play" : before);
+            else Go("play");
         }
         else if (e.Control && e.KeyCode == Keys.V && field.Length > 0)
         {

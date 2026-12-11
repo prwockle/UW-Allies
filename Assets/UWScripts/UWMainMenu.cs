@@ -1581,6 +1581,7 @@ public class UWMainMenu : MonoBehaviour
 
         mOBackground = UWUiKit.CreateRawImageAt(mOFrame, "Title Screen", 0, 0);
         UWScreenUi.SetTexture(mOBackground, UWScreenUi.BuildTexture(mOData.Textures, UWTexture.TextureTypes.OPSCR, 0, leFilter));
+        UWCoop.CoopTitle.Create(mOFrame, mOData, IsUw2Menu); // Co-op: the release's name under the lettering
 
         for (int liAt = 0; liAt < ButtonCount; liAt++)
         {

@@ -812,6 +812,15 @@ public class UWModernPanel : UWModernDockedPanel
         return mOName.preferredWidth <= lfNameRoom;
     }
 
+    // Co-op: a name too long for its column ("Intelligence") is cut to its first three letters.
+    private static void fCutToColumn(Text pOText, float pfRoom)
+    {
+        UWUiFonts.ApplyNow(pOText);
+
+        if (pOText.text.Length > 3 && pOText.preferredWidth > pfRoom)
+            pOText.text = pOText.text.Substring(0, 3);
+    }
+
     /// <summary>The Character tab, laid out from the panel's top-left corner.</summary>
     private void fLayoutCharacter(float pfLeft, float pfTop, int piWidth)
     {
@@ -1000,9 +1009,10 @@ public class UWModernPanel : UWModernDockedPanel
             // once, translation step 3R; Text keeps an unchanged string as it is).
             mOStatLabels[liStat].text = UWCharacterSheet.ValueLabel(liStat);
             mOStatLabels[liStat].fontSize = liSmall;
+            fCutToColumn(mOStatLabels[liStat], lfColumn - liScale); // Co-op:
             UWUiKit.SetRect(mOStatLabels[liStat].rectTransform, lfStatX, lfStatY - (5 * liScale), lfColumn, 5 * liScale);
 
-            mOStatValues[liStat].text = lOSheet.Value(liStat);
+            mOStatValues[liStat].text = lOSheet.Value(liStat).Replace(" / ", "/"); // Co-op: as at the flasks; spaced, "35 / 35" ran into its neighbour
             mOStatValues[liStat].fontSize = liFont;
             UWUiKit.SetRect(mOStatValues[liStat].rectTransform, lfStatX, lfStatY - (11 * liScale), lfColumn, 6 * liScale);
         }
@@ -1024,25 +1034,32 @@ public class UWModernPanel : UWModernDockedPanel
 
         // Attack and Defense first, then the eighteen skills - the order of the classic list. The names are written once
         // per language, the values every time.
-        float lfSkillColumn = (lfInner - (2 * liScale)) / 2f;
+        // Co-op: the skills take a little of the page's side margins too, the left column the wider one - the game's font
+        // is wider with square pixels ("Barehand 11").
+        float lfSkillLeft = lfX - (1.5f * liScale);
+        float lfSkillRight = lfX + lfInner + (2.5f * liScale);
+        float lfSkillColumn = 44f * liScale;
+        float lfSkillSecond = lfSkillColumn + (3f * liScale);
         bool lbNewLanguage = miSkillNamesLanguage != UWText.LanguageVersion;
 
         miSkillNamesLanguage = UWText.LanguageVersion;
 
         for (int liEntry = 0; liEntry < mOSkillNames.Length; liEntry++)
         {
-            float lfSkillX = lfX + ((liEntry / SkillRows) * (lfSkillColumn + (2 * liScale)));
+            bool lbSecond = liEntry >= SkillRows; // Co-op:
+            float lfSkillX = lfSkillLeft + (lbSecond ? lfSkillSecond : 0f);
+            float lfSkillWide = lbSecond ? lfSkillRight - lfSkillX : lfSkillColumn;
             float lfSkillY = lfY - (((liEntry % SkillRows) + 1) * SkillRowHeight * liScale);
 
             if (lbNewLanguage || string.IsNullOrEmpty(mOSkillNames[liEntry].text))
                 mOSkillNames[liEntry].text = lOSheet.SkillName(liEntry);
 
             mOSkillNames[liEntry].fontSize = liSmall;
-            UWUiKit.SetRect(mOSkillNames[liEntry].rectTransform, lfSkillX, lfSkillY, lfSkillColumn - (4 * liScale), SkillRowHeight * liScale);
+            UWUiKit.SetRect(mOSkillNames[liEntry].rectTransform, lfSkillX, lfSkillY, lfSkillWide, SkillRowHeight * liScale);
 
             mOSkillValues[liEntry].text = lOSheet.SkillValue(liEntry);
             mOSkillValues[liEntry].fontSize = liSmall;
-            UWUiKit.SetRect(mOSkillValues[liEntry].rectTransform, lfSkillX, lfSkillY, lfSkillColumn - (4 * liScale), SkillRowHeight * liScale);
+            UWUiKit.SetRect(mOSkillValues[liEntry].rectTransform, lfSkillX, lfSkillY, lfSkillWide, SkillRowHeight * liScale);
         }
     }
 

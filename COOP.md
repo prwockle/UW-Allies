@@ -1,4 +1,6 @@
-# Co-op for Underworld Revisited (fork notes)
+# Ultima Underworld: Britannia Allies (UW Allies)
+
+Co-op for Underworld Revisited, version 1.0, by prwockle (fork notes).
 
 Shared-level co-op: two players in the same dungeon level, the host running the world. Work in progress on the
 `coop` branch of a fork of [PQMarine/UnderworldRevisited](https://github.com/PQMarine/UnderworldRevisited), merged up
@@ -433,14 +435,30 @@ stream over the game's connection, a positional speaker at the other player, an 
 
 ## Launcher
 
-`Tools/CoopLauncher/Launcher.cs` is a one-window launcher: tab 1 picks the game, tab 2 single player, host or join, and
-Options holds the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, True
+`Tools/CoopLauncher/Launcher.cs` is the release's one-window launcher (window title "UW Allies"): the two buttons at the
+top pick the game (they stand where the title pictures have their lettering, which is painted over with the picture's own
+stone), the Play tab holds single player, host or join, and the Options tab the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, True
 Dark, voice, following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
 pictures, read at run time from the player's extracted game files, so the program carries nothing of the game. It builds
 with the C# compiler that ships with Windows (`UWCoop\tools\make_launcher.ps1`, which also puts a shortcut with the GOG
-icon in the UWCoop folder) and starts the built player from `build\play\host` (also single player) or
+icon, `UW Allies.lnk`, in the UWCoop folder) and starts the built player from `build\play\host` (also single player) or
 `build\play\client`, as `play_coop.ps1` does. Its choices are kept in `launcher.json` beside it. For unattended checks:
 `--shot FILE`, `--dry FILE` (the command it would run), `--go FILE` with `--play DIR` and `--extra "ARGS"`.
+
+## The release's name and its letters
+
+- Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
+  game's fonts (`CoopTitle`, which also names the player's window "UW Allies"). The program, its folders and its settings
+  keep their old names.
+- Every letter's pixels are one size. The modern interface and the port's windows draw the game's font with square pixels:
+  upstream squeezed it to 5:6, which left strokes 1 and 2 (or 2 and 3) screen pixels wide by turns. On a canvas scaled by a
+  fraction (the port's windows at a window height other than 720) `UWFontPixels` draws them at the whole number below.
+- The wider letters are fitted into the modern interface: panel tabs as wide as their word, "Strength", "Dexterity",
+  "Intelligence" and "Experience" cut to three letters, the skill list a little into the side margins, "35/35" without
+  spaces, and a bag's load written tighter beside its name.
+- The classic 320x200 screens (title, character creation, the classic interface) are as upstream, which always shows
+  them 4:3: at 960x720 a pixel is 3 screen pixels wide and 3 or 4 high by turns (3.6). Only a window 1200 pixels high
+  gives them even pixels (5x6). Item pictures and panel art of the modern interface are still squeezed to 5:6 too.
 
 ## Roadmap
 

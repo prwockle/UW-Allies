@@ -73,6 +73,7 @@ public static class UWGameFontMenus
         }
 
         msTexts.Add(new Entry { Text = pOText, Port = pOText.font });
+        UWFontPixels.Add(pOText); // Co-op:
     }
 
     /// <summary>The font a text of the port's windows is drawn in: the game's at this size where it has every character,

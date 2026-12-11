@@ -1989,6 +1989,11 @@ namespace UWCoop
                     miTalkStep = 0;
                 }
             }
+            else if (miTalkStep == 1 && !mbTalkShot && Time.unscaledTime - mfTalkAt > 3f)
+            {
+                mbTalkShot = true;
+                fNamedShot("talk");
+            }
             else if (miTalkStep == 1 && Time.unscaledTime - mfTalkAt > 4f)
             {
                 miTalkStep = 2;
@@ -2020,6 +2025,7 @@ namespace UWCoop
         }
 
         private readonly HashSet<UWNpc> mOTalkTried = new HashSet<UWNpc>();
+        private bool mbTalkShot;
 
         // The conversation screen shuts the way the game shuts it (the session aborts, which ends it).
         private static void fCloseTalk()

@@ -758,6 +758,13 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
             mOTradeTitles[liSide].text = lsTitles[liSide];
             mOTradeTitles[liSide].fontSize = Mathf.Max(9, Mathf.RoundToInt(4f * pfScale));
+
+            // Co-op: the game's font is wider with square pixels - "Bragit's goods" wider than its box is just "Goods".
+            UWUiFonts.ApplyNow(mOTradeTitles[liSide]);
+
+            if (liSide == 0 && mOTradeTitles[liSide].preferredWidth > TradeWidth * pfScale)
+                mOTradeTitles[liSide].text = UWText.T("hud.trade.goods");
+
             fPlace(mOTradeTitles[liSide].rectTransform, lfBoxX - (6 * pfScale), lfBoxTop + (1.5f * pfScale), TradeWidth + 12, 8, pfScale);
 
             for (int liSlot = 0; liSlot < miSlots; liSlot++)

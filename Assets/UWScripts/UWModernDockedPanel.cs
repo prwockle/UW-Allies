@@ -330,17 +330,25 @@ public abstract class UWModernDockedPanel : MonoBehaviour, IUWModernClosable
         float liScale = miScale;
         bool lbOut = mbOpen && mfShown > PeekWidth * liScale;
 
+        float lfTabLeft = ContentPad; // Co-op:
+
         for (int liTab = 0; liTab < mOTabBacks.Length; liTab++)
         {
-            Rect lOTab = new Rect(pfLeft + ((ContentPad + (liTab * (TabHeaderWidth + 2))) * liScale), pfTop - (2 * liScale),
-                TabHeaderWidth * liScale, TabHeaderHeight * liScale);
+            // Co-op: the game's font is wider with square pixels - a tab is as wide as its word needs.
+            mOTabTexts[liTab].fontSize = Mathf.Max(9, Mathf.RoundToInt(4.2f * liScale));
+            UWUiFonts.ApplyNow(mOTabTexts[liTab]);
+
+            float lfWide = Mathf.Max(TabHeaderWidth, Mathf.Ceil(mOTabTexts[liTab].preferredWidth / liScale) + 4f);
+            Rect lOTab = new Rect(pfLeft + (lfTabLeft * liScale), pfTop - (2 * liScale),
+                lfWide * liScale, TabHeaderHeight * liScale);
+
+            lfTabLeft += lfWide + 2f;
 
             mOTabRects[liTab] = lbOut ? lOTab : Rect.zero;
             mOTabBacks[liTab].enabled = lbOut;
             mOTabTexts[liTab].enabled = lbOut;
             mOTabBacks[liTab].color = piTab == liTab ? Color.white : new Color(0.68f, 0.68f, 0.68f, 1f);
             mOTabTexts[liTab].color = piTab == liTab ? UWModernPalette.Text : UWModernPalette.Dim;
-            mOTabTexts[liTab].fontSize = Mathf.Max(9, Mathf.RoundToInt(4.2f * liScale));
             UWUiKit.SetRect(mOTabBacks[liTab].rectTransform, lOTab.x, lOTab.y, lOTab.width, lOTab.height);
             UWUiKit.SetRect(mOTabTexts[liTab].rectTransform, lOTab.x, lOTab.y + liScale, lOTab.width, lOTab.height);
         }

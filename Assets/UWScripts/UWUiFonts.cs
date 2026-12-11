@@ -71,6 +71,9 @@ public static class UWUiFonts
 
     private static readonly HashSet<Font> msOwnFonts = new HashSet<Font>();
 
+    // Co-op: the screen pixels per font pixel each font was built for (UWFontPixels keeps them whole on a scaled canvas).
+    private static readonly Dictionary<Font, int> msPixelSizes = new Dictionary<Font, int>();
+
     private static UWFont msGlyphs;
 
     private static Texture2D msAtlas;
@@ -100,6 +103,7 @@ public static class UWUiFonts
         }
 
         msTexts.Add(new Entry { Text = pOText, Modern = pOText.font, Baseline = pOText.gameObject.AddComponent<UWFontBaseline>() });
+        UWFontPixels.Add(pOText); // Co-op:
     }
 
     /// <summary>
@@ -336,7 +340,9 @@ public static class UWUiFonts
         lOMaterial.mainTexture = msAtlas;
         lOFont.material = lOMaterial;
 
-        float lfAcross = liScale * UWModernHudArt.PixelAspectX;
+        // Co-op: square font pixels. Squeezed to the original's 5:6 (UWModernHudArt.PixelAspectX) the strokes of one
+        // line came out 1 and 2, or 2 and 3, screen pixels wide by turns.
+        float lfAcross = liScale;
         List<CharacterInfo> lOInfos = new List<CharacterInfo>();
 
         for (int liCell = 0; liCell < msCellCodes.Count; liCell++)
@@ -421,7 +427,16 @@ public static class UWUiFonts
         lOFont.characterInfo = lOInfos.ToArray();
         msOriginalFonts[liScale] = lOFont;
         msOwnFonts.Add(lOFont);
+        msPixelSizes[lOFont] = liScale; // Co-op:
 
         return lOFont;
+    }
+
+    // Co-op:
+    public static bool TryGetPixelSize(Font pOFont, out int piSize)
+    {
+        piSize = 0;
+
+        return pOFont != null && msPixelSizes.TryGetValue(pOFont, out piSize);
     }
 }
