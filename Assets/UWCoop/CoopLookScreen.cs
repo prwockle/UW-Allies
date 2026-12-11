@@ -189,6 +189,7 @@ namespace UWCoop
         // The preview: its own atlas (made here, destroyed here), the frame shown.
         private UWCritterAtlas mOAtlas;
         private bool mbPreviewStale = true;
+        private Vector2Int mvShown; // the widest picture shown, and the highest above the feet
 
         // The atlas is the other game's creature (its slots and pixels are that game's: CoopOtherGame).
         private bool mbForeignAtlas;
@@ -1038,15 +1039,7 @@ namespace UWCoop
 
             float lfFor = Time.unscaledTime - mfPreviewSince;
             int liView = (4 + Mathf.FloorToInt(lfFor / 1.5f)) % 8;
-            bool lbSecondSlots = mbSecond != mbForeignAtlas;
-            int liSlot = lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(1, liView) : UWCritterAnimations.SlotWalkFirstDirection + liView;
-            int[] liFrames = mOAtlas.GetFramesForSlot(liSlot);
-
-            if (liFrames == null || liFrames.Length == 0)
-            {
-                liSlot = lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(0, liView) : UWCritterAnimations.SlotIdleFirstDirection + liView;
-                liFrames = mOAtlas.GetFramesForSlot(liSlot);
-            }
+            int[] liFrames = fShownFrames(liView);
 
             if (liFrames == null || liFrames.Length == 0)
             {
@@ -1065,7 +1058,8 @@ namespace UWCoop
             }
 
             // Its feet on the box's floor, its middle in the box's middle; at the chosen size, never wider or taller
-            // than the box.
+            // than the box. (Measured on the walking pictures alone: a death or a swing is far larger, and fitting those
+            // drew some figures small - per user 2026-12-10.)
             Vector2Int lOSize = mOAtlas.Sizes[liFrame];
             Vector2Int lOHotspot = mOAtlas.Hotspots[liFrame];
             Layout lOAt = mOLayout;
@@ -1075,7 +1069,7 @@ namespace UWCoop
             float lfUp = lOPixel.y;
             float lfScale = CoopLook.SizeFactor(mOLook.Size);
 
-            lfScale = Mathf.Min(lfScale, (lOAt.BoxHeight - 6) / (float)Mathf.Max(1, mOAtlas.MaxSize.y * lfUp), (lOAt.BoxWidth - 4) / (float)Mathf.Max(1, mOAtlas.MaxSize.x * lfAcross));
+            lfScale = Mathf.Min(lfScale, (lOAt.BoxHeight - 6) / (float)Mathf.Max(1, mvShown.y * lfUp), (lOAt.BoxWidth - 4) / (float)Mathf.Max(1, mvShown.x * lfAcross));
 
             float lfScaleX = lfScale * lfAcross;
             float lfScaleY = lfScale * lfUp;
@@ -1086,14 +1080,39 @@ namespace UWCoop
             mOFigure.texture = mOAtlas.Texture;
             mOFigure.uvRect = mOAtlas.UvRects[liFrame];
             lORect.sizeDelta = new Vector2(lOSize.x * lfScaleX, lOSize.y * lfScaleY);
-            lORect.anchoredPosition = new Vector2(Mathf.Round(lfMiddle - (lOHotspot.x * lfScaleX)), -Mathf.Round(lfFloor - (lOHotspot.y * lfScaleY)));
+            // (A picture reaching further to one side than the other is moved in from the box's edge.)
+            float lfLeft = Mathf.Clamp(lfMiddle - (lOHotspot.x * lfScaleX), lOAt.BoxLeft + 2,
+                Mathf.Max(lOAt.BoxLeft + 2, lOAt.BoxLeft + lOAt.BoxWidth - 2 - (lOSize.x * lfScaleX)));
+            lORect.anchoredPosition = new Vector2(Mathf.Round(lfLeft), -Mathf.Round(lfFloor - (lOHotspot.y * lfScaleY)));
             mOFigure.enabled = true;
+        }
+
+        // The pictures the preview shows from one side: walking, standing where a figure has no walk.
+        private int[] fShownFrames(int piView)
+        {
+            bool lbSecondSlots = mbSecond != mbForeignAtlas;
+            int[] liFrames = mOAtlas.GetFramesForSlot(lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(1, piView) : UWCritterAnimations.SlotWalkFirstDirection + piView);
+
+            if (liFrames == null || liFrames.Length == 0)
+                liFrames = mOAtlas.GetFramesForSlot(lbSecondSlots ? UWCritterAtlasBuilder.Uw2Slot(0, piView) : UWCritterAnimations.SlotIdleFirstDirection + piView);
+
+            return liFrames;
         }
 
         private void fBuildAtlas()
         {
             fDropAtlas();
             mOAtlas = BuildFigureAtlas(mOData, mbSecond, mOLook, fFemale, true, out mbForeignAtlas, out _);
+            mvShown = Vector2Int.zero;
+
+            for (int liView = 0; mOAtlas != null && liView < 8; liView++)
+            {
+                foreach (int liFrame in fShownFrames(liView) ?? System.Array.Empty<int>())
+                {
+                    if (liFrame >= 0 && liFrame < mOAtlas.Sizes.Length)
+                        mvShown = Vector2Int.Max(mvShown, new Vector2Int(mOAtlas.Sizes[liFrame].x, mOAtlas.Hotspots[liFrame].y));
+                }
+            }
         }
 
         // How the preview draws an atlas pixel across and up: the running game's creatures one to one; the other game's

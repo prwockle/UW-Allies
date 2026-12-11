@@ -372,6 +372,17 @@ public class UWModernPanel : UWModernDockedPanel
         int liX = lOGeometry.ColumnToScreen(Mathf.FloorToInt((pOPointer.x - mOPageRect.xMin) / miScale));
         int liRow = lOPage.y + Mathf.FloorToInt((mOPageRect.yMax - pOPointer.y) / miScale);
 
+        // Co-op: a worn piece drawn beside a figure is its place's too.
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            if (mOWorn[liAt].enabled && mOWornAt[liAt].Contains(pOPointer))
+            {
+                peSlot = meWornSlot[liAt];
+
+                return true;
+            }
+        }
+
         // The game's own table of the inventory page (UWPaperdollGeometry.SlotAt).
         UWArmorItemMap.BodySlot? leSlot = lOGeometry.SlotAt(liX, liRow);
 
@@ -919,6 +930,8 @@ public class UWModernPanel : UWModernDockedPanel
                 mOArmour[liPart].enabled = false;
         }
 
+        fPlaceWorn(lOGeometry, lOPage); // Co-op
+
         // The things in the hands, on the shoulders and on the fingers.
         UWInventoryModel lOInventory = UWModernUi.Inventory;
 
@@ -1138,6 +1151,43 @@ public class UWModernPanel : UWModernDockedPanel
     /// </summary>
     private const float FigureWidthFactor = UWModernHudArt.PixelAspectX;
 
+    // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
+    private readonly RawImage[] mOWorn = new RawImage[5];
+    private readonly Rect[] mOWornAt = new Rect[5];
+    private readonly UWArmorItemMap.BodySlot[] meWornSlot = new UWArmorItemMap.BodySlot[5];
+
+    private void fPlaceWorn(UWPaperdollGeometry pOGeometry, RectInt pOPage)
+    {
+        UWInventoryModel lOInventory = UWModernUi.Inventory;
+        var lOWorn = UWCoop.CoopBodies.Worn(fData().Textures, lOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)lOInventory.GetEquipped : null,
+            pOGeometry);
+
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            Texture2D lOTexture = liAt < lOWorn.Count ? fGetIcon(lOWorn[liAt].Picture) : null;
+
+            mOWorn[liAt].enabled = lOTexture != null;
+
+            if (lOTexture == null)
+                continue;
+
+            // Narrowed with the figure (fPlaceOnPage).
+            Rect lOOn = lOWorn[liAt].At;
+            float lfLeft = pOGeometry.FigureAxisX + ((lOOn.x - pOGeometry.FigureAxisX) * FigureWidthFactor);
+
+            float lfX = mOPageRect.xMin + ((lfLeft - pOPage.x + pOGeometry.Shift) * miScale);
+            float lfY = mOPageRect.yMax - ((lOOn.yMax - pOPage.y) * miScale);
+            Rect lOHit = lOWorn[liAt].Hit;
+
+            // The part that shows, half a pixel of the page round it: where it is clicked.
+            mOWornAt[liAt] = new Rect(lfX + ((lOHit.x - lOOn.x - 0.5f) * miScale * FigureWidthFactor), lfY + ((lOOn.yMax - lOHit.yMax - 0.5f) * miScale),
+                (lOHit.width + 1f) * miScale * FigureWidthFactor, (lOHit.height + 1f) * miScale);
+            meWornSlot[liAt] = lOWorn[liAt].Slot;
+            mOWorn[liAt].texture = lOTexture;
+            UWUiKit.SetRect(mOWorn[liAt].rectTransform, lfX, lfY, lOOn.width * miScale * FigureWidthFactor, lOOn.height * miScale);
+        }
+    }
+
     /// <summary>A picture of the paperdoll's figure at its place in MAIN.BYT pixels, narrowed to the
     /// original's proportion (FigureWidthFactor); an empty slot's placeholder (1 x 1) is not
     /// shown.</summary>
@@ -1308,6 +1358,14 @@ public class UWModernPanel : UWModernDockedPanel
         {
             mOIcons[liSlot] = UWUiKit.CreateRawImage(mOContent, UWPaperdollLayout.IconSlots[liSlot].Slot.ToString());
             UWIconPalette.ApplySmooth(mOIcons[liSlot]);
+        }
+
+        // Co-op
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            mOWorn[liAt] = UWUiKit.CreateRawImage(mOContent, "Worn beside " + liAt);
+            UWIconPalette.Apply(mOWorn[liAt]);
+            mOWorn[liAt].enabled = false;
         }
 
         // After the icons, so the counts lie over them.

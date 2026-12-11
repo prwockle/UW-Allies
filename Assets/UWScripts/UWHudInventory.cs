@@ -661,6 +661,15 @@ public sealed class UWHudInventory
         if (!mOUi.Panel.fIsInventoryClickable())
             return null;
 
+        // Co-op: a worn piece drawn beside a figure is its place's too (UWCoop.CoopBodies).
+        if (mOUi.ClassicScreen.TryGetOriginalPoint(pOScreenPos, out int liX, out int liY))
+        {
+            UWArmorItemMap.BodySlot? leWorn = UWCoop.CoopBodies.WornAt(liX + 0.5f, UWClassicLayout.Screen.Height - 0.5f - liY);
+
+            if (leWorn.HasValue)
+                return leWorn;
+        }
+
         return UWClickRules.BodySlotOf(fSpotAt(pOScreenPos));
     }
 

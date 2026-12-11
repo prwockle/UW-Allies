@@ -139,7 +139,13 @@ colours of its parts and its size; the right page asks:
   own body (the mountain folk's usual one is the figure, the mountainman, per user "add the dwarf face-forward sprite as
   the default paperdoll for the dwarf"). The armour's pictures follow the body's sex; none is drawn over the figure (they
   are cut for the human body and would hang in the air round it) - what is worn stays worn, and clicks off the paperdoll
-  where it would be drawn. All four paperdolls draw it (both games, classic and modern) and the creation's left page,
+  where it would be drawn. **Beside a figure** (per user 2026-12-10: "can we just show a scaled down version of the sprite
+  of the object to the left of the approximate spot where that armor would sit?") the helmet, chest, gloves, leggings and
+  boots stand as their own pictures (OBJECTS.GR) at half size left of the figure at the head, chest, hands, legs and feet,
+  never over it nor over what the ring, hand and shoulder slots there hold (`CoopBodies.Worn`, measured against the
+  figure's outline and the pictures' visible parts; a piece moves up or down past a slot's thing; at most 10 pixels left
+  of the body's place); a
+  click or drag on one is one on its place (`WornAt`). All four paperdolls draw it (both games, classic and modern) and the creation's left page,
   which shows a chosen body from the portrait page on. The mountain folk choose between their two figures and nothing
   else (per user 2026-12-10), which chooses the figure itself; their paperdoll is always the figure, so the appearance
   screen offers them Figure and no Body.
@@ -630,7 +636,8 @@ face, Body (`client_bodies.png`), the figure, Done, the paperdoll shot as `clien
 the guest's look with that portrait; both games). `dwarf` (the client answers the race question Dwarf, shot
 `client_race.png`, and its creation's attributes must carry the change, shot `client_creation.png` with the
 mountainman on the left page; in the game it logs its view and that the paperdoll shows the figure, shot
-`client_paperdoll.png`; it stands 2 squares east and both face each other: the host must draw it as the mountainman
+`client_paperdoll.png`, then puts on a cap, leather armour, gloves, leggings and boots and opens its paperdoll, shot
+`client_worn.png` with the pieces beside the figure, logging where each stands and what a click there takes; it stands 2 squares east and both face each other: the host must draw it as the mountainman
 and shoots it; both games). `races` (the host answers Goblin, the client Trilkhai, each after the warning (shots `_warning`, `_race`, `_creation`);
 the Trilkhai's creation asks neither class nor skill, and in the game it is given experience up to level 16 and must have the creature's numbers;
 in the game the rules are checked and logged - armour, weapon, speed, jump, bite, talk, the figures and faces offered - and the fight stance shot

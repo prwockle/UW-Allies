@@ -344,6 +344,256 @@ namespace UWCoop
             return NewFigureTexture(lOBare.Width, lOBare.Height, peFilter, "Coop body figure (panel)");
         }
 
+        // ------------------------------------------------------------------ what is worn, beside a figure
+
+        // (Per user 2026-12-10: "for paperdolls that can't show the armor overlay, can we just show a scaled down version
+        // of the sprite of the object to the left of the approximate spot where that armor would sit?") Each worn piece's
+        // own picture at half size beside the figure's head, chest, hands, legs or feet, never over the figure nor over
+        // what the slots on that side hold (a piece moves up or down past it); a click or a drag there is one on that
+        // piece's place.
+        public struct WornPiece
+        {
+            public UWArmorItemMap.BodySlot Slot;
+            public int Id;            // the thing: its picture is OBJECTS.GR's of this number
+            public UWTexture Picture;
+            public Rect At;           // the picture, on the game's 320 x 200 screen, rows from the top
+            public Rect Hit;          // the part of it that shows
+        }
+
+        private const int BoxWidth = 36;      // both games' bare bodies
+        private const int BoxHeight = 69;
+        private const float MostOutside = 10; // how far left of the body's place a piece may stand
+
+        private static readonly UWArmorItemMap.BodySlot[] msPieceSlots =
+        {
+            UWArmorItemMap.BodySlot.Helmet, UWArmorItemMap.BodySlot.Chest, UWArmorItemMap.BodySlot.Gloves,
+            UWArmorItemMap.BodySlot.Legs, UWArmorItemMap.BodySlot.Boots
+        };
+
+        private static readonly float[] mfPieceHeights = { 0.08f, 0.33f, 0.53f, 0.72f, 0.93f }; // down the figure
+
+        private static readonly List<WornPiece> msOWorn = new List<WornPiece>();
+
+        // The pieces to draw beside the body's place of pOGeometry; none where the paperdoll takes its armour.
+        public static List<WornPiece> Worn(UWTextures pOTextures, System.Func<UWArmorItemMap.BodySlot, UWObject> pFEquipped,
+            UWPaperdollGeometry pOGeometry)
+        {
+            msOWorn.Clear();
+
+            if (!HidesArmour || pOTextures == null || pFEquipped == null || pOGeometry == null)
+                return msOWorn;
+
+            int[] liOutline = fOutline();
+            int liTop = -1, liBottom = -1, liEdge = BoxWidth;
+
+            for (int liRow = 0; liRow < BoxHeight; liRow++)
+            {
+                if (liOutline[liRow] >= BoxWidth)
+                    continue;
+
+                liTop = liTop < 0 ? liRow : liTop;
+                liBottom = liRow;
+                liEdge = Mathf.Min(liEdge, liOutline[liRow]);
+            }
+
+            if (liTop < 0)
+                return msOWorn;
+
+            fObstacles(pOTextures, pFEquipped, pOGeometry);
+
+            float lfFree = 0f; // the first row under the piece above
+
+            for (int liAt = 0; liAt < msPieceSlots.Length; liAt++)
+            {
+                UWObject lOItem = pFEquipped(msPieceSlots[liAt]);
+                UWTexture lOPicture = lOItem != null ? pOTextures.GetTextureByType(UWTexture.TextureTypes.OBJECTS, lOItem.ID) : null;
+
+                if (lOPicture == null)
+                    continue;
+
+                RectInt lOShown = fShown(lOPicture);
+                float lfWidth = lOShown.width * 0.5f;
+                float lfHeight = lOShown.height * 0.5f;
+                float lfWanted = Mathf.Round(2f * (liTop + (mfPieceHeights[liAt] * (liBottom - liTop)) - (lfHeight * 0.5f))) * 0.5f;
+
+                // The nearest row to the wanted one where it covers nothing; else the wanted one. Never on the piece above.
+                float lfBest = Mathf.Max(lfFree, Mathf.Min(lfWanted, BoxHeight + 2 - lfHeight));
+                float lfBestLeft = fLeftOf(liOutline, liEdge, lfBest, lfWidth, lfHeight);
+
+                for (int liStep = 0; liStep <= 96; liStep++)
+                {
+                    // 0, +0.5, -0.5, +1, -1, ...
+                    float lfRow = lfWanted + (((liStep + 1) / 2) * ((liStep & 1) == 1 ? 0.5f : -0.5f));
+
+                    if (lfRow < lfFree || lfRow > BoxHeight + 2 - lfHeight)
+                        continue;
+
+                    float lfAtLeft = fLeftOf(liOutline, liEdge, lfRow, lfWidth, lfHeight);
+
+                    if (fCovers(new Rect(pOGeometry.BodyX + lfAtLeft, pOGeometry.BodyY + lfRow, lfWidth, lfHeight)))
+                        continue;
+
+                    lfBest = lfRow;
+                    lfBestLeft = lfAtLeft;
+
+                    break;
+                }
+
+                lfFree = lfBest + lfHeight + 0.5f;
+
+                Rect lOHit = new Rect(pOGeometry.BodyX + lfBestLeft, pOGeometry.BodyY + lfBest, lfWidth, lfHeight);
+
+                msOWorn.Add(new WornPiece
+                {
+                    Slot = msPieceSlots[liAt],
+                    Id = lOItem.ID,
+                    Picture = lOPicture,
+                    Hit = lOHit,
+                    At = new Rect(lOHit.x - (lOShown.x * 0.5f), lOHit.y - (lOShown.y * 0.5f), lOPicture.Width * 0.5f, lOPicture.Height * 0.5f)
+                });
+            }
+
+            return msOWorn;
+        }
+
+        // Just left of the figure as far as it reaches in the rows a piece takes.
+        private static float fLeftOf(int[] piOutline, int piEdge, float pfRow, float pfWidth, float pfHeight)
+        {
+            int liNear = BoxWidth;
+
+            for (int liRow = Mathf.Max(0, Mathf.FloorToInt(pfRow)); liRow < Mathf.Min(BoxHeight, Mathf.CeilToInt(pfRow + pfHeight)); liRow++)
+                liNear = Mathf.Min(liNear, piOutline[liRow]);
+
+            return Mathf.Max(-MostOutside, Mathf.Floor(2f * ((liNear < BoxWidth ? liNear : piEdge) - 1f - pfWidth)) * 0.5f);
+        }
+
+        // What the ring, hand and shoulder slots left of the figure show: each thing's picture centred on its slot.
+        private static readonly List<Rect> msOObstacles = new List<Rect>();
+
+        private static void fObstacles(UWTextures pOTextures, System.Func<UWArmorItemMap.BodySlot, UWObject> pFEquipped,
+            UWPaperdollGeometry pOGeometry)
+        {
+            msOObstacles.Clear();
+
+            foreach ((UWArmorItemMap.BodySlot leSlot, float lfX, float lfY, float lfSize) in pOGeometry.IconSlots)
+            {
+                if (lfX + (lfSize * 0.5f) > pOGeometry.BodyX + (BoxWidth / 2))
+                    continue;
+
+                UWObject lOItem = pFEquipped(leSlot);
+                UWTexture lOPicture = lOItem != null ? pOTextures.GetTextureByType(UWTexture.TextureTypes.OBJECTS, lOItem.ID) : null;
+
+                if (lOPicture == null)
+                    continue;
+
+                bool lbRing = leSlot == UWArmorItemMap.BodySlot.LeftRing || leSlot == UWArmorItemMap.BodySlot.RightRing;
+                RectInt lOShown = fShown(lOPicture);
+
+                msOObstacles.Add(new Rect(lfX + (lfSize * 0.5f) - (lOPicture.Width * 0.5f) + lOShown.x,
+                    lfY + (lfSize * 0.5f) - (lbRing ? pOGeometry.RingIconYOffset : 0f) - (lOPicture.Height * 0.5f) + lOShown.y,
+                    lOShown.width, lOShown.height));
+            }
+        }
+
+        private static bool fCovers(Rect pOAt)
+        {
+            foreach (Rect lOObstacle in msOObstacles)
+            {
+                if (lOObstacle.Overlaps(pOAt))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static readonly Dictionary<UWTexture, RectInt> msOShownParts = new Dictionary<UWTexture, RectInt>();
+
+        // The part of a picture that shows (rows from the top).
+        private static RectInt fShown(UWTexture pOPicture)
+        {
+            if (msOShownParts.TryGetValue(pOPicture, out RectInt lOShown))
+                return lOShown;
+
+            // Clear as the icons have it (UWUploadPixels.IconIndices): the second game's pictures by their own colour 0.
+            byte[] lyOwn = pOPicture.ZeroIsClear ? pOPicture.PaletteIndices : null;
+            UWColor32[] lyPixels = pOPicture.GetUWColor32();
+            int liLeft = pOPicture.Width, liTop = pOPicture.Height, liRight = -1, liBottom = -1;
+
+            for (int liAt = 0; liAt < lyPixels.Length; liAt++)
+            {
+                if (lyOwn != null ? liAt >= lyOwn.Length || lyOwn[liAt] == 0 : lyPixels[liAt].A == 0)
+                    continue;
+
+                liLeft = Mathf.Min(liLeft, liAt % pOPicture.Width);
+                liRight = Mathf.Max(liRight, liAt % pOPicture.Width);
+                liTop = Mathf.Min(liTop, liAt / pOPicture.Width);
+                liBottom = Mathf.Max(liBottom, liAt / pOPicture.Width);
+            }
+
+            lOShown = liRight < 0 ? new RectInt(0, 0, pOPicture.Width, pOPicture.Height)
+                : new RectInt(liLeft, liTop, liRight - liLeft + 1, liBottom - liTop + 1);
+            msOShownParts[pOPicture] = lOShown;
+
+            return lOShown;
+        }
+
+        // The piece drawn at a point of that screen (rows from the top), null for none: the classic pages' clicks.
+        public static UWArmorItemMap.BodySlot? WornAt(float pfX, float pfRow)
+        {
+            if (!HidesArmour)
+                return null;
+
+            foreach (WornPiece lOPiece in msOWorn)
+            {
+                Rect lOHit = lOPiece.Hit;
+
+                // Half a pixel round it: the pieces are small.
+                if (new Rect(lOHit.x - 0.5f, lOHit.y - 0.5f, lOHit.width + 1f, lOHit.height + 1f).Contains(new Vector2(pfX, pfRow)))
+                    return lOPiece.Slot;
+            }
+
+            return null;
+        }
+
+        private static int[] msOOutline;
+        private static int miOutlineVersion = -1;
+
+        // The figure's leftmost column in each row of a body's place (rows from the top), the place's width where the row
+        // has none of it - laid there as fPlace lays it.
+        private static int[] fOutline()
+        {
+            if (msOOutline != null && miOutlineVersion == Version)
+                return msOOutline;
+
+            msOOutline = new int[BoxHeight];
+            miOutlineVersion = Version;
+
+            int liLeft = (BoxWidth / 2) - msOFigureHotspot.x;
+            int liBottom = FeetRoom - (miFigureHeight - msOFigureHotspot.y);
+
+            for (int liRow = 0; liRow < BoxHeight; liRow++)
+            {
+                int liFigureRow = BoxHeight - 1 - liRow - liBottom;
+
+                msOOutline[liRow] = BoxWidth;
+
+                if (liFigureRow < 0 || liFigureRow >= miFigureHeight)
+                    continue;
+
+                for (int liColumn = Mathf.Max(0, -liLeft); liColumn < miFigureWidth && liLeft + liColumn < BoxWidth; liColumn++)
+                {
+                    if (msOFigure[(liFigureRow * miFigureWidth) + liColumn].a == 0)
+                        continue;
+
+                    msOOutline[liRow] = liLeft + liColumn;
+
+                    break;
+                }
+            }
+
+            return msOOutline;
+        }
+
         // ------------------------------------------------------------------ the grid's pictures
 
         // A body's picture for the grid (the caller's to destroy): a picture freed from its page as the modern panel shows

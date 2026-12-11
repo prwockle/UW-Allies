@@ -81,6 +81,34 @@ public sealed class UWClassicHud
     private Texture2D mPrevHealthFlaskTex;
     private Texture2D mPrevManaFlaskTex;
 
+    // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
+    private readonly Image[] mWornImages = new Image[5];
+
+    private void fShowWorn()
+    {
+        UWInventory lOInventory = mOUi.mOInventory;
+        var lOWorn = UWCoop.CoopBodies.Worn(mOUi.mOUWData != null ? mOUi.mOUWData.Textures : null,
+            lOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)lOInventory.GetEquipped : null, UWPaperdollGeometry.Uw1);
+
+        for (int liAt = 0; liAt < mWornImages.Length; liAt++)
+        {
+            // An icon as the slots' (UWHudInventory): palette indices, coloured by the icon material.
+            Sprite lOSprite = liAt < lOWorn.Count ? UWIconCache.Sprite(lOWorn[liAt].Picture, mOUi.TextureFilterMode) : null;
+
+            mWornImages[liAt].enabled = lOSprite != null;
+
+            if (lOSprite == null)
+                continue;
+
+            RectTransform lORect = (RectTransform)mWornImages[liAt].transform;
+
+            UWIconPalette.Apply(mWornImages[liAt]);
+            mWornImages[liAt].sprite = lOSprite;
+            lORect.anchoredPosition = new Vector2(lOWorn[liAt].At.x, -lOWorn[liAt].At.y);
+            lORect.sizeDelta = lOWorn[liAt].At.size;
+        }
+    }
+
     private RectTransform fFrame()
     {
         return mOUi.mGameFrame;
@@ -123,6 +151,14 @@ public sealed class UWClassicHud
         mLegsImage = UWUiKit.CreateFrameImage(fFrame(), "Legs", legsArmorLeftOffset, -legsArmorTopOffset, 1f, 1f, Color.white);
         mChestImage = UWUiKit.CreateFrameImage(fFrame(), "Chest", chestArmorLeftOffset, -chestArmorTopOffset, 1f, 1f, Color.white);
         mBootsImage = UWUiKit.CreateFrameImage(fFrame(), "Boots", bootsArmorLeftOffset, -bootsArmorTopOffset, 1f, 1f, Color.white);
+
+        // Co-op: made at the body's place, so they turn with the inventory page (UWHudPanel).
+        for (int liAt = 0; liAt < mWornImages.Length; liAt++)
+        {
+            mWornImages[liAt] = UWUiKit.CreateFrameImage(fFrame(), "WornBeside" + liAt, charLeftOffset, -charTopOffset, 1f, 1f, Color.white);
+            mWornImages[liAt].enabled = false;
+        }
+
         mPowerGemImage = UWUiKit.CreateFrameImage(fFrame(), "PowerGem", powerGemLeft, -powerGemTop, 1f, 1f, Color.white);
         mHealthFlaskImage = UWUiKit.CreateFrameImage(fFrame(), "HealthFlask", healthFlaskLeft, -flaskTop, 1f, 1f, Color.white);
         mManaFlaskImage = UWUiKit.CreateFrameImage(fFrame(), "ManaFlask", manaFlaskLeft, -flaskTop, 1f, 1f, Color.white);
@@ -241,6 +277,7 @@ public sealed class UWClassicHud
         fUpdateSprite(mChestImage, lOCharacter.Paperdoll.ChestArmorTexture, ref mPrevChestTex);
         fUpdateSprite(mLegsImage, lOCharacter.Paperdoll.LegsArmorTexture, ref mPrevLegsTex);
         fUpdateSprite(mBootsImage, lOCharacter.Paperdoll.BootsTexture, ref mPrevBootsTex);
+        fShowWorn(); // Co-op
         fUpdateSprite(mPowerGemImage, lOCharacter.Weapon.PowerGemTeture, ref mPrevPowerGemTex);
         fUpdateSprite(mHealthFlaskImage, lOCharacter.Flasks.HealthFlaskTeture, ref mPrevHealthFlaskTex);
         fUpdateSprite(mManaFlaskImage, lOCharacter.Flasks.ManaFlaskTeture, ref mPrevManaFlaskTex);

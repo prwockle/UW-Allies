@@ -117,7 +117,8 @@ namespace UWCoop
     //   -coop-look SPEC            this player's look for the run instead of the saved one (nothing is saved): comma
     //                              separated - an object id (0x70), a part and its colour (top=200/0/0: the hue in degrees
     //                              or -, then saturation and brightness in the sliders' steps, -20 to 20; parts: skin,
-    //                              hair, armor, top, sleeves, legs, boots, trim) and a size (short, average, tall)
+    //                              hair, armor, top, sleeves, legs, boots, trim), a size (short, average, tall) and
+    //                              figurebody (the paperdoll shows the figure)
     //   -coop-lookmenu             8 s in the appearance screen opens, steps through its choices and is shot
     //                              (PATH_look.png next to -coop-shot), then closes
     //   -coop-sheet PATH           write a contact sheet of every creature's standing and walking pictures (+ PATH.txt)
@@ -479,6 +480,11 @@ namespace UWCoop
                 if (liSize >= 0)
                 {
                     lOLook.Size = (byte)liSize;
+                    lbAny = true;
+                }
+                else if (lsPart == "figurebody")
+                {
+                    lOLook.Body = CoopBodies.Figure; // the paperdoll shows the figure
                     lbAny = true;
                 }
                 else if (lsPart.StartsWith("0x") && ushort.TryParse(lsPart.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort luId))

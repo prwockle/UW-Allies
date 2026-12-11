@@ -2228,6 +2228,34 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         fUpdateStatistics();
     }
 
+    // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
+    private readonly Image[] mOWorn = new Image[5];
+
+    private void fShowWorn()
+    {
+        var lOWorn = UWCoop.CoopBodies.Worn(mOData.Textures, mOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)mOInventory.GetEquipped : null,
+            UWPaperdollGeometry.Uw2);
+
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            Sprite lOPicture = liAt < lOWorn.Count ? fCachedPicture(UWTexture.TextureTypes.OBJECTS, lOWorn[liAt].Id) : null;
+
+            if (mOWorn[liAt] == null)
+            {
+                if (lOPicture == null)
+                    continue;
+
+                mOWorn[liAt] = fImageIn(mOInventoryPage, "Worn" + liAt, 0f, 0f, 1f, 1f, null);
+            }
+
+            mOWorn[liAt].sprite = lOPicture;
+            mOWorn[liAt].enabled = lOPicture != null;
+
+            if (lOPicture != null)
+                UWUiKit.SetRect(mOWorn[liAt].rectTransform, lOWorn[liAt].At.x, -lOWorn[liAt].At.y, lOWorn[liAt].At.width, lOWorn[liAt].At.height);
+        }
+    }
+
     // Co-op: the body chosen in co-op the page was drawn with (UWCoop.CoopBodies.Version).
     private int miCoopBodies = -1;
 
@@ -2317,6 +2345,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             }
         }
 
+        fShowWorn(); // Co-op
+
         // The open bag: INV.GR 6 over the backpack's rows, the bag's open picture on display 20, the
         // arrows while there is more to show either way.
         UWObject lOOpen = mOInventory != null ? mOInventory.OpenContainer : null;
@@ -2347,6 +2377,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// holding it (FindInventoryHit), -1 for none.</summary>
     private static int fInventoryHit(int piX, int piY)
     {
+        // Co-op: a worn piece drawn beside a figure is its armour display's too (UWCoop.CoopBodies).
+        UWArmorItemMap.BodySlot? leWorn = UWCoop.CoopBodies.WornAt(piX + 0.5f, UWClassicLayout.Screen.Height - 0.5f - piY);
+
+        for (int liDisplay = 1; leWorn.HasValue && liDisplay < UWClassicLayoutUw2.Inventory.FirstItemDisplay; liDisplay++)
+        {
+            if (UWInventoryModel.FromSavegameSlot(UWClassicLayoutUw2.Inventory.DisplayToSlot[liDisplay]) == leWorn)
+                return liDisplay;
+        }
+
         for (int liAt = 0; liAt < UWClassicLayoutUw2.Inventory.HitLeft.Length; liAt++)
         {
             if (UWClassicLayoutUw2.Inventory.HitLeft[liAt] <= piX && UWClassicLayoutUw2.Inventory.HitRight[liAt] >= piX

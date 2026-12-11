@@ -3187,6 +3187,8 @@ namespace UWCoop
         // the world (the camera's height above the body's origin against the game's).
         private void fDwarfScenario()
         {
+            fWornStep();
+
             if (!mOOptions.Dwarf || mbDwarfEyeLogged || Time.unscaledTime - mOSession.InGameSince < 10f || !mOSession.HelloOk)
                 return;
 
@@ -3200,6 +3202,143 @@ namespace UWCoop
             Debug.Log("[Coop] scenario: dwarf: plays as " + mOSession.LocalLook.Describe() + "; eye raise " + UWCoopHooks.EyeRaise.ToString("F2")
                 + " on the game's view " + CoopEye.GameView.ToString("F2") + ", " + lsCamera + "; the paperdoll shows the figure " + CoopBodies.ShowsFigure);
             fNamedShot("paperdoll");
+            mfWornAt = Time.unscaledTime + 2f;
+        }
+
+        private float mfWornAt;
+        private int miWornStep;
+
+        // Then it puts on a piece for each place of the body and opens its paperdoll (the pieces beside the figure,
+        // CoopBodies.Worn): a shot "worn", then it takes the boots off by a click on their picture beside the feet.
+        private void fWornStep()
+        {
+            if (mfWornAt <= 0f || Time.unscaledTime < mfWornAt)
+                return;
+
+            UWLevelLoader lOLoader = mOSession.Loader;
+            UWInventoryModel lOInventory = CoopGame.WeaponHand(out UWArmorItemMap.BodySlot _);
+
+            if (lOLoader == null || lOInventory == null)
+                return;
+
+            switch (miWornStep++)
+            {
+                case 0:
+                    // Leather cap, chest, gloves, leggings, boots (OBJECTS.GR / COMOBJ numbers 0x20 on).
+                    fPutOn(lOLoader, lOInventory, 0x2C, UWArmorItemMap.BodySlot.Helmet);
+                    fPutOn(lOLoader, lOInventory, 0x20, UWArmorItemMap.BodySlot.Chest);
+                    fPutOn(lOLoader, lOInventory, 0x26, UWArmorItemMap.BodySlot.Gloves);
+                    fPutOn(lOLoader, lOInventory, 0x23, UWArmorItemMap.BodySlot.Legs);
+                    fPutOn(lOLoader, lOInventory, 0x29, UWArmorItemMap.BodySlot.Boots);
+                    // And what the slots on that side hold, for the pieces to keep clear of: a longsword, a ring, a shield.
+                    fPutOn(lOLoader, lOInventory, 0x05, UWArmorItemMap.BodySlot.RightHandSlot);
+                    fPutOn(lOLoader, lOInventory, 0x36, UWArmorItemMap.BodySlot.RightRing);
+                    fPutOn(lOLoader, lOInventory, 0x3C, UWArmorItemMap.BodySlot.RightOffHandSlot);
+
+                    if (UWModernPanel.Instance != null && UWModernUi.IsActive && !UWModernLayout.IsClassic)
+                        UWModernPanel.Instance.Open(UWModernPanel.TabEnum.Character);
+
+                    mfWornAt = Time.unscaledTime + 1.5f;
+                    break;
+                case 1:
+                    fNamedShot("worn");
+                    mfWornAt = Time.unscaledTime + 1f;
+                    break;
+                default:
+                    var lOWorn = CoopBodies.Worn(lOLoader.UWDataImporter.Textures, lOInventory.GetEquipped,
+                        CoopGame.IsUw2 ? UWPaperdollGeometry.Uw2 : UWPaperdollGeometry.Uw1);
+                    string lsWorn = "";
+
+                    foreach (CoopBodies.WornPiece lOPiece in lOWorn)
+                    {
+                        Vector2 lOMiddle = lOPiece.Hit.center;
+
+                        lsWorn += (lsWorn.Length > 0 ? ", " : "") + lOPiece.Slot + " at " + lOPiece.Hit.x.ToString("F1") + "," + lOPiece.Hit.y.ToString("F1")
+                            + " " + lOPiece.Hit.width + "x" + lOPiece.Hit.height + " (a click there: " + CoopBodies.WornAt(lOMiddle.x, lOMiddle.y) + ")";
+                    }
+
+                    Debug.Log("[Coop] scenario: dwarf: worn beside the figure: " + lOWorn.Count + " pieces: " + lsWorn);
+                    Debug.Log("[Coop] scenario: dwarf: a click on each drawn piece takes: " + fWornClicks());
+                    mfWornAt = 0f;
+                    break;
+            }
+        }
+
+        // What the paperdoll on the screen takes a click on the middle of each drawn piece for (the pages' own lookups).
+        private static string fWornClicks()
+        {
+            const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            string lsTaken = "";
+
+            void fAsk(string psPage, object pOPage, string psImages, System.Func<Vector2, string> pFTaken)
+            {
+                if (pOPage == null || !(pOPage.GetType().GetField(psImages, Hidden)?.GetValue(pOPage) is UnityEngine.UI.Graphic[] lOImages))
+                    return;
+
+                string lsPage = "";
+                Vector3[] lOCorners = new Vector3[4];
+
+                foreach (UnityEngine.UI.Graphic lOImage in lOImages)
+                {
+                    if (lOImage == null || !lOImage.isActiveAndEnabled)
+                        continue;
+
+                    lOImage.rectTransform.GetWorldCorners(lOCorners);
+
+                    Canvas lOCanvas = lOImage.canvas;
+                    Vector2 lOMiddle = RectTransformUtility.WorldToScreenPoint(
+                        lOCanvas == null || lOCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : lOCanvas.worldCamera,
+                        (lOCorners[0] + lOCorners[2]) * 0.5f);
+
+                    lsPage += (lsPage.Length > 0 ? " " : "") + pFTaken(lOMiddle);
+                }
+
+                if (lsPage.Length > 0)
+                    lsTaken += (lsTaken.Length > 0 ? "; " : "") + psPage + ": " + lsPage;
+            }
+
+            fAsk("panel", UWModernPanel.Instance, "mOWorn", lOAt => UWModernPanel.Instance.TryGetEquipSlotAt(lOAt, out UWArmorItemMap.BodySlot leSlot) ? leSlot.ToString() : "nothing");
+            fAsk("original page", UWModernInventoryPage.Instance, "mOWorn",
+                lOAt => UWModernInventoryPage.Instance.TryGetEquipSlotAt(lOAt, out UWArmorItemMap.BodySlot leSlot) ? leSlot.ToString() : "nothing");
+
+            if (CoopGame.IsUw2)
+            {
+                UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+                fAsk("second game's page", lOScreen, "mOWorn", lOAt =>
+                {
+                    if (!lOScreen.TryGetOriginalPoint(lOAt, out float lfColumn, out float lfRow))
+                        return "nothing";
+
+                    object lOHit = typeof(UWGameScreenUw2).GetMethod("fInventoryHit", BindingFlags.Static | BindingFlags.NonPublic)
+                        ?.Invoke(null, new object[] { Mathf.FloorToInt(lfColumn), (int)UWUiFit.FrameHeight - 1 - Mathf.FloorToInt(lfRow) });
+
+                    return lOHit is int liHit && liHit > 0 ? UWInventoryModel.FromSavegameSlot(UWClassicLayoutUw2.Inventory.DisplayToSlot[liHit]).ToString() : "nothing";
+                });
+            }
+            else if (UWScene.GameUi != null)
+            {
+                fAsk("first game's frame", UWScene.GameUi.Classic, "mWornImages",
+                    lOAt => UWScene.GameUi.Classic.Inventory.GetArmorHitZoneUnderMouse(lOAt)?.ToString() ?? "nothing");
+            }
+
+            return lsTaken.Length > 0 ? lsTaken : "no page shows them";
+        }
+
+        private static void fPutOn(UWLevelLoader pOLoader, UWInventoryModel pOInventory, int piId, UWArmorItemMap.BodySlot peSlot)
+        {
+            UWObject lOThing = UWObjectFactory.Create(piId, pOLoader.UWDataImporter);
+
+            if (lOThing == null)
+                return;
+
+            lOThing.WasSpawned = true;
+            lOThing.SlotIndex = pOLoader.CurrentLevel.TakeStaticSlot();
+            lOThing.Link = 0;
+
+            bool lbOn = pOInventory.TryEquip(lOThing, peSlot, out UWObject _);
+
+            Debug.Log("[Coop] scenario: dwarf: puts on 0x" + piId.ToString("X2") + " " + peSlot + ": " + lbOn);
         }
 
         // A Trilkhai was asked for a class or a skill.

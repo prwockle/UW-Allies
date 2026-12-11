@@ -139,6 +139,14 @@ public class UWModernInventoryPage : IUWModernPart
             UWIconPalette.Apply(mOIcons[liAt]);
         }
 
+        // Co-op
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            mOWorn[liAt] = UWUiKit.CreateRawImage(pORoot, "Worn beside " + liAt);
+            UWIconPalette.Apply(mOWorn[liAt]);
+            mOWorn[liAt].enabled = false;
+        }
+
         mOContainerBack = UWUiKit.CreateRawImage(pORoot, "Container back");
         UWPixelArtUI.Apply(mOContainerBack);
 
@@ -233,6 +241,8 @@ public class UWModernInventoryPage : IUWModernPart
 
         UWInventoryModel lOInventory = UWModernUi.Inventory;
 
+        fPlaceWorn(lOInventory); // Co-op
+
         mOView.Refresh(lOInventory != null ? lOInventory : null, UWModernUi.Data, UWModernUi.Session.Character.MaxLoad);
 
         for (int liSlot = 0; liSlot < lOAt.IconSlots.Length; liSlot++)
@@ -258,6 +268,32 @@ public class UWModernInventoryPage : IUWModernPart
         }
 
         fPlaceWeight(lOInventory);
+    }
+
+    // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
+    private readonly RawImage[] mOWorn = new RawImage[5];
+
+    private void fPlaceWorn(UWInventoryModel pOInventory)
+    {
+        var lOWorn = UWCoop.CoopBodies.Worn(UWModernUi.Data.Textures,
+            pOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)pOInventory.GetEquipped : null, mOGeometry);
+        float lfAspect = miScale * UWModernHudArt.PixelAspectX;
+
+        for (int liAt = 0; liAt < mOWorn.Length; liAt++)
+        {
+            Texture2D lOTexture = liAt < lOWorn.Count ? UWIconCache.Texture(lOWorn[liAt].Picture, UWModernUi.Filter) : null;
+
+            mOWorn[liAt].enabled = lOTexture != null;
+
+            if (lOTexture == null)
+                continue;
+
+            Rect lOOn = lOWorn[liAt].At;
+
+            mOWorn[liAt].texture = lOTexture;
+            UWUiKit.SetRect(mOWorn[liAt].rectTransform, ScreenRect.x + ((lOOn.x - PageX) * lfAspect), ScreenRect.yMax - ((lOOn.yMax - PageY) * miScale),
+                lOOn.width * lfAspect, lOOn.height * miScale);
+        }
     }
 
     /// <summary>A piece of armour's place (UWPaperdollGeometry.Helmet to Boots) on the game's screen.</summary>
@@ -318,6 +354,9 @@ public class UWModernInventoryPage : IUWModernPart
         mOCanvas.enabled = false;
 
         foreach (RawImage lOImage in mOArmour)
+            lOImage.enabled = false;
+
+        foreach (RawImage lOImage in mOWorn) // Co-op
             lOImage.enabled = false;
 
         foreach (RawImage lOImage in mOIcons)
@@ -471,6 +510,16 @@ public class UWModernInventoryPage : IUWModernPart
         int liRow = PageY + Mathf.FloorToInt((ScreenRect.yMax - pOPointer.y) / miScale);
 
         peSpot = mOGeometry.SpotAt(liX, liRow);
+
+        // Co-op: a worn piece drawn beside a figure is its place's too.
+        UWArmorItemMap.BodySlot? leWorn = UWCoop.CoopBodies.WornAt(PageX + ((pOPointer.x - ScreenRect.x) / (miScale * UWModernHudArt.PixelAspectX)),
+            PageY + ((ScreenRect.yMax - pOPointer.y) / miScale));
+
+        for (UWClickRules.InventorySpot leBody = UWClickRules.InventorySpot.Helmet; leWorn.HasValue && leBody <= UWClickRules.InventorySpot.RingRight; leBody++)
+        {
+            if (UWClickRules.BodySlotOf(leBody) == leWorn)
+                peSpot = leBody;
+        }
 
         return peSpot != UWClickRules.InventorySpot.None;
     }
