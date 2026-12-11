@@ -1073,6 +1073,14 @@ namespace UWCoop
 
             float lfScaleX = lfScale * lfAcross;
             float lfScaleY = lfScale * lfUp;
+
+            // The usual size at whole screen pixels per picture pixel; Short and Tall at their true fraction, to be seen.
+            if (CoopLook.SizeFactor(mOLook.Size) == 1f)
+            {
+                lfScaleX = fWholePixels(lfScaleX);
+                lfScaleY = fWholePixels(lfScaleY);
+            }
+
             RectTransform lORect = (RectTransform)mOFigure.transform;
             float lfFloor = lOAt.BoxTop + lOAt.BoxHeight - 4;
             float lfMiddle = lOAt.BoxLeft + (lOAt.BoxWidth / 2f);
@@ -1085,6 +1093,12 @@ namespace UWCoop
                 Mathf.Max(lOAt.BoxLeft + 2, lOAt.BoxLeft + lOAt.BoxWidth - 2 - (lOSize.x * lfScaleX)));
             lORect.anchoredPosition = new Vector2(Mathf.Round(lfLeft), -Mathf.Round(lfFloor - (lOHotspot.y * lfScaleY)));
             mOFigure.enabled = true;
+        }
+
+        // Canvas units per picture pixel that come to a whole number of screen pixels on the classic screen.
+        private static float fWholePixels(float pfUnits)
+        {
+            return Mathf.Max(1f, Mathf.Floor((pfUnits * UWUiFit.Scale) + 0.5f)) / UWUiFit.Scale;
         }
 
         // The pictures the preview shows from one side: walking, standing where a figure has no walk.

@@ -445,20 +445,25 @@ icon, `UW Allies.lnk`, in the UWCoop folder) and starts the built player from `b
 `build\play\client`, as `play_coop.ps1` does. Its choices are kept in `launcher.json` beside it. For unattended checks:
 `--shot FILE`, `--dry FILE` (the command it would run), `--go FILE` with `--play DIR` and `--extra "ARGS"`.
 
-## The release's name and its letters
+## The release's name and its pixels
 
 - Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
   game's fonts (`CoopTitle`, which also names the player's window "UW Allies"). The program, its folders and its settings
   keep their old names.
-- Every letter's pixels are one size. The modern interface and the port's windows draw the game's font with square pixels:
-  upstream squeezed it to 5:6, which left strokes 1 and 2 (or 2 and 3) screen pixels wide by turns. On a canvas scaled by a
-  fraction (the port's windows at a window height other than 720) `UWFontPixels` draws them at the whole number below.
-- The wider letters are fitted into the modern interface: panel tabs as wide as their word, "Strength", "Dexterity",
-  "Intelligence" and "Experience" cut to three letters, the skill list a little into the side margins, "35/35" without
-  spaces, and a bag's load written tighter beside its name.
-- The classic 320x200 screens (title, character creation, the classic interface) are as upstream, which always shows
-  them 4:3: at 960x720 a pixel is 3 screen pixels wide and 3 or 4 high by turns (3.6). Only a window 1200 pixels high
-  gives them even pixels (5x6). Item pictures and panel art of the modern interface are still squeezed to 5:6 too.
+- **Every pixel of a picture or a letter is one size.** Pixels are square (upstream showed them as DOS did, squeezed to
+  5:6, which made strokes 1 and 2, or 2 and 3, screen pixels wide by turns) and every scale is a whole number:
+  - The classic 320x200 screens are fitted at the largest whole number (`UWUiFit`), with black bars round them: 3 at
+    960x720 (bars above and below), 5 at 1920x1080 (bars all round). So is the 3D view at the original's resolution.
+  - The modern interface's scale is rounded down to a whole number (`UWModernUi.PixelScale`; 2 at 960x720, 4 at 1080p);
+    the menu's size steps go from one whole number to the next, and so do a part's own size and the weapon.
+  - The 3D world itself keeps its proportions; it is not stretched to go with the square 2D pixels.
+  - On the canvases of the port's windows, scaled by a fraction at a window height other than 720, `UWFontPixels` draws
+    the letters at the whole number below.
+- Fitted to this: at scale 2 the character panel is wider with higher rows (its letters are as large as its art there),
+  tabs are as wide as their word, a stat's name too long for its column is cut to three letters, "35/35" goes without
+  spaces and a bag's load is written tighter beside its name. The second game's conversation heads show at full size, the
+  party panel's faces and the Looks preview's figure at whole pixels (a Short or Tall preview keeps its true fraction).
+- Still by a fraction: the world's sprites and textures (by their distance), and the port's own settings windows.
 
 ## Roadmap
 

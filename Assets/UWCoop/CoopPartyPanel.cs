@@ -200,6 +200,30 @@ namespace UWCoop
             return Moved ? 0 : Mathf.CeilToInt(PanelHeight * Scale);
         }
 
+        // The face at whole screen pixels per picture pixel, in the middle of its square: shrunk or stretched to the square
+        // its pixels came out uneven, so a picture a little over is cut at the edges instead (the second game's larger
+        // heads: the face itself).
+        private void fPlaceFace(RawImage pOImage, Texture2D pOFace, int piLeft, int piTop)
+        {
+            CoopHud.Place(pOImage, piLeft, piTop, FaceSize, FaceSize);
+
+            if (pOFace == null)
+                return;
+
+            float lfScreen = Mathf.Max(0.01f, UWUiFit.Scale * (Scale > 0f ? Scale : 1f));
+            float lfRoom = FaceSize * lfScreen;
+            int liEach = Mathf.Max(1, Mathf.FloorToInt((lfRoom / pOFace.width) + 0.5f));
+            int liAcross = Mathf.Min(pOFace.width, Mathf.FloorToInt((lfRoom + 0.001f) / liEach));
+            int liUp = Mathf.Min(pOFace.height, Mathf.FloorToInt((lfRoom + 0.001f) / liEach));
+            RectTransform lORect = (RectTransform)pOImage.transform;
+
+            pOImage.uvRect = new Rect((pOFace.width - liAcross) / 2 / (float)pOFace.width, (pOFace.height - liUp) / 2 / (float)pOFace.height,
+                liAcross / (float)pOFace.width, liUp / (float)pOFace.height);
+            lORect.sizeDelta = new Vector2(liAcross * liEach, liUp * liEach) / lfScreen;
+            lORect.anchoredPosition = new Vector2(piLeft + (Mathf.Floor((lfRoom - (liAcross * liEach)) * 0.5f) / lfScreen),
+                -(piTop + (Mathf.Floor((lfRoom - (liUp * liEach)) * 0.5f) / lfScreen)));
+        }
+
         // The panel's place: top left in the view, or where the layout editor put it (the modern interface; Classic Wide
         // keeps it at the frame's pixels). UWModernLayout works in screen pixels from the bottom left, the panel in the
         // classic screen's: the frame's corners on the screen convert between them.
@@ -301,7 +325,7 @@ namespace UWCoop
                 ?? fFace(pOData, CoopPortraits.SetPlayer, lOPose.Portrait);
 
             pOBox.Face.texture = lOFace;
-            CoopHud.Place(pOBox.Face, piLeft, piTop, FaceSize, FaceSize);
+            fPlaceFace(pOBox.Face, lOFace, piLeft, piTop);
             pOBox.Face.enabled = lOFace != null;
 
             if (!pOMember.Here)

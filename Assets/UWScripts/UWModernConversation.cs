@@ -206,7 +206,12 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     /// <summary>The rows more than the first game's two: the trade area and the top grow by them.</summary>
     private int fExtraRows => (miSlots / SlotColumns) - (UWConversationTrade.SlotCount / SlotColumns);
 
-    private int fTopHeight => TopHeight + (fExtraRows * SlotPitch);
+    // Co-op: and the second game's heads at their full size - shrunk to the room, their pixels came out uneven.
+    private int fTopHeight => TopHeight + (fExtraRows * SlotPitch) + (fExtraRows > 0 ? HeadRise : 0);
+
+    private const int HeadRise = 15; // Co-op: for heads of 64 x 70
+
+    private const int HeadWiden = 28; // Co-op:
 
     private int fTradeHeight => TradeHeight + (fExtraRows * SlotPitch);
 
@@ -642,7 +647,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         fShowModernParts(true);
 
         float lfAvailable = lfRight - (Margin * UWModernUi.PixelScale) - lfLeft;
-        int liWidth = Mathf.Clamp(Mathf.FloorToInt(lfAvailable / lfScale), MinWidth, MaxWidth);
+        int liWidth = Mathf.Clamp(Mathf.FloorToInt(lfAvailable / lfScale), MinWidth, MaxWidth + (fExtraRows > 0 ? HeadWiden : 0)); // Co-op:
         float lfX = Mathf.Round(lfLeft + Mathf.Max(0f, (lfAvailable - (liWidth * lfScale)) * 0.5f));
 
         // Its own place (UWModernLayout): the block from the top margin to the bottom one.
@@ -718,9 +723,20 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
             int liInner = lOPortrait != null ? lOPortrait.width : 34;
             int liInnerHigh = lOPortrait != null ? lOPortrait.height : 34;
 
-            // The second game's heads are larger: they fit the room between the edge and the trade area.
-            float lfFit = fExtraRows > 0 ? Mathf.Min(1f, (fTradeLeft(piWidth) - 8f - (2 * FramePad)) / (liInner * UWModernHudArt.PixelAspectX),
-                (fTopHeight - 14f - (2 * FramePad)) / liInnerHigh) : 1f;
+            // The second game's heads are larger. Co-op: at their full size, their edges cut where the room between the
+            // edge and the trade area is short all the same (shrunk, their pixels came out uneven).
+            if (fExtraRows > 0)
+            {
+                liInner = Mathf.Min(liInner, fTradeLeft(piWidth) - 8 - (2 * FramePad));
+                liInnerHigh = Mathf.Min(liInnerHigh, fTopHeight - 14 - (2 * FramePad));
+            }
+
+            float lfFit = 1f;
+
+            mOPortraits[liSide].uvRect = lOPortrait == null ? new Rect(0f, 0f, 1f, 1f)
+                : new Rect((lOPortrait.width - liInner) / 2 / (float)lOPortrait.width, (lOPortrait.height - liInnerHigh) / 2 / (float)lOPortrait.height,
+                    liInner / (float)lOPortrait.width, liInnerHigh / (float)lOPortrait.height);
+
             int liFrame = Mathf.RoundToInt(liInner * lfFit * UWModernHudArt.PixelAspectX) + (2 * FramePad);
             int liFrameHigh = Mathf.RoundToInt(liInnerHigh * lfFit) + (2 * FramePad);
             int liFrameX = liSide == 0 ? 6 : piWidth - 6 - liFrame;
@@ -733,7 +749,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
             if (lOPortrait != null)
                 fPlace(mOPortraits[liSide].rectTransform, pfX + ((liFrameX + FramePad) * pfScale), pfTop + ((12 + FramePad) * pfScale),
-                    lOPortrait.width * lfFit * UWModernHudArt.PixelAspectX, lOPortrait.height * lfFit, pfScale);
+                    liInner * lfFit * UWModernHudArt.PixelAspectX, liInnerHigh * lfFit, pfScale);
 
             fLayoutName(mONames[liSide], lsNames[liSide], liSide, pfX, pfTop, piWidth, liFrameX + (liFrame * 0.5f), pfScale);
         }

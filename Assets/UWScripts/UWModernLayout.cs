@@ -259,7 +259,10 @@ public static class UWModernLayout
         if (IsClassic)
             return UWModernClassicFrame.RowScale / Mathf.Max(0.01f, UWModernUi.PixelScale);
 
-        return Percent(peElement) / 100f;
+        // Co-op: an element's own size lands on a whole number of screen pixels too.
+        float lfBase = Mathf.Max(0.01f, UWModernUi.PixelScale);
+
+        return Mathf.Max(1f, Mathf.Floor((lfBase * Percent(peElement) / 100f) + 0.5f)) / lfBase;
     }
 
     public static bool IsPlaced(ElementEnum peElement)

@@ -34,7 +34,7 @@ public static class UWHelpLayout
     private const float FrameWidth = UWDataImport.UWData.UWClassicLayout.Screen.Width;
 
     /// <summary>The 4:3 pixel width - UWClassicScreen.VgaPixelAspectCorrection.</summary>
-    private const float FourByThreeFactor = UWDataImport.UWData.UWClassicLayout.Screen.PixelAspect;
+    private const float FourByThreeFactor = 1f; // Co-op: no squeeze, with the help open either
 
     /// <summary>Whether the help is (being) opened.</summary>
     public static bool IsOpen { get; private set; }

@@ -36,8 +36,20 @@ public static class UWUiFit
             if (Screen.height <= 0)
                 return 1f;
 
-            return IsNarrow ? Screen.width / FrameWidth : Screen.height / FrameHeight;
+            return ScaleFor(FrameWidth);
         }
+    }
+
+    /// <summary>Co-op: the fit of a frame this many canvas units wide, rounded DOWN to a whole number of screen
+    /// pixels per original pixel - a fraction drew one stroke 3 pixels wide and the next 4. Black bars take the rest.</summary>
+    public static float ScaleFor(float pfFrameWidth)
+    {
+        if (Screen.height <= 0)
+            return 1f;
+
+        float lfFit = Mathf.Min(Screen.width / pfFrameWidth, Screen.height / FrameHeight);
+
+        return lfFit >= 1f ? Mathf.Floor(lfFit + 0.001f) : lfFit;
     }
 
     /// <summary>The canvas' size in its units, straight from the window - the same as the
@@ -58,8 +70,9 @@ public static class UWUiFit
         if (pOScaler == null)
             return;
 
-        pOScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        // Co-op: the scale set outright, so it is the whole number (ScaleWithScreenSize fills the height).
+        pOScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         pOScaler.referenceResolution = new Vector2(FrameWidth, FrameHeight);
-        pOScaler.matchWidthOrHeight = IsNarrow ? 0f : 1f;
+        pOScaler.scaleFactor = Scale;
     }
 }

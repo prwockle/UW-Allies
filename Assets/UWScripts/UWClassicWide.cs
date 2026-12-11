@@ -162,7 +162,7 @@ public static class UWClassicWide
             return;
         }
 
-        float lfCanvasWidth = Screen.width / (Screen.height / UWUiFit.FrameHeight);
+        float lfCanvasWidth = Screen.width / UWUiFit.ScaleFor(UWUiFit.FrameWidthUnits); // Co-op: the whole-number fit
         int liFull = fColumnsFor(lfCanvasWidth);
 
         if (UWHelpLayout.IsOpen || UWHelpLayout.Blend > 0f)
@@ -174,7 +174,7 @@ public static class UWClassicWide
     /// <summary>The columns beyond 320 a frame of this width (canvas units) has at 4:3.</summary>
     private static int fColumnsFor(float pfWidth)
     {
-        return Mathf.Max(0, Mathf.FloorToInt(pfWidth / UWClassicScreen.VgaPixelAspectCorrection) - (int)UWUiFit.FrameWidthUnits);
+        return Mathf.Max(0, Mathf.FloorToInt(pfWidth) /* Co-op: square */ - (int)UWUiFit.FrameWidthUnits);
     }
 
     /// <summary>

@@ -77,7 +77,7 @@ namespace UWCoop
 
             // In the middle of the view, a game pixel as large as the original's on this screen.
             Rect lOView = lOCamera.pixelRect;
-            float lfPixel = Mathf.Max(1f, Mathf.Round(Screen.height / 200f));
+            float lfPixel = Mathf.Max(1f, UWUiFit.Scale);
             RectTransform lORect = mOImage.rectTransform;
 
             lORect.sizeDelta = new Vector2(Width * lfPixel, Height * lfPixel);

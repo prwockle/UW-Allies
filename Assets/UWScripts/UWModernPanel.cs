@@ -65,19 +65,27 @@ public class UWModernPanel : UWModernDockedPanel
     protected override bool IsPinned => Pinned;
 
     /// <summary>The layout in original pixels (the docked panel's measures are UWModernDockedPanel's).</summary>
-    private const int CharacterWidth = 96;
+    // Co-op: at 2 screen pixels per original pixel the panel's letters (2 each) are as large as its art, and the
+    // page needs wider and higher rows. At larger scales as upstream had it.
+    private static bool fRoomy => UWModernUi.PixelScale * UWModernLayout.Scale(UWModernLayout.ElementEnum.CharacterPanel) < 2.5f;
+
+    private static int CharacterWidth => fRoomy ? 112 : 96;
 
     private const int BottomMargin = 4;
 
     /// <summary>The minimap in the pinned panel's head: square, as wide as the panel's inside,
     /// and the name two rows below it.</summary>
-    private const int HeadSize = CharacterWidth - UWModernHudArt.LeatherLeft - UWModernHudArt.LeatherRight;
+    private static int HeadSize => CharacterWidth - UWModernHudArt.LeatherLeft - UWModernHudArt.LeatherRight;
 
-    private const int HeadRows = UWModernHudArt.LeatherTop + HeadSize + 2 - NameTop;
+    private static int HeadRows => UWModernHudArt.LeatherTop + HeadSize + 2 - NameTop;
 
     /// <summary>The Character tab below the page, as fLayoutCharacter lays it out: a gap and a
     /// rule, the two rows of attributes, a rule and the skills' heading.</summary>
-    private const int BelowPageRows = 3 + 3 + 26 + 3 + 8;
+    private static int StatPitch => fRoomy ? 15 : 12; // Co-op: and the two below
+
+    private static int SkillHeadRows => fRoomy ? 9 : 8;
+
+    private static int BelowPageRows => 3 + 3 + ((2 * StatPitch) + 2) + 3 + SkillHeadRows;
 
     private const int NameTop = 4;
 
@@ -85,7 +93,7 @@ public class UWModernPanel : UWModernDockedPanel
 
     private const int SkillRows = 10;
 
-    private const float SkillRowHeight = 6f;
+    private static float SkillRowHeight => fRoomy ? 7f : 6f; // Co-op:
 
     /// <summary>
     /// THE PAGE'S MEASURES ARE THE RUNNING GAME'S (UWPaperdollGeometry, UW2 plan part U4b step 2, 2026-11-23):
@@ -1003,21 +1011,22 @@ public class UWModernPanel : UWModernDockedPanel
         for (int liStat = 0; liStat < mOStatLabels.Length; liStat++)
         {
             float lfStatX = lfX + ((liStat % 3) * lfColumn);
-            float lfStatY = lfY - ((liStat / 3) * 12 * liScale);
+            float lfStatY = lfY - ((liStat / 3) * StatPitch * liScale);
+            int liLabelRows = fRoomy ? 7 : 5; // Co-op: with the two heights below
 
             // The label read on every pass as the values are (a language switched in the game shows at
             // once, translation step 3R; Text keeps an unchanged string as it is).
             mOStatLabels[liStat].text = UWCharacterSheet.ValueLabel(liStat);
             mOStatLabels[liStat].fontSize = liSmall;
             fCutToColumn(mOStatLabels[liStat], lfColumn - liScale); // Co-op:
-            UWUiKit.SetRect(mOStatLabels[liStat].rectTransform, lfStatX, lfStatY - (5 * liScale), lfColumn, 5 * liScale);
+            UWUiKit.SetRect(mOStatLabels[liStat].rectTransform, lfStatX, lfStatY - (liLabelRows * liScale), lfColumn, liLabelRows * liScale);
 
             mOStatValues[liStat].text = lOSheet.Value(liStat).Replace(" / ", "/"); // Co-op: as at the flasks; spaced, "35 / 35" ran into its neighbour
             mOStatValues[liStat].fontSize = liFont;
-            UWUiKit.SetRect(mOStatValues[liStat].rectTransform, lfStatX, lfStatY - (11 * liScale), lfColumn, 6 * liScale);
+            UWUiKit.SetRect(mOStatValues[liStat].rectTransform, lfStatX, lfStatY - ((StatPitch - 1) * liScale), lfColumn, (StatPitch - 1 - liLabelRows) * liScale);
         }
 
-        lfY -= 26 * liScale;
+        lfY -= ((2 * StatPitch) + 2) * liScale;
         fSetRule(mORules[1], lfX, lfY, lfInner);
         lfY -= 3 * liScale;
 
@@ -1030,7 +1039,7 @@ public class UWModernPanel : UWModernDockedPanel
         mOSkillPoints.fontSize = liSmall;
         UWUiKit.SetRect(mOSkillPoints.rectTransform, lfX, lfY - (7 * liScale), lfInner, 7 * liScale);
 
-        lfY -= 8 * liScale;
+        lfY -= SkillHeadRows * liScale;
 
         // Attack and Defense first, then the eighteen skills - the order of the classic list. The names are written once
         // per language, the values every time.
@@ -1038,7 +1047,7 @@ public class UWModernPanel : UWModernDockedPanel
         // is wider with square pixels ("Barehand 11").
         float lfSkillLeft = lfX - (1.5f * liScale);
         float lfSkillRight = lfX + lfInner + (2.5f * liScale);
-        float lfSkillColumn = 44f * liScale;
+        float lfSkillColumn = (lfSkillRight - lfSkillLeft - (3f * liScale)) * 0.5f + (0.5f * liScale);
         float lfSkillSecond = lfSkillColumn + (3f * liScale);
         bool lbNewLanguage = miSkillNamesLanguage != UWText.LanguageVersion;
 

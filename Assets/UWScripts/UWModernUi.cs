@@ -101,11 +101,12 @@ public static class UWModernUi
     /// <summary>
     /// THE MODERN UI'S SCALE - screen pixels per original pixel, for the HUD, the bags, the
     /// character panel, the minimap and the action bar alike: the automatic one times the
-    /// player's choice in the game menu (UWUserSettings.ModernUiPercent, 50 to 200 %). FREE, not
-    /// only whole numbers: the pictures go through the pixel-art shaders (UWPixelArtUI,
-    /// UWIconPalette.ApplySmooth), which keep every texel a hard square at any scale.
+    /// player's choice in the game menu (UWUserSettings.ModernUiPercent, 50 to 200 %). Co-op: upstream
+    /// let it be any fraction; the pixels of one picture then differed in size.
     /// </summary>
-    public static float PixelScale => AutoPixelScale * (UiPercent / 100f);
+    // Co-op: whole numbers only - the automatic one rounded down (the bottom row must fit), the player's percent
+    // then rounded to the nearest.
+    public static float PixelScale => Mathf.Max(1f, Mathf.Floor((Mathf.Floor(AutoPixelScale + 0.001f) * UiPercent / 100f) + 0.5f));
 
     /// <summary>The chosen size, 100 when none was chosen.</summary>
     public static int UiPercent

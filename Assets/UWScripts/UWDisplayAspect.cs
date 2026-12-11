@@ -14,6 +14,6 @@ public static class UWDisplayAspect
 {
     public static bool Enabled
     {
-        get { return true; }
+        get { return false; } // Co-op: every pixel one size - square and whole (UWUiFit)
     }
 }

@@ -190,7 +190,8 @@ public static class UWModernHudArt
     /// proportion without changing any part's height (per user: "the same result if we make it 20 %
     /// narrower"). Leather, frames and generated backs are not affected.
     /// </summary>
-    public const float PixelAspectX = 1f / 1.2f;
+    // Co-op: 1. Narrowed to 5:6 the pictures' pixels came out 1 and 2, or 2 and 3, screen pixels wide by turns.
+    public const float PixelAspectX = 1f;
 
     /// <summary>A part's generated back (UWBackdropArt, UWModernBacks).</summary>
     public static Texture2D BuildBackdrop(UWTextures pOTextures, int piWidth, int piHeight, UWModernBacks.Back pOBack, FilterMode peFilter,

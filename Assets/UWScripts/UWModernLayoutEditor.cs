@@ -1169,7 +1169,21 @@ public partial class UWModernLayoutEditor : MonoBehaviour
 
         return fStepper(UWDataImport.UWData.UWUserSettingsTable.ModernUiPercent, liUiPercent,
             liUiPercent > UWModernUi.MinUiPercent, liUiPercent < UWModernUi.MaxUiPercent,
-            liAt => UWModernUi.SetUiPercent(liUiPercent + (liAt == 0 ? -UWModernUi.UiPercentStep : UWModernUi.UiPercentStep)));
+            liAt =>
+            {
+                // Co-op: sizes go in whole steps of a pixel - on past the percents that change nothing.
+                int liStep = liAt == 0 ? -UWModernUi.UiPercentStep : UWModernUi.UiPercentStep;
+                float lfWas = UWModernUi.PixelScale;
+                int liPercent = liUiPercent;
+
+                do
+                {
+                    liPercent += liStep;
+                    UWModernUi.SetUiPercent(liPercent);
+                }
+                while (Mathf.Approximately(UWModernUi.PixelScale, lfWas) && liPercent > UWModernUi.MinUiPercent
+                    && liPercent < UWModernUi.MaxUiPercent);
+            });
     }
 
     /// <summary>
