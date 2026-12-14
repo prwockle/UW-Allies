@@ -373,7 +373,10 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// body the site holds (the core's behind its UWDamageable).</summary>
     public static UWDamageTarget TargetOf(UWDamageable pOBody)
     {
-        return UWDamageTarget.ObjectOf(null, pOBody != null ? (object)pOBody.Body : NoBody);
+        // Co-op: which thing it is, so that a client's blow can name it to the host (CoopSession.RedirectObjectDamage).
+        UWEntityInfo lOEntity = pOBody != null ? pOBody.GetComponentInChildren<UWEntityInfo>() : null;
+
+        return UWDamageTarget.ObjectOf(lOEntity != null ? lOEntity.ObjectData : null, pOBody != null ? (object)pOBody.Body : NoBody);
     }
 
     /// <summary>
@@ -432,6 +435,10 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         {
             // Co-op: a client's blows on the host's creatures go to the host.
             if (pOTarget.Kind == UWDamageTargetKind.Creature && UWCoop.CoopSession.RedirectDamage(pOTarget.Index, piDamage, piDamageType, piAttacker))
+                return;
+
+            // Co-op: and on the things of the host's world (doors, barrels).
+            if (pOTarget.Kind == UWDamageTargetKind.Object && UWCoop.CoopSession.RedirectObjectDamage(pOTarget.Object, piDamage, piDamageType, piAttacker))
                 return;
 
             UWBody lOBody = fBodyOf(pOTarget);

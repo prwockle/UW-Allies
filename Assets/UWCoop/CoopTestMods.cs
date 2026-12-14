@@ -186,10 +186,131 @@ namespace UWCoop
                 mbArrowsLogged = true;
                 Debug.Log("[Coop] scenario: arrows: fired " + miArrowsFired + ", impacts " + UWArrowRecovery.Impacts + ", worn out " + UWArrowRecovery.Destroying + ", spared " + UWArrowRecovery.Spared + ", broke " + UWArrowRecovery.Broken
                     + ", the mod is on " + UWArrowRecovery.Enabled);
+
+                foreach (string lsLine in mOSession.World.Dump(pOLoader))
+                    Debug.Log("[Dump] " + lsLine);
             }
         }
 
         private bool ArrowsShotReady => mbArrowsLogged;
+
+        // ------------------------------------------------------------------ many like things put down at once (CoopWorld)
+
+        private int miDropsPut;
+        private float mfDropsSince = -1f;
+        private bool mbDropsStarted;
+        private int miDropsX;
+        private int miDropsY;
+        private bool mbDropsLogged;
+        private bool mbDropsStruck;
+        private UWObject mODropsDoor;
+        private int miDropsDoorNumber = -1;
+        private int miDropsDoorQuality;
+
+        // -coop-drops: from 10 s in both players put 40 pieces of the same debris down on the client's starting square, one a
+        // frame (as a volley of breaking arrows does); 25 s in each counts them there - all 80 must be on both (the square has
+        // none at first). The client also strikes a door once (the wooden one with the lowest number) - it must be worn alike on
+        // both.
+        private void fDropsScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Drops || mbDropsLogged)
+                return;
+
+            if (mfDropsSince < 0f)
+                mfDropsSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfDropsSince;
+            int liKind = UWObjectDamageRules.FirstDebrisObjectId;
+
+            if (!mbDropsStarted && lfSince > 9f)
+            {
+                Vector3 lOAt = UWScene.Player.transform.position;
+                UWTilePos lOTile = UWTileQueries.WorldToTile(lOAt.x, lOAt.z);
+
+                miDropsX = lOTile.X;
+                miDropsY = lOTile.Y;
+                mbDropsStarted = true;
+                fPickDoor(pOLoader);
+                Debug.Log("[Coop] scenario: drops: onto square (" + miDropsX + "," + miDropsY + ")");
+            }
+            else if (mbDropsStarted && miDropsPut < 40 && lfSince > 10f)
+            {
+                UWObject lOObject = new UWObject((ushort)liKind);
+
+                if (pOLoader.UWDataImporter != null)
+                    UWObjectAppearance.Apply(lOObject, pOLoader.UWDataImporter.Textures, pOLoader.CurrentLevel.TextureInfos);
+
+                lOObject.XPos = 3;
+                lOObject.YPos = 3;
+
+                pOLoader.WorldEdit.Place(lOObject, miDropsX, miDropsY, lOObject.XPos, lOObject.YPos,
+                    pOLoader.CurrentLevel.GetTile(miDropsX, miDropsY).FloorHeight >> 1, true, UWWorldEdit.Arrival.PutDown);
+                miDropsPut++;
+            }
+            else if (!mbDropsStruck && !mOSession.IsHost && miDropsPut >= 40 && lfSince > 18f)
+            {
+                mbDropsStruck = true;
+
+                if (mODropsDoor != null && pOLoader.TryGetEntity(mODropsDoor, out UWEntityInfo lOEntity) && lOEntity != null)
+                {
+                    UWDamageable lOBody = lOEntity.GetComponentInParent<UWDamageable>();
+
+                    UWScene.World.Damage(UWWorld.TargetOf(lOBody), UWBlow.PlayerBlow(2 << lOBody.QualityClass));
+                }
+            }
+            else if (miDropsPut >= 40 && lfSince > 25f)
+            {
+                mbDropsLogged = true;
+                Debug.Log("[Coop] scenario: drops: done, put " + miDropsPut + ", square holds " + fCountKind(pOLoader, liKind) + ", door " + miDropsDoorNumber
+                    + " worn " + (miDropsDoorQuality - fQualityAt(pOLoader, miDropsDoorNumber)));
+            }
+        }
+
+        private void fPickDoor(UWLevelLoader pOLoader)
+        {
+            List<UWObject> lOMaster = pOLoader.CurrentLevel.Masterlist;
+
+            for (int liAt = UWLevArkLayout.MobileCount; liAt < lOMaster.Count && mODropsDoor == null; liAt++)
+            {
+                UWObject lOObject = lOMaster[liAt];
+
+                if (lOObject == null || lOObject.ID < 0x140 || lOObject.ID > 0x143 || !pOLoader.TryGetEntity(lOObject, out UWEntityInfo lOEntity) || lOEntity == null)
+                    continue;
+
+                UWDamageable lOBody = lOEntity.GetComponentInParent<UWDamageable>();
+
+                if (lOBody == null)
+                    continue;
+
+                mODropsDoor = lOObject;
+                miDropsDoorNumber = liAt;
+                miDropsDoorQuality = lOObject.Quality;
+                Debug.Log("[Coop] scenario: drops: door " + liAt + " (kind 0x" + lOObject.ID.ToString("X3") + ") at quality " + miDropsDoorQuality);
+            }
+        }
+
+        private int fQualityAt(UWLevelLoader pOLoader, int piNumber)
+        {
+            List<UWObject> lOMaster = pOLoader.CurrentLevel.Masterlist;
+
+            return piNumber >= 0 && piNumber < lOMaster.Count && lOMaster[piNumber] != null ? lOMaster[piNumber].Quality : miDropsDoorQuality;
+        }
+
+        private int fCountKind(UWLevelLoader pOLoader, int piKind)
+        {
+            UWTile lOTile = pOLoader.CurrentLevel.GetTile(miDropsX, miDropsY);
+            int liCount = 0;
+
+            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            {
+                if (lOObject != null && lOObject.ID == piKind)
+                    liCount++;
+            }
+
+            return liCount;
+        }
+
+        private bool DropsShotReady => mbDropsLogged;
 
         // ------------------------------------------------------------------ ambient beds (UWAmbientBeds)
 

@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 27; // 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
+        public const ushort Version = 28; // 28: blows on things of the world; 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -57,6 +57,7 @@ namespace UWCoop
             Swing = 34,
             Voice = 35,
             Inspect = 36,
+            DamageObject = 37,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -1324,6 +1325,40 @@ namespace UWCoop
             });
 
             pODamage = lODamage;
+
+            return lbOk;
+        }
+
+        // Client to host: my blow on this thing of the world (a door, a barrel) did this much.
+        public static byte[] EncodeDamageObject(byte pyLevel, ushort pyId, ushort pyAmount, byte pyType)
+        {
+            return fBuild(Msg.DamageObject, w =>
+            {
+                w.Write(pyLevel);
+                w.Write(pyId);
+                w.Write(pyAmount);
+                w.Write(pyType);
+            });
+        }
+
+        public static bool TryDecodeDamageObject(byte[] pyPayload, out byte pyLevel, out ushort pyId, out ushort pyAmount, out byte pyType)
+        {
+            byte lyLevel = 0;
+            ushort lyId = 0;
+            ushort lyAmount = 0;
+            byte lyType = 0;
+            bool lbOk = fRead(pyPayload, Msg.DamageObject, r =>
+            {
+                lyLevel = r.ReadByte();
+                lyId = r.ReadUInt16();
+                lyAmount = r.ReadUInt16();
+                lyType = r.ReadByte();
+            });
+
+            pyLevel = lyLevel;
+            pyId = lyId;
+            pyAmount = lyAmount;
+            pyType = lyType;
 
             return lbOk;
         }

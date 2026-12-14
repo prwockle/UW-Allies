@@ -201,6 +201,7 @@ namespace UWCoop
         public bool Inspect;
         public bool Shield;
         public bool Arrows;
+        public bool Drops;
         public bool Ambient;
         public Key ReviveKey = Key.R;
         public Key LookKey = Key.L;
@@ -257,7 +258,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasStand || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || Inspect || Shield || Arrows || Ambient || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasStand || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || Inspect || Shield || Arrows || Drops || Ambient || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -399,6 +400,7 @@ namespace UWCoop
             lOOptions.Inspect = fHas(pyArgs, "-coop-inspect");
             lOOptions.Shield = fHas(pyArgs, "-coop-shield");
             lOOptions.Arrows = fHas(pyArgs, "-coop-arrows");
+            lOOptions.Drops = fHas(pyArgs, "-coop-drops");
             lOOptions.Ambient = fHas(pyArgs, "-coop-ambient");
 
             string lsCallKey = fValue(pyArgs, "-coop-callkey");

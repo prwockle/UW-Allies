@@ -610,6 +610,13 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.DamageObject:
+                        if (IsHost && InGame && CoopProtocol.TryDecodeDamageObject(lyMessage, out byte lyHitLevel, out ushort lyHitId, out ushort lyHitAmount, out byte lyHitType)
+                            && lyHitLevel == Loader.CurrentLevelIndex)
+                            World.OnDamaged(Loader, lyHitId, lyHitAmount, lyHitType);
+
+                        break;
+
                     case CoopProtocol.Msg.DamageCreature:
                         if (IsHost && InGame && CoopProtocol.TryDecodeDamage(lyMessage, out CoopProtocol.Damage lODamage))
                         {
@@ -817,6 +824,24 @@ namespace UWCoop
                 return null;
 
             return UWTileQueries.WorldToTile(Remote.X, Remote.Z);
+        }
+
+        // Client: a blow on a thing of the world (a door, a barrel) goes to the host, whose thing it is; what it does comes back
+        // with the world.
+        public static bool RedirectObjectDamage(UWObject pOObject, int piDamage, int piDamageType, int piAttacker)
+        {
+            CoopSession lOSession = Instance;
+
+            if (lOSession == null || lOSession.IsHost || !lOSession.mbPuppets || piAttacker != UWCritterBrain.PlayerIndex || pOObject == null || pOObject is UWNpc
+                || lOSession.Loader == null || !lOSession.World.TryIdOf(lOSession.Loader.CurrentLevel, pOObject, out ushort lyId))
+                return false;
+
+            lOSession.DamageRedirected++;
+            lOSession.Net.Send(CoopProtocol.EncodeDamageObject((byte)lOSession.Loader.CurrentLevelIndex, lyId,
+                (ushort)Mathf.Clamp(piDamage, 0, ushort.MaxValue), (byte)Mathf.Clamp(piDamageType, 0, 255)));
+            Debug.Log("[Coop] blow on object " + lyId + " sent to the host: " + piDamage + " damage, type " + piDamageType);
+
+            return true;
         }
 
         // Client: a blow on one of the host's creatures goes to the host instead of landing on the puppet.

@@ -250,12 +250,17 @@ namespace UWCoop
             if (lOLevel == null || lOLevel.Masterlist == null || lOEdit == null)
                 return 0;
 
+            // This player's copies of what it just put down go first: the host numbers its objects knowing nothing of them, so one of
+            // its new ones may come under a copy's number - it would be written into the copy and taken out with it.
+            Tick();
+
             // The edits below raise the same events as the client's own actions; they are not forwarded.
             mbApplying = true;
 
             try
             {
                 Dictionary<int, UWObject> lOCarried = fCarriedNumbers(lOLevel, lOEdit);
+                Dictionary<int, UWObject> lOWaiting = fWaitingNumbers(lOLevel, pOLoader.CurrentLevelIndex);
 
                 foreach (byte[] lyEntry in pOEntries)
                 {
@@ -265,6 +270,13 @@ namespace UWCoop
                     {
                         fRenumber(lOLevel, lOHeld, liId);
                         lOCarried.Remove(liId);
+                    }
+
+                    // Put down before the host was on this level and still to be sent: it moves out of the way too.
+                    if (lOWaiting.TryGetValue(liId, out UWObject lOWaits))
+                    {
+                        fRenumber(lOLevel, lOWaits, liId);
+                        lOWaiting.Remove(liId);
                     }
 
                     if (fApplyOne(pOLoader, lOLevel, lOEdit, lyEntry))
@@ -304,17 +316,51 @@ namespace UWCoop
             return lONumbers;
         }
 
-        // The carried thing moves to a free number; the old one is the host's object's now.
-        private static void fRenumber(UWLevel pOLevel, UWObject pOCarried, int piNumber)
+        // The things this player put down before the host was on this level, lying in the world until they are sent.
+        private Dictionary<int, UWObject> fWaitingNumbers(UWLevel pOLevel, int piLevel)
+        {
+            Dictionary<int, UWObject> lONumbers = new Dictionary<int, UWObject>();
+
+            foreach (Held lOHeld in mOHeld)
+            {
+                if (!lOHeld.Placed || lOHeld.Level != piLevel || !fInTile(pOLevel, lOHeld.Object))
+                    continue;
+
+                int liNumber = pOLevel.Masterlist.IndexOf(lOHeld.Object);
+
+                if (liNumber >= UWLevArkLayout.MobileCount)
+                    lONumbers[liNumber] = lOHeld.Object;
+            }
+
+            return lONumbers;
+        }
+
+        // The carried or waiting thing moves to a free number; the old one is the host's object's now.
+        private static void fRenumber(UWLevel pOLevel, UWObject pOMine, int piNumber)
         {
             pOLevel.ClaimStaticSlot(piNumber);
 
-            if (piNumber < pOLevel.Masterlist.Count && ReferenceEquals(pOLevel.Masterlist[piNumber], pOCarried))
+            if (piNumber < pOLevel.Masterlist.Count && ReferenceEquals(pOLevel.Masterlist[piNumber], pOMine))
                 pOLevel.Masterlist[piNumber] = null;
 
-            pOCarried.SlotIndex = pOLevel.TakeStaticSlot();
-            Debug.Log("[Coop] the host's new object takes number " + piNumber + " of a carried thing (kind 0x" + pOCarried.ID.ToString("X2")
-                + "), which moves to " + pOCarried.SlotIndex);
+            int liNew = pOLevel.TakeStaticSlot();
+
+            // A carried thing remembers its number itself; one lying in the world is found by it in the level's list.
+            if (liNew > 0 && fInTile(pOLevel, pOMine))
+            {
+                while (pOLevel.Masterlist.Count <= liNew)
+                    pOLevel.Masterlist.Add(null);
+
+                pOLevel.Masterlist[liNew] = pOMine;
+                pOMine.SlotIndex = 0;
+            }
+            else
+            {
+                pOMine.SlotIndex = liNew;
+            }
+
+            Debug.Log("[Coop] the host's new object takes number " + piNumber + " of a thing of this player's (kind 0x" + pOMine.ID.ToString("X2")
+                + "), which moves to " + liNew);
         }
 
         // ------------------------------------------------------------------ client: forward its own world edits
@@ -373,6 +419,11 @@ namespace UWCoop
         private void fOnLocalRemoved(UWObject pOObject)
         {
             if (!Listening || mbApplying || mONet == null || mOLoader == null || mOLoader.CurrentLevel == null || pOObject == null || pOObject is UWNpc)
+                return;
+
+            // A copy still waiting to be taken out again (the host has been told it was put down; water or lava may swallow it
+            // here at once): its number is this machine's alone, and naming it would take some other object from the host.
+            if (mOLocalPlaced.Remove(pOObject))
                 return;
 
             ushort lyId;
@@ -576,6 +627,12 @@ namespace UWCoop
         {
             ushort lyId = (ushort)(pyEntry[0] | (pyEntry[1] << 8));
             UWObject lOObject = fResolve(pOLevel, lyId);
+
+            // What the level's list holds under this number may be something the host knows by a number of its own (this game gave
+            // it that one): it is not this entry's object.
+            if (lOObject != null && mOIdOf.TryGetValue(lOObject, out ushort lyKnown) && lyKnown != lyId)
+                lOObject = null;
+
             bool lbIn = lOObject != null && lOObject.ID != 0 && fInTile(pOLevel, lOObject);
 
             if (pyEntry[2] == 0)
@@ -626,10 +683,79 @@ namespace UWCoop
             if (!lbIn)
             {
                 pOEdit.AddAtHead(lOObject, liTileX, liTileY);
+                fKeepNumber(pOLevel, lOObject, lyId);
                 lbChanged = true;
             }
 
             return lbChanged;
+        }
+
+        // Adding it, the game's own numbering may have moved the host's object on: a number can be held for a moment by something of
+        // this machine's alone (the puff of an arrow's impact). It stays under the host's number, or the two worlds drift apart.
+        private static void fKeepNumber(UWLevel pOLevel, UWObject pOObject, int piNumber)
+        {
+            List<UWObject> lOMaster = pOLevel.Masterlist;
+
+            if (piNumber < UWLevArkLayout.MobileCount || piNumber >= FirstDynamic || (piNumber < lOMaster.Count && ReferenceEquals(lOMaster[piNumber], pOObject)))
+                return;
+
+            int liMoved = lOMaster.IndexOf(pOObject);
+
+            if (liMoved >= UWLevArkLayout.MobileCount)
+            {
+                lOMaster[liMoved] = null;
+                pOLevel.ReturnStaticSlot(liMoved);
+            }
+
+            while (lOMaster.Count <= piNumber)
+                lOMaster.Add(null);
+
+            lOMaster[piNumber] = pOObject;
+            pOLevel.ClaimStaticSlot(piNumber);
+        }
+
+        // Client: the number the host knows this thing by; false for one the host does not know (a copy on its way out).
+        public bool TryIdOf(UWLevel pOLevel, UWObject pOObject, out ushort pyId)
+        {
+            pyId = 0;
+
+            if (pOLevel == null || pOLevel.Masterlist == null || pOObject == null || mOLocalPlaced.Contains(pOObject) || !fInTile(pOLevel, pOObject))
+                return false;
+
+            if (mOIdOf.TryGetValue(pOObject, out pyId))
+                return true;
+
+            int liIndex = pOLevel.Masterlist.IndexOf(pOObject);
+
+            if (liIndex < UWLevArkLayout.MobileCount)
+                return false;
+
+            pyId = (ushort)liIndex;
+
+            return true;
+        }
+
+        // Host: a blow of the client's on a thing of the world (a door, a barrel); it lands here and the change goes back with
+        // the world.
+        public void OnDamaged(UWLevelLoader pOLoader, ushort pyId, int piAmount, int piType)
+        {
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (lOLevel == null || lOLevel.Masterlist == null)
+                return;
+
+            UWObject lOObject = fResolve(lOLevel, pyId);
+
+            if (lOObject == null || !fInTile(lOLevel, lOObject) || !pOLoader.TryGetEntity(lOObject, out UWEntityInfo lOEntity) || lOEntity == null)
+                return;
+
+            UWDamageable lOBody = lOEntity.GetComponentInParent<UWDamageable>();
+
+            if (lOBody == null)
+                return;
+
+            Debug.Log("[Coop] a blow of the other player's on object " + pyId + " (kind 0x" + lOObject.ID.ToString("X2") + "): " + piAmount + " damage, type " + piType);
+            lOBody.ApplyDamage(piAmount, piType, UWCritterBrain.PlayerIndex);
         }
 
         private void fRegister(UWLevel pOLevel, ushort pyId, UWObject pOObject)
@@ -643,6 +769,49 @@ namespace UWCoop
 
             mOObjectOf[pyId] = pOObject;
             mOIdOf[pOObject] = pyId;
+        }
+
+        // Every object in the tile lists as the sync sees it, one line each: number, square, record (for the tests, to name the
+        // object behind a difference).
+        public List<string> Dump(UWLevelLoader pOLoader)
+        {
+            List<string> lsLines = new List<string>();
+            UWLevel lOLevel = pOLoader.CurrentLevel;
+
+            if (lOLevel == null || lOLevel.Masterlist == null)
+                return lsLines;
+
+            Dictionary<UWObject, int> lOMaster = fMasterIndex(lOLevel);
+
+            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            {
+                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                {
+                    UWTile lOTile = lOLevel.GetTile(liX, liY);
+
+                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                        continue;
+
+                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    {
+                        if (lOObject == null || lOObject.ID == 0 || lOObject is UWNpc)
+                            continue;
+
+                        ushort lyId = Unknown;
+
+                        if (lOMaster.TryGetValue(lOObject, out int liIndex))
+                            lyId = (ushort)liIndex;
+                        else if (mOIdOf.TryGetValue(lOObject, out ushort lyMade))
+                            lyId = lyMade;
+
+                        byte[] lyEntry = fEntry(lyId, liX, liY, lOObject);
+
+                        lsLines.Add(lyId + " " + liX + "," + liY + " 0x" + lOObject.ID.ToString("X3") + " " + BitConverter.ToString(lyEntry, RecordAt));
+                    }
+                }
+            }
+
+            return lsLines;
         }
 
         // Compares the client's live tile lists with the host's bucket hashes; returns a one-line report.

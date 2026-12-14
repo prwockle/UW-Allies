@@ -111,6 +111,7 @@ namespace UWCoop
                 fInspectScenario(mOSession.Loader);
                 fShieldScenario(mOSession.Loader);
                 fArrowScenario(mOSession.Loader);
+                fDropsScenario(mOSession.Loader);
                 fAmbientScenario(mOSession.Loader);
                 fLeverScenario(mOSession.Loader);
                 fQuestScenario();
@@ -4318,6 +4319,8 @@ namespace UWCoop
                 ? ShieldShotReady
                 : mOOptions.Arrows
                 ? ArrowsShotReady
+                : mOOptions.Drops
+                ? DropsShotReady
                 : mOOptions.Ambient
                 ? AmbientShotReady
                 : mOOptions.Throw
