@@ -1,0 +1,361 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+using UWDataImport.UWData;
+
+namespace UWCoop
+{
+    // The scenarios of the single-player mods that ride in a pair run (-coop-inspect, -coop-shield, -coop-arrows): arrow recovery,
+    // the held shield, and the paperdoll inspection of the other player.
+    public sealed partial class CoopTest
+    {
+        // ------------------------------------------------------------------ the other player's gear (CoopInspect)
+
+        private int miInspectStep;
+        private float mfInspectSince = -1f;
+        private float mfInspectLoggedAt = -1f;
+
+        // -coop-inspect: 5 s after both stand in one world each puts on gear (the host all of it with a shield, the client a cap and
+        // boots), then the client asks to see the host's gear at 11 s and the host the client's at 14 s; each logs what it was shown
+        // at 22 s and the shots follow (the open card).
+        private void fInspectScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Inspect || miInspectStep >= 4)
+                return;
+
+            if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld || !mOSession.HasRemote)
+            {
+                if (miInspectStep == 0)
+                    mfInspectSince = -1f;
+
+                return;
+            }
+
+            if (mfInspectSince < 0f)
+                mfInspectSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfInspectSince;
+            UWInventoryModel lOInventory = CoopGame.WeaponHand(out UWArmorItemMap.BodySlot leWeaponSlot);
+
+            if (lOInventory == null)
+                return;
+
+            if (miInspectStep == 0 && lfSince > 5f)
+            {
+                miInspectStep = 1;
+                fPutOn(pOLoader, lOInventory, 0x2C, UWArmorItemMap.BodySlot.Helmet);
+                fPutOn(pOLoader, lOInventory, 0x29, UWArmorItemMap.BodySlot.Boots);
+
+                if (mOSession.IsHost)
+                {
+                    fPutOn(pOLoader, lOInventory, 0x20, UWArmorItemMap.BodySlot.Chest);
+                    fPutOn(pOLoader, lOInventory, 0x26, UWArmorItemMap.BodySlot.Gloves);
+                    fPutOn(pOLoader, lOInventory, 0x23, UWArmorItemMap.BodySlot.Legs);
+                    fPutOn(pOLoader, lOInventory, 0x05, leWeaponSlot);
+                    fPutOn(pOLoader, lOInventory, 0x36, UWArmorItemMap.BodySlot.RightRing);
+                    fPutOn(pOLoader, lOInventory, 0x3C, UWArmourProtection.GetShieldSlot(lOInventory.IsLeftHanded));
+                }
+            }
+            else if (miInspectStep == 1 && lfSince > (mOSession.IsHost ? 14f : 11f))
+            {
+                miInspectStep = 2;
+                Debug.Log("[Coop] scenario: inspect: asks to see the other player's gear -> " + mOSession.Inspect.Ask(mOSession));
+            }
+            else if (miInspectStep == 2 && lfSince > 22f)
+            {
+                miInspectStep = 3;
+                mfInspectLoggedAt = Time.unscaledTime;
+                Debug.Log("[Coop] scenario: inspect: shown " + mOSession.Inspect.Opened + ", answered " + mOSession.Inspect.Answered + ", the card is open "
+                    + mOSession.Inspect.IsOpen + (mOSession.Inspect.Shown != null ? " with " + mOSession.Inspect.Shown.Lines.Count + " lines" : string.Empty));
+            }
+        }
+
+        private bool InspectShotReady => miInspectStep >= 3 && Time.unscaledTime - mfInspectLoggedAt > 1f;
+
+        // ------------------------------------------------------------------ the held shield (UWHeldShield)
+
+        private int miShieldStep;
+        private float mfShieldSince = -1f;
+        private float mfShieldAt;
+
+        // -coop-shield: 8 s in this player puts a longsword and a shield on; a shot "lowered" (the shield hangs at the side), then the
+        // weapon is drawn and a shot "raised" 2 s later; the log says what was drawn.
+        private void fShieldScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Shield || miShieldStep >= 4)
+                return;
+
+            if (mfShieldSince < 0f)
+                mfShieldSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfShieldSince;
+            UWInventoryModel lOInventory = CoopGame.WeaponHand(out UWArmorItemMap.BodySlot leWeaponSlot);
+
+            if (lOInventory == null)
+                return;
+
+            if (miShieldStep == 0 && lfSince > 8f)
+            {
+                miShieldStep = 1;
+                fPutOn(pOLoader, lOInventory, 0x05, leWeaponSlot);
+                fPutOn(pOLoader, lOInventory, 0x3C, UWArmourProtection.GetShieldSlot(lOInventory.IsLeftHanded));
+                mfShieldAt = Time.unscaledTime;
+            }
+            else if (miShieldStep == 1 && Time.unscaledTime - mfShieldAt > 2f)
+            {
+                miShieldStep = 2;
+                Debug.Log("[Coop] scenario: shield: lowered, the weapon drawn " + CoopGame.WeaponDrawn + ", frames so far " + UWHeldShield.Frames);
+                fNamedShot("lowered", true);
+                mfShieldAt = Time.unscaledTime;
+            }
+            else if (miShieldStep == 2 && Time.unscaledTime - mfShieldAt > 1.5f)
+            {
+                miShieldStep = 3;
+                fDrawWeapon();
+                mfShieldAt = Time.unscaledTime;
+            }
+            else if (miShieldStep == 3 && Time.unscaledTime - mfShieldAt > 2f)
+            {
+                miShieldStep = 4;
+                Debug.Log("[Coop] scenario: shield: raised, the weapon drawn " + CoopGame.WeaponDrawn + ", shield 0x"
+                    + (UWHeldShield.WornShield(lOInventory.GetEquipped, lOInventory.IsLeftHanded)?.ID ?? 0).ToString("X2") + ", frames " + UWHeldShield.Frames);
+            }
+        }
+
+        private bool ShieldShotReady => miShieldStep >= 4;
+
+        // The fight command, as the weapon scenario gives it.
+        private static void fDrawWeapon()
+        {
+            if (CoopGame.IsUw2)
+            {
+                PropertyInfo lOCommand = typeof(UWGameScreenUw2).GetProperty("Command", BindingFlags.Static | BindingFlags.Public);
+
+                if (lOCommand != null && lOCommand.GetSetMethod(true) != null)
+                    lOCommand.GetSetMethod(true).Invoke(null, new object[] { UWGameScreenUw2.CommandEnum.Fight });
+            }
+            else if (UWScene.Interaction != null)
+            {
+                UWScene.Interaction.IsCombatModeActive = true;
+            }
+        }
+
+        // ------------------------------------------------------------------ arrow recovery (UWArrowRecovery)
+
+        private int miArrowsFired;
+        private float mfArrowsNext;
+        private float mfArrowsSince = -1f;
+        private bool mbArrowsLogged;
+
+        // -coop-arrows: from 10 s in this player shoots 60 arrows round the compass, one every 0.2 s (arrows of a poor quality, so
+        // that the walls wear some out), and 8 s after the last logs how many the mod spared and how many broke.
+        private void fArrowScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Arrows || mbArrowsLogged)
+                return;
+
+            if (mfArrowsSince < 0f)
+                mfArrowsSince = Time.unscaledTime;
+
+            UWMissiles lOMissiles = UWMissiles.Ensure(pOLoader);
+
+            if (lOMissiles == null)
+                return;
+
+            if (miArrowsFired < 60 && Time.unscaledTime - mfArrowsSince > 10f && Time.unscaledTime >= mfArrowsNext)
+            {
+                const int Arrow = 18;
+                float lfAngle = miArrowsFired * (360f / 60f) * Mathf.Deg2Rad;
+                Vector3 lODirection = new Vector3(Mathf.Sin(lfAngle), 0f, Mathf.Cos(lfAngle));
+                int liSpeed = pOLoader.UWDataImporter.ObjectProperties.GetRangedSpeed(Arrow);
+
+                UWMissiles.AimFromDirection(lODirection, liSpeed, out int liHeading, out int liPitch);
+
+                IUWMissileHost lIShooter = CoopGame.IsUw2 ? (IUWMissileHost)UWAttackUw2.Current : UWScene.Interaction;
+
+                lOMissiles.LaunchFromPlayer(null, Arrow, liHeading, liPitch, liSpeed, 1, UWDamageTypes.Missile, -1, lIShooter, 1);
+                miArrowsFired++;
+                mfArrowsNext = Time.unscaledTime + 0.2f;
+
+                if (miArrowsFired == 60)
+                    mfArrowsSince = Time.unscaledTime - 10f + 8f;
+            }
+            else if (miArrowsFired >= 60 && Time.unscaledTime - mfArrowsSince > 10f)
+            {
+                mbArrowsLogged = true;
+                Debug.Log("[Coop] scenario: arrows: fired " + miArrowsFired + ", impacts " + UWArrowRecovery.Impacts + ", worn out " + UWArrowRecovery.Destroying + ", spared " + UWArrowRecovery.Spared + ", broke " + UWArrowRecovery.Broken
+                    + ", the mod is on " + UWArrowRecovery.Enabled);
+            }
+        }
+
+        private bool ArrowsShotReady => mbArrowsLogged;
+
+        // ------------------------------------------------------------------ ambient beds (UWAmbientBeds)
+
+        private int miAmbientStep;
+        private float mfAmbientSince = -1f;
+        private float mfAmbientAt;
+        private bool mbAmbientLevel;
+        private bool mbAmbientZone;
+        private bool mbAmbientBack;
+        private bool mbAmbientWater;
+        private string msAmbientFolder;
+
+        private bool AmbientShotReady => miAmbientStep >= 8;
+
+        // -coop-ambient: this player's folder gets four synthetic beds (a second of a tone each: the level's, a zone's, water's and
+        // lava's) and an ambient.json; 8 s in the level's bed must be playing, then a zone laid round the player's square must
+        // take over (the level's fading out), then a zone elsewhere must hand back to the level's; last, if the level has water, this
+        // player steps beside it and the loop must sound. Everything it wrote it removes at the end.
+        private void fAmbientScenario(UWLevelLoader pOLoader)
+        {
+            if (!mOOptions.Ambient || miAmbientStep >= 8)
+                return;
+
+            UWAmbientBedPlayer lOPlayer = UWAmbientBedPlayer.Instance;
+
+            if (lOPlayer == null)
+                return;
+
+            if (mfAmbientSince < 0f)
+                mfAmbientSince = Time.unscaledTime;
+
+            float lfSince = Time.unscaledTime - mfAmbientSince;
+            int liLevel = pOLoader.CurrentLevelIndex + 1;
+
+            if (miAmbientStep == 0 && lfSince > 1f)
+            {
+                miAmbientStep = 1;
+                msAmbientFolder = Path.Combine(Path.Combine(UWUserFolder.Combine("Ambient"), UWMods.GameId(UnderworldRevisited.UWSettings.Game)), string.Empty);
+                Directory.CreateDirectory(msAmbientFolder);
+                fTone(Path.Combine(msAmbientFolder, "level" + liLevel.ToString("00") + ".wav"), 220f);
+                fTone(Path.Combine(msAmbientFolder, "zone.wav"), 330f);
+                fTone(Path.Combine(msAmbientFolder, "water.wav"), 440f);
+                fTone(Path.Combine(msAmbientFolder, "lava.wav"), 110f);
+                File.WriteAllText(Path.Combine(msAmbientFolder, "ambient.json"), "{\"FadeSeconds\":0.5}");
+                lOPlayer.Rescan();
+                Debug.Log("[Coop] scenario: ambient: four beds written to " + msAmbientFolder);
+            }
+            else if (miAmbientStep == 1 && lfSince > 8f && (lOPlayer.IsPlaying("level" + liLevel.ToString("00") + ".wav", 0.99f) || lfSince > 20f))
+            {
+                miAmbientStep = 2;
+                mbAmbientLevel = lOPlayer.IsPlaying("level" + liLevel.ToString("00") + ".wav", 0.99f);
+                Debug.Log("[Coop] scenario: ambient: the level's bed " + mbAmbientLevel + " - " + lOPlayer.Describe());
+
+                int liX = lOPlayer.TileX;
+                int liY = lOPlayer.TileY;
+
+                File.WriteAllText(Path.Combine(msAmbientFolder, "ambient.json"), "{\"FadeSeconds\":0.5,\"Zones\":[{\"Name\":\"here\",\"Level\":" + liLevel + ",\"X0\":" + (liX - 2)
+                    + ",\"Y0\":" + (liY - 2) + ",\"X1\":" + (liX + 2) + ",\"Y1\":" + (liY + 2) + ",\"File\":\"zone.wav\"}]}");
+                lOPlayer.Rescan();
+                mfAmbientAt = Time.unscaledTime;
+            }
+            else if (miAmbientStep == 2 && Time.unscaledTime - mfAmbientAt > 8f)
+            {
+                miAmbientStep = 3;
+                mbAmbientZone = lOPlayer.IsPlaying("zone.wav", 0.99f) && lOPlayer.IsSilent("level" + liLevel.ToString("00") + ".wav");
+                Debug.Log("[Coop] scenario: ambient: the zone's bed took over " + mbAmbientZone + " - " + lOPlayer.Describe());
+                File.WriteAllText(Path.Combine(msAmbientFolder, "ambient.json"), "{\"FadeSeconds\":0.5,\"Zones\":[{\"Name\":\"far\",\"Level\":" + liLevel
+                    + ",\"X0\":0,\"Y0\":0,\"X1\":1,\"Y1\":1,\"File\":\"zone.wav\"}]}");
+                lOPlayer.Rescan();
+                mfAmbientAt = Time.unscaledTime;
+            }
+            else if (miAmbientStep == 3 && Time.unscaledTime - mfAmbientAt > 8f)
+            {
+                miAmbientStep = 4;
+                mbAmbientBack = lOPlayer.IsPlaying("level" + liLevel.ToString("00") + ".wav", 0.99f) && lOPlayer.IsSilent("zone.wav");
+                Debug.Log("[Coop] scenario: ambient: back to the level's bed " + mbAmbientBack + " - " + lOPlayer.Describe());
+
+                // Water: a square beside it on this level, if there is one.
+                UWLevel lOLevel = pOLoader.CurrentLevel;
+                UWTilePos lOStand = default;
+                bool lbFound = false;
+
+                for (int liY = 0; liY < UWWorldScale.TilesPerAxis && !lbFound; liY++)
+                {
+                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis && !lbFound; liX++)
+                    {
+                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+
+                        if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || !pOLoader.IsWaterTile(lOTile))
+                            continue;
+
+                        foreach (int[] lyStep in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+                        {
+                            UWTile lONear = lOLevel.GetTile(liX + lyStep[0], liY + lyStep[1]);
+
+                            if (lONear != null && lONear.TileType == UWTile.TileTypeEnum.open && !pOLoader.IsWaterTile(lONear) && !pOLoader.IsLavaTile(lONear))
+                            {
+                                lOStand = new UWTilePos(liX + lyStep[0], liY + lyStep[1]);
+                                lbFound = true;
+
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (lbFound)
+                {
+                    pOLoader.TeleportTo(pOLoader.CurrentLevelIndex, lOStand.X, lOStand.Y);
+                    mfAmbientAt = Time.unscaledTime;
+                    Debug.Log("[Coop] scenario: ambient: stands beside water at " + lOStand.X + "/" + lOStand.Y);
+                }
+                else
+                {
+                    miAmbientStep = 6;
+                    mfAmbientAt = Time.unscaledTime - 100f;
+                    Debug.Log("[Coop] scenario: ambient: no water on this level to stand beside");
+                }
+            }
+            else if (miAmbientStep == 4 && Time.unscaledTime - mfAmbientAt > 6f)
+            {
+                miAmbientStep = 6;
+                mbAmbientWater = lOPlayer.IsPlaying("water.wav", 0.5f);
+                Debug.Log("[Coop] scenario: ambient: the water loop " + mbAmbientWater + " - " + lOPlayer.Describe());
+            }
+            else if (miAmbientStep == 6)
+            {
+                miAmbientStep = 8;
+
+                foreach (string lsFile in new[] { "ambient.json", "zone.wav", "water.wav", "lava.wav", "level" + liLevel.ToString("00") + ".wav" })
+                    File.Delete(Path.Combine(msAmbientFolder, lsFile));
+
+                lOPlayer.Rescan();
+                Debug.Log("[Coop] scenario: ambient: done, level bed " + mbAmbientLevel + ", zone bed " + mbAmbientZone + ", level bed again " + mbAmbientBack
+                    + ", water loop " + mbAmbientWater + ", started " + UWAmbientBeds.Started);
+            }
+        }
+
+        // One second of a sine tone, 16 bit mono at 22050 Hz, as a WAV file.
+        private static void fTone(string psPath, float pfHertz)
+        {
+            const int Rate = 22050;
+            short[] lySamples = new short[Rate];
+
+            for (int liAt = 0; liAt < lySamples.Length; liAt++)
+                lySamples[liAt] = (short)(Mathf.Sin(2f * Mathf.PI * pfHertz * liAt / Rate) * 6000f);
+
+            using (FileStream lOStream = new FileStream(psPath, FileMode.Create))
+            using (BinaryWriter lOWriter = new BinaryWriter(lOStream))
+            {
+                lOWriter.Write(new[] { 'R', 'I', 'F', 'F' });
+                lOWriter.Write(36 + (lySamples.Length * 2));
+                lOWriter.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
+                lOWriter.Write(16);
+                lOWriter.Write((short)1);
+                lOWriter.Write((short)1);
+                lOWriter.Write(Rate);
+                lOWriter.Write(Rate * 2);
+                lOWriter.Write((short)2);
+                lOWriter.Write((short)16);
+                lOWriter.Write(new[] { 'd', 'a', 't', 'a' });
+                lOWriter.Write(lySamples.Length * 2);
+
+                foreach (short lySample in lySamples)
+                    lOWriter.Write(lySample);
+            }
+        }
+    }
+}

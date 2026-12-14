@@ -56,6 +56,7 @@ Works, each checked by an unattended two-window run on one PC (see "Testing"):
 | The whole party down | as DFU Allies' "if nobody can revive, the party votes whether to go back to the last co-op save": once both have saved into one slot together (the co-op save), a player who goes down while the other is down already goes down too instead of dying, and the host is asked "You are both down. Go back to the co-op save in slot 2?" with **Go back** and **Die**. Going back loads each player's own save in that slot (the client first, the host a moment later; the client then fetches the host's world as after any load); dying is the game's own death for both, as it is without a co-op save. No answer in 30 s counts as dying (`CoopWipe`) |
 | Co-op rules | as DFU Allies' CO-OP RULES dials, the host's choice: `-coop-damage-dealt X` makes the players' blows on creatures do X times the damage, `-coop-damage-taken X` the players take X times the damage (0.1 to 10; 1 is the original); `-coop-respawn` lets the downed wake again (see Death and revival). The host sends them after every greeting and the client plays by them (it is told in the message scroll). A player's blow is scaled where the game routes every blow, a client's before it goes to the host; damage to a player in the game's damage pipeline after the armour and the halving, so falls, traps and lava count too; a hit never rounds away to nothing (`CoopRules`) |
 | No pause in menus | as DFU Allies: with two players in one world, a screen inside the game - the options, a page of the message scroll, a prompt, the map, the menu - no longer stops the world (it stopped the host's creatures for both); a conversation, a death and the screens outside the world still do. Alone, everything stops as in the original (`UWGameClock`) |
+| Inspecting the other player | as DFU Allies' other-player paperdoll: the comma key (`-coop-inspectkey`), or `/inspect` in the chat line, asks the other player's game for their gear. It answers with a picture of their figure with the armour on it, put together on their machine from their own paperdoll's pieces (so it shows the body and look they chose), and a line for the weapon, shield and each piece they wear, by name; a card over the view shows them in the game's font (`CoopInspect`, `CoopInspectBox`); Esc, Enter, Space or a click closes it. The reply goes in pieces of 3500 bytes (`Msg.Inspect`, protocol 27). Nothing is asked of the other player first. |
 | Heal Other | as DFU Allies' co-op spell: a healing spell cast with the runes (not a potion's or a wand's) while the other player stands right in front - within two squares, in the middle of the view - heals them instead of the caster. The game rolls the heal as ever; the caster reads "You heal Guest.", the other "Host heals you." Not to a player who is down: that takes a revival (`CoopHealOther`) |
 
 Not done yet: traps that use themselves up (the change to the trap itself stays on the machine that set it off, so the
@@ -475,8 +476,8 @@ icon, `UW Allies.lnk`, in the UWCoop folder) and starts the built player from `b
 
 Done: attack animation sync and proximity voice chat (see above). Open:
 
-- **Voice acting and ambient audio** (viability assessed 2026-12-09 in `COOP-AUDIO.md`: both viable, about a day of engine work each, the
-  cost is in making the sound; nothing built).
+- **Voice acting** (viability assessed 2026-12-09 in `COOP-AUDIO.md`: viable, about a day of engine work, the cost is in making the
+  sound; nothing built). Ambient beds are built (see `MODS.md`) and wait for recordings.
 
 ## Design
 
@@ -618,7 +619,7 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    64 x 64 picture, `UWRemasterLights.cs` refreshes it every quarter second, `UWOwnTile.TryGetDoorPlane`); one line each in
    the dungeon, sprite, decal and particle shaders. The original look's light map still has no walls.
 
-The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music) have their own touch points, in `MODS.md`.
+The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music, recoverable arrows, the held shield, ambient beds) have their own touch points, in `MODS.md`.
 
 ## Testing
 

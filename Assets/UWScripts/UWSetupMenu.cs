@@ -401,6 +401,17 @@ public partial class UWSetupMenu : MonoBehaviour
         msMainMenuInstance.mbBarShown = true;
     }
 
+    /// <summary>Co-op: the Sound or the Gameplay window as the bar's one open window - for the test's pictures of the mods' rows
+    /// (CoopTest). Nothing without the bar.</summary>
+    public static void OpenModWindow(bool pbSound)
+    {
+        if (msMainMenuInstance == null)
+            return;
+
+        msMainMenuInstance.fOpenDialog(pbSound ? DialogEnum.Sound : DialogEnum.Gameplay);
+        msMainMenuInstance.mbBarShown = true;
+    }
+
     /// <summary>Closes the bar's open window, whichever it is.</summary>
     public static void CloseWindow()
     {

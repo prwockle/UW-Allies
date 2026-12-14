@@ -84,6 +84,31 @@ public sealed class UWClassicHud
     // Co-op: what is worn, small beside a figure's picture, which takes no armour (UWCoop.CoopBodies).
     private readonly Image[] mWornImages = new Image[5];
 
+    // Co-op: the held shield (UWHeldShield), at the view's lower left under the frame as the weapon is.
+    private Image mShieldImage;
+    private readonly UWHeldShield.Lift mShieldLift = new UWHeldShield.Lift();
+
+    private void fShowShield(bool pbDrawn)
+    {
+        UWInventory lOInventory = mOUi.mOInventory;
+        UWHeldShield.Pose lOPose = UWHeldShield.PoseFor(lOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)lOInventory.GetEquipped : null,
+            lOInventory != null && lOInventory.IsLeftHanded, mOUi.mOUWData != null ? mOUi.mOUWData.Textures : null, mOUi.TextureFilterMode,
+            UWClassicLayout.Frame.ViewWindowHeight, UWUiFit.Scale, mShieldLift.Step(pbDrawn, Time.unscaledDeltaTime), -mOUi.WeaponSway.Offset());
+        Sprite lOSprite = lOPose.Shown ? UWIconCache.Sprite(lOPose.Source, mOUi.TextureFilterMode) : null;
+
+        mShieldImage.enabled = lOSprite != null;
+
+        if (lOSprite == null)
+            return;
+
+        float lfViewBottom = UWClassicLayout.Frame.ViewWindowTop + UWClassicLayout.Frame.ViewWindowHeight;
+        RectTransform lORect = (RectTransform)mShieldImage.transform;
+
+        mShieldImage.sprite = lOSprite;
+        lORect.anchoredPosition = new Vector2(UWClassicLayout.Frame.ViewWindowLeft + lOPose.Left, -(lfViewBottom - lOPose.Bottom - lOPose.Height));
+        lORect.sizeDelta = new Vector2(lOPose.Width, lOPose.Height);
+    }
+
     private void fShowWorn()
     {
         UWInventory lOInventory = mOUi.mOInventory;
@@ -129,6 +154,12 @@ public sealed class UWClassicHud
         // The widened frame moves the parts (UWClassicWide); the weapon with the hole's middle.
         UWClassicWide.Attach(fFrame());
         UWClassicWide.InHole((RectTransform)mWeaponImage.transform);
+
+        // Co-op: the held shield beside the weapon, at the hole's left edge (it does not follow the hole's middle).
+        mShieldImage = UWUiKit.CreateFrameImage(fFrame(), "HeldShield", 0f, 0f, 1f, 1f, Color.white);
+        mShieldImage.raycastTarget = false;
+        mShieldImage.enabled = false;
+        UWIconPalette.Apply(mShieldImage);
     }
 
     /// <summary>The window picture, after the background and before the frame picture.</summary>
@@ -270,6 +301,7 @@ public sealed class UWClassicHud
             ((RectTransform)mWeaponImage.transform).anchoredPosition = new Vector2(wLeftOffset + lOOffset.X + mOUi.WeaponSway.Offset(), lfY);
         }
 
+        fShowShield(lOCharacter.Weapon.DrawWWeapon); // Co-op
         fUpdateSprite(mCharImage, lOCharacter.Paperdoll.CharTexture, ref mPrevCharTex);
         fMatchSize(mCharBackdropImage, mCharImage);
         fUpdateSprite(mHelmetImage, lOCharacter.Paperdoll.HelmetTexture, ref mPrevHelmetTex);

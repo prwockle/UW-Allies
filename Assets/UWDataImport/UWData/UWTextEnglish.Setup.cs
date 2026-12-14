@@ -105,6 +105,14 @@ namespace UWDataImport.UWData
 			fAdd("setup.sound.title", "Sound");
 			fAdd("setup.sound.hint",
 				"Sound comes from the emulated AdLib card, as in 1992; the music can also play its MT-32 version on General MIDI. The original only knew on and off, and the same two switches sit in the options panel in the game; the volumes are ours. The two switches belong to the save game, as in the original - a save loaded here brings the state it was saved with, the volumes stay.");
+			// Recoverable arrows mod.
+			fAdd("setup.gameplay.arrow_recovery", "Recoverable arrows");
+			fAdd("setup.gameplay.arrow_recovery.hint",
+				"An arrow or crossbow bolt of yours that hits nobody and would have broken against a wall or the floor may come through whole, and lies where it fell to be picked up again. Half of them by default; the chance is the \"Chance\" line of arrow-recovery.json in the user folder.");
+			// Held shield mod.
+			fAdd("setup.gameplay.held_shield", "Held shield");
+			fAdd("setup.gameplay.held_shield.hint",
+				"The shield in your shield hand is drawn in the first-person view, at the lower left as the weapon is at the lower right: raised with the weapon drawn, hanging low without. The game has no picture of a held shield, so it is the shield's own icon, enlarged by whole pixels.");
 			// Perfect pixel ratios mod.
 			fAdd("setup.graphics.perfect_pixels", "Perfect pixel ratios");
 			fAdd("setup.graphics.perfect_pixels.hint",
@@ -113,6 +121,13 @@ namespace UWDataImport.UWData
 			fAdd("setup.sound.combat_music", "Combat music");
 			fAdd("setup.sound.combat_music.hint",
 				"Off: a fight changes no music - no combat themes, no armed theme for a drawn weapon, no victory fanfare; the piece that was playing goes on. On: the original's combat music.");
+			fAdd("setup.sound.ambient", "Ambient beds");
+			fAdd("setup.sound.ambient.hint",
+				"Quiet recordings of a place - a cave, a river, a furnace - under the music, from a mod or the Ambient folder. They follow the sound volume.");
+			fAdd("setup.sound.ambient.volume", "Ambient volume");
+			fAdd("setup.sound.ambient.quiet", "Quiet");
+			fAdd("setup.sound.ambient.normal", "Normal");
+			fAdd("setup.sound.ambient.loud", "Loud");
 			fAdd("setup.sound.mt32_roms", "MT-32 ROMs: {0}");
 			fAdd("setup.sound.mt32_problem", "MT-32: {0}");
 			fAdd("setup.sound.mt32_no_roms", "no MT-32 or CM-32L ROMs in that folder");

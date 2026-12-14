@@ -18,6 +18,13 @@ public class UWModernWeaponView : UWModernPart
 
     private RawImage mOWeapon;
 
+    /// <summary>Co-op: the held shield (UWHeldShield).</summary>
+    private RawImage mOShield;
+
+    private readonly UWHeldShield.Lift mOShieldLift = new UWHeldShield.Lift();
+
+    private float mfViewHeight = 112f;
+
     /// <summary>The HUD's canvas, the weapon's parent outside Classic Wide.</summary>
     private Transform mORoot;
 
@@ -37,6 +44,56 @@ public class UWModernWeaponView : UWModernPart
 
         // The textures' look (UWTextureLook): smooth or sharp bilinear in Remastered.
         UWWeaponFilterUI.Apply(mOWeapon);
+
+        mOShield = UWUiKit.CreateRawImage(pORoot, "Held shield", Vector2.zero, Vector2.zero);
+        mOShield.raycastTarget = false;
+        mOShield.enabled = false;
+        UWIconPalette.Apply(mOShield);
+    }
+
+    /// <summary>Co-op: the held shield at the lower left of the weapon's view (UWHeldShield), at the weapon's scale and under the
+    /// frame in Classic Wide.</summary>
+    private void fShield(bool pbDrawn)
+    {
+        float lfScale = Screen.height / mfViewHeight * WeaponScale;
+
+        if (UWPerfectPixels.Active)
+            lfScale = Mathf.Max(1f, Mathf.Round(lfScale));
+
+        float lfCentreX = Screen.width * 0.5f;
+        float lfBottom = 0f;
+        UWModernClassicFrame lOFrame = UWModernClassicFrame.Instance;
+        Transform lOParent = UWModernClassicFrame.IsActive && lOFrame != null && lOFrame.WeaponLayer != null ? lOFrame.WeaponLayer : mORoot;
+
+        if (UWModernClassicFrame.IsActive)
+        {
+            lfScale = UWModernClassicFrame.RowScale;
+            lfCentreX = UWModernClassicFrame.Hole.center.x;
+            lfBottom = UWModernClassicFrame.TopY - (UWModernClassicFrame.WeaponRow * UWModernClassicFrame.RowScale);
+        }
+
+        UWInventoryModel lOInventory = UWModernUi.Inventory;
+        float lfAcross = lfScale * UWModernHudArt.PixelAspectX;
+        UWHeldShield.Pose lOPose = UWHeldShield.PoseFor(lOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)lOInventory.GetEquipped : null,
+            lOInventory != null && lOInventory.IsLeftHanded, UWModernUi.Data != null ? UWModernUi.Data.Textures : null, mOSession.Filter, mfViewHeight,
+            lfScale, mOShieldLift.Step(pbDrawn, Time.unscaledDeltaTime), 0f);
+        Texture2D lOPicture = lOPose.Shown ? lOPose.Picture : null;
+
+        mOShield.enabled = lOPicture != null;
+
+        if (lOPicture == null)
+            return;
+
+        if (mOShield.transform.parent != lOParent)
+            mOShield.transform.SetParent(lOParent, false);
+
+        mOShield.texture = lOPicture;
+
+        float lfViewLeft = lfCentreX - (172f * 0.5f * lfAcross);
+        RectTransform lORect = (RectTransform)mOShield.transform;
+
+        lORect.anchoredPosition = new Vector2(lfViewLeft + (lOPose.Left * lfAcross), lfBottom + (lOPose.Bottom * lfScale));
+        lORect.sizeDelta = new Vector2(lOPose.Width * lfAcross, lOPose.Height * lfScale);
     }
 
     /// <summary>The drawn weapon: frame, offset, raise and sway from the session's art
@@ -44,7 +101,14 @@ public class UWModernWeaponView : UWModernPart
     /// viewport's bottom on the screen's bottom and its centre on the screen's centre.</summary>
     protected override void fUpdate()
     {
-        if (!mOSession.Art.TryGetWeapon(out UWModernWeaponFrame lOFrameNow))
+        bool lbDrawn = mOSession.Art.TryGetWeapon(out UWModernWeaponFrame lOFrameNow);
+
+        if (lbDrawn)
+            mfViewHeight = lOFrameNow.ViewHeight;
+
+        fShield(lbDrawn);
+
+        if (!lbDrawn)
         {
             mOWeapon.enabled = false;
             return;

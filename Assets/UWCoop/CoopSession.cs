@@ -56,6 +56,7 @@ namespace UWCoop
         public CoopCall Call { get; } = new CoopCall();
 
         public CoopBring Bring { get; } = new CoopBring();
+        public CoopInspect Inspect { get; } = new CoopInspect();
 
         public CoopSave Save { get; } = new CoopSave();
 
@@ -76,7 +77,7 @@ namespace UWCoop
         }
 
         // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save).
-        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen;
+        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen || Inspect.IsOpen;
 
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
@@ -404,6 +405,8 @@ namespace UWCoop
             fForwardWorld(lOLoader);
             Rest.Tick(this);
             Bring.Tick(this);
+            fInspectKey();
+            Inspect.Tick(this);
             Save.Tick(this);
             Follow.Tick(this);
             Wipe.Tick(this);
@@ -500,6 +503,7 @@ namespace UWCoop
                         Join.Disconnected();
                         Rest.Reset();
                         Bring.Reset();
+                        Inspect.Reset();
                         Save.Reset();
                         Solid.Reset();
                         Wipe.Reset();
@@ -712,6 +716,12 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.Inspect:
+                        if (HelloOk && InGame && SameGame && CoopProtocol.TryDecodeInspect(lyMessage, out CoopProtocol.InspectKind leInspect, out byte lyInspectIndex, out byte lyInspectCount, out byte[] lyInspectData))
+                            Inspect.OnMessage(this, leInspect, lyInspectIndex, lyInspectCount, lyInspectData);
+
+                        break;
+
                     case CoopProtocol.Msg.Heal:
                         if (HelloOk && SameGame && CoopProtocol.TryDecodeHeal(lyMessage, out int liHealed, out bool lbHealedFully))
                             HealOther.OnMessage(this, liHealed, lbHealedFully);
@@ -873,6 +883,10 @@ namespace UWCoop
                     Bring.Ask(this);
                     break;
 
+                case "/inspect":
+                    Inspect.Ask(this);
+                    break;
+
                 case "/mic":
                     Voice.ToggleMic();
                     break;
@@ -907,9 +921,19 @@ namespace UWCoop
                         break;
                     }
 
-                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here), /mic, /mute, /unmute, /volume 0-100, /voice, /music psx|pc");
+                    mOPendingChat.Enqueue("* Commands: /goto (go to " + lsPeer + "), /bring (call " + lsPeer + " here), /inspect (see " + lsPeer + "'s gear), /mic, /mute, /unmute, /volume 0-100, /voice, /music psx|pc");
                     break;
             }
+        }
+
+        // The inspection key (the comma): asks the other player for their gear, as long as nothing else holds the keys.
+        private void fInspectKey()
+        {
+            Keyboard lOKeyboard = Keyboard.current;
+
+            if (lOKeyboard != null && InGame && HelloOk && !Inspect.IsOpen && !mbTyping && !UWControls.IsTextEntryActive && !mOLookScreen.IsOpen && !QuestionOpen && !CoopGame.IsTalking
+                && !CoopGame.IsMapOpen && lOKeyboard[Options.InspectKey].wasPressedThisFrame)
+                Inspect.Ask(this);
         }
 
         // This player to the other one's side on the level, by the game's own teleport (/goto, and a yes to /bring); false
@@ -1563,7 +1587,8 @@ namespace UWCoop
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
             CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question;
 
-            mOHud.Show(Loader, lbCovered || lOQuestion != null ? null : mlsStatus, lbCovered ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion);
+            mOHud.Show(Loader, lbCovered || lOQuestion != null || Inspect.IsOpen ? null : mlsStatus, lbCovered || Inspect.IsOpen ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion,
+                lbCovered ? null : Inspect.Shown);
 
             // The other player on the open map, where the map shows their level (DFU Allies' Detect Ally).
             bool lbMark = !Options.NoHud && PartnerInWorld && CoopGame.IsMapOpen;

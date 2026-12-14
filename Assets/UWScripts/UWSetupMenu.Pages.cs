@@ -432,6 +432,20 @@ public partial class UWSetupMenu
                 GetOn = () => UWCombatMusic.Enabled, SetOn = pbOn => UWCombatMusic.Enabled = pbOn
             })
             .Add(fHint("sound.combat_music.hint", UWText.T("setup.sound.combat_music.hint"), 14f))
+            // Ambient beds mod (UWAmbientBeds): the recordings a mod or the Ambient folder brings, under the music.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = "sound.ambient", Text = UWText.T("setup.sound.ambient"), Advance = 30f,
+                GetOn = () => UWAmbientBeds.Enabled, SetOn = pbOn => UWAmbientBeds.Enabled = pbOn
+            })
+            .Add(fHint("sound.ambient.hint", UWText.T("setup.sound.ambient.hint"), 6f))
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.ChoiceRow, Id = "sound.ambient.volume", Text = UWText.T("setup.sound.ambient.volume"),
+                Choices = new[] { UWText.T("setup.sound.ambient.quiet"), UWText.T("setup.sound.ambient.normal"), UWText.T("setup.sound.ambient.loud") },
+                ChoiceColumns = WideChoiceColumns, Advance = 38f,
+                GetIndex = () => UWAmbientBeds.VolumeIndex, Choose = piStep => UWAmbientBeds.VolumeIndex = piStep
+            })
             .Add(new UWSetupRow
             {
                 Kind = Kind.Toggle, Id = Defs.SoundEnabled.LabelId, Def = Defs.SoundEnabled, Width = 220f,
@@ -887,6 +901,20 @@ public partial class UWSetupMenu
                 Kind = Kind.ChoiceRow, Id = Defs.LizardWords.LabelId, Def = Defs.LizardWords, ChoiceColumns = WindowChoiceColumns, Advance = 30f
             })
             .Add(fHint(Defs.LizardWords, 10f))
+            // Co-op: RECOVERABLE ARROWS (UWArrowRecovery), at once.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = "gameplay.arrow_recovery", Text = UWText.T("setup.gameplay.arrow_recovery"), Advance = 30f,
+                GetOn = () => UWArrowRecovery.Enabled, SetOn = pbOn => UWArrowRecovery.Enabled = pbOn
+            })
+            .Add(fHint("gameplay.arrow_recovery.hint", UWText.T("setup.gameplay.arrow_recovery.hint"), 14f))
+            // Co-op: THE HELD SHIELD (UWHeldShield), at once.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = "gameplay.held_shield", Text = UWText.T("setup.gameplay.held_shield"), Advance = 30f,
+                GetOn = () => UWHeldShield.Enabled, SetOn = pbOn => UWHeldShield.Enabled = pbOn
+            })
+            .Add(fHint("gameplay.held_shield.hint", UWText.T("setup.gameplay.held_shield.hint"), 14f))
             // DEAL THE ATTRIBUTE POINTS AT CHARACTER CREATION ONESELF (per user, 2026-10-01: for
             // those who do not like their values to depend on luck; off by default). Takes effect at
             // the next character creation.

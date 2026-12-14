@@ -9,7 +9,7 @@ namespace UWCoop
     // Drives the game for runs nobody watches (switches in CoopOptions). Added only when a test switch is
     // given. Reaches into private parts of the port by reflection: the intro's finish step and the
     // character creation screen's steps.
-    public sealed class CoopTest : MonoBehaviour
+    public sealed partial class CoopTest : MonoBehaviour
     {
         private static readonly int[][] Hops =
         {
@@ -108,6 +108,10 @@ namespace UWCoop
                 fJoinScenario(mOSession.Loader);
                 fNoteScenario(mOSession.Loader);
                 fThrowScenario(mOSession.Loader);
+                fInspectScenario(mOSession.Loader);
+                fShieldScenario(mOSession.Loader);
+                fArrowScenario(mOSession.Loader);
+                fAmbientScenario(mOSession.Loader);
                 fLeverScenario(mOSession.Loader);
                 fQuestScenario();
                 fTalkScenario(mOSession.Loader);
@@ -2923,7 +2927,7 @@ namespace UWCoop
 
         private void fEffectsScenario()
         {
-            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 4)
+            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 8)
                 return;
 
             if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
@@ -2979,6 +2983,32 @@ namespace UWCoop
             {
                 miEffectsStep = 4;
                 fNamedShot("graphics");
+                mfEffectsAt = Time.unscaledTime;
+            }
+            else if (miEffectsStep == 4 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                // The Sound window (the ambient beds' rows).
+                miEffectsStep = 5;
+                mfEffectsAt = Time.unscaledTime;
+                UWSetupMenu.OpenModWindow(true);
+            }
+            else if (miEffectsStep == 5 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                miEffectsStep = 6;
+                mfEffectsAt = Time.unscaledTime;
+                fNamedShot("sound");
+            }
+            else if (miEffectsStep == 6 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                // The Gameplay window (arrow recovery and the held shield).
+                miEffectsStep = 7;
+                mfEffectsAt = Time.unscaledTime;
+                UWSetupMenu.OpenModWindow(false);
+            }
+            else if (miEffectsStep == 7 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                miEffectsStep = 8;
+                fNamedShot("gameplay");
             }
         }
 
@@ -4282,6 +4312,14 @@ namespace UWCoop
                 ? miCallStep >= 4
                 : mOOptions.Map
                 ? miMapStep >= 2 && Time.unscaledTime - mfMapAt > 0.5f
+                : mOOptions.Inspect
+                ? InspectShotReady
+                : mOOptions.Shield
+                ? ShieldShotReady
+                : mOOptions.Arrows
+                ? ArrowsShotReady
+                : mOOptions.Ambient
+                ? AmbientShotReady
                 : mOOptions.Throw
                 ? mOSession.Flights.InTheAir > 0
                 : mOOptions.Notes

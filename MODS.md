@@ -1,6 +1,6 @@
 # Mods beside the co-op
 
-Four small mods live in this fork next to the co-op (`COOP.md`). None needs the co-op; each has its own folder and a
+Small mods live in this fork next to the co-op (`COOP.md`). None needs the co-op; each has its own folder and a
 few marked lines in the port's files.
 
 ## Warm light (`Assets/WarmLight`)
@@ -89,6 +89,60 @@ Touch points (lines start with `Co-op:` or name True Dark):
 2. `UWRemasterLights.cs` and `UWPaletteEffects.cs`: the torches', chandeliers' and fireplaces' light.
 3. `UWLevelLoader.cs` (`CreatePictureGroup`, `SpawnPicture`) and `Build/UWObjectSpawner.cs` (`SpawnPicture`).
 4. `UWEffectsScreen.cs`: the row; `UWTextEnglish.Effects.cs`: its label.
+
+## Recoverable arrows (`Assets/ArrowRecovery`)
+
+On by default; **Arrow recovery** in the Gameplay window. As DFU Allies' Recoverable Arrows: an arrow or crossbow bolt of the
+player's that hits nobody can be picked up again. The original wears a missile out on impact like anything else (its hit
+points against the speed it strikes with, halved per quality class), and a worn-out arrow is debris. With this on, an arrow
+that would have broken against a wall, a door or the floor has a chance to come through instead - 50 %, or the `Chance` in
+`arrow-recovery.json` (0 to 100) - and falls where it struck like any dropped thing. One roll per arrow. An arrow that
+struck a creature is not spared, nor are spells, traps', creatures' missiles and thrown weapons. In the co-op each machine
+decides for its own player's arrows; what comes to rest arrives on the other machine by the world sync.
+
+Touch points (lines start with `Co-op:`):
+
+1. `UWDataImport/UWData/UWMissileWorld.cs`: `DamageSelf` asks `UWCoopHooks.ArrowSpared` before the arrow is destroyed;
+   `StrikeCreature` and `HitCreatureWalkingIn` mark the flight as having struck a creature.
+2. `UWFlight.cs` (`StruckCreature`, `Recovery`) and `UWCoopHooks.cs` (the hook).
+3. `UWSetupMenu.Pages.cs` (Gameplay page row) and `UWTextEnglish.Setup.cs`.
+
+## Held shield (`Assets/HeldShield`)
+
+On by default; **Held shield** in the Gameplay window. The first-person view draws the shield you wear: the game has no
+picture of one held up, so its inventory picture is drawn larger, by a whole number of screen pixels, at the lower left of
+the view. It hangs low while the weapon is put away and lifts as the weapon is drawn (0.18 s), and sways with the weapon.
+In all three views: the first game's classic screen (`UWClassicHud`), the second game's (`UWGameScreenUw2`), and the
+modern interface (`UWModernWeaponView`, also with the classic frame). The shield is the one in the shield hand
+(`UWArmourProtection.GetShieldSlot`), objects 0x3B to 0x3F. Kept in `held-shield.json`.
+
+## Ambient beds (`Assets/AmbientBeds`)
+
+On by default, and silent until a recording exists: the game brings none. **Ambient beds** and **Ambient volume** (Quiet,
+Normal, Loud) in the Sound window; the beds follow the sound effects' volume and switch. The system is built so that
+recordings can be dropped in later; nothing of it goes over the co-op's wire (each machine plays its own player's place).
+Files are `.ogg` or `.wav`, looped, in `Ambient/<game>/` ("uw1", "uw2") in the folder of a mod in force for the game, or in
+the user folder (which wins). A later mod wins over an earlier one; zip mods are not read.
+
+| File | Plays |
+|---|---|
+| `level01.ogg` ... | the bed of a level, by the number the game shows (UW1 1 to 9; the second game's levels from 1) |
+| `water.ogg`, `lava.ogg` | a loop from the nearest water (or lava) square within five squares, in the world, quieter with distance |
+| `ambient.json` | optional, below |
+
+```json
+{ "FadeSeconds": 2.5, "Volume": 1.0,
+  "Levels": [ { "Level": 3, "File": "caves.ogg", "Volume": 0.8 } ],
+  "Zones":  [ { "Name": "Great hall", "Level": 3, "X0": 10, "Y0": 12, "X1": 22, "Y1": 30, "File": "hall.ogg", "Volume": 1.0 } ],
+  "Water": "river.ogg", "Lava": "furnace.ogg" }
+```
+
+A zone is a rectangle of squares on a level (both corners included); while the player stands in it, its bed replaces the
+level's, and the later zone wins where two overlap. Beds crossfade over `FadeSeconds`. The folders are listed again every
+five seconds, so a file put in is heard soon. A pack is a mod folder with a `mod.json` (kind `content`, games `["uw1","uw2"]`)
+and an `Ambient/uw1/` folder. Kept in `ambient-beds.json` (`On`, `Volume` in per cent).
+
+Touch points: `UWSetupMenu.Pages.cs` (`fBuildSoundPage`) and `UWTextEnglish.Setup.cs` only; the rest is the mod's own folder.
 
 ## Settings baked into the build (`Assets/StreamingAssets/CoopDefaults`)
 

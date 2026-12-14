@@ -42,6 +42,7 @@ namespace UWCoop
         private Line mOChat;
         private CoopPartyPanel mOParty;
         private CoopAskBox mOAsk;
+        private CoopInspectBox mOInspect;
         private CoopMapMark mOMapMark;
         private CoopFlare mOFlare;
 
@@ -59,7 +60,7 @@ namespace UWCoop
         // Shows what is given; an empty list hides that line, an empty party the panel. Call every frame while in the
         // dungeon, or Hide.
         public void Show(UWLevelLoader pOLoader, IReadOnlyList<string> pOStatus, IReadOnlyList<CoopPartyMember> pOParty, IReadOnlyList<string> pONotice,
-            bool pbNoticeAlarm, string psChat, Question pOAsk = null)
+            bool pbNoticeAlarm, string psChat, Question pOAsk = null, CoopInspect.Card pOInspect = null)
         {
             UWFont lOFont = pOLoader != null && pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Fonts.Get(UWFonts.FontType.Normal) : null;
 
@@ -91,6 +92,19 @@ namespace UWCoop
                 mOAsk.Show(lOFont, pOAsk.Text, pOAsk.Yes, pOAsk.No, NoticeTop);
             else
                 mOAsk.Hide();
+
+            // The inspection card over the whole view (CoopInspect).
+            if (pOInspect != null)
+            {
+                int liTop = (CoopGame.IsUw2 ? UWClassicLayoutUw2.Frame.ViewWindowTop : UWClassicLayout.Frame.ViewWindowTop) + 2;
+                int liHeight = (CoopGame.IsUw2 ? UWClassicLayoutUw2.Frame.ViewWindowHeight : UWClassicLayout.Frame.ViewWindowHeight) - 4;
+
+                mOInspect.Show(lOFont, pOInspect, liTop, liHeight);
+            }
+            else
+            {
+                mOInspect.Hide();
+            }
         }
 
         // The other player's mark on the open map (CoopMapMark), or none with a null name. Call after Show, each frame.
@@ -192,6 +206,7 @@ namespace UWCoop
             mOChat = MakeLine(mOFrame, "Chat");
             mOParty = new CoopPartyPanel(mOFrame);
             mOAsk = new CoopAskBox(mOFrame);
+            mOInspect = new CoopInspectBox(mOFrame);
             mOMapMark = new CoopMapMark(mOFrame);
             mOFlare = new CoopFlare(mOFrame);
         }

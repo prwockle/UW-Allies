@@ -574,16 +574,30 @@ namespace UWDataImport.UWData
 			int liScaled = UWDamageTypes.Scale(lOEntry.Resistances, piDamage, liType);
 			bool lbProtected = pORecord.Object != null && pORecord.Object.DoorDirection;
 
+			int liHpBefore = pORecord.Hp;
+
 			if (!UWObjectDamageRules.Wear(pORecord.Hp, liScaled, lOEntry.QualityClass, lbProtected, out int liNewHp))
 			{
+				// Co-op: told to the recoverable arrows' count (UWArrowRecovery).
+				if (piType == 0 && UWCoopHooks.ArrowImpact != null)
+					UWCoopHooks.ArrowImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, false);
+
 				pORecord.Hp = liNewHp;
 
 				return false;
 			}
 
-			pORecord.Hp = 0;
+			if (piType == 0 && UWCoopHooks.ArrowImpact != null)
+				UWCoopHooks.ArrowImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, true);
 
 			UWFlight lOFlight = fMobile.FlightAt(pORecord.Index);
+
+			// Co-op: a recoverable arrow (UWArrowRecovery) that the wall or the floor would have broken comes through; the
+			// impact's own damage only (piType 0), not the lava's fire.
+			if (piType == 0 && lOFlight != null && UWCoopHooks.ArrowSpared != null && UWCoopHooks.ArrowSpared(lOFlight))
+				return false;
+
+			pORecord.Hp = 0;
 
 			if (lOFlight == null)
 			{
@@ -788,6 +802,7 @@ namespace UWDataImport.UWData
 
 			// missile_newhit's loner bit after a creature: a homing dart ends with its next step (UWHomingDartRules).
 			pOFlight.Record.Loner = true;
+			pOFlight.StruckCreature = true; // Co-op: it has hit somebody (UWArrowRecovery)
 
 			if (!UWMissileHitRules.Detonates(pOFlight.Record.ItemId))
 				fShowImpact(pOFlight, false);
@@ -812,7 +827,8 @@ namespace UWDataImport.UWData
 				|| !UWMissileHitRules.HurtsWhoWalksIntoIt(pOFlight.Record.ItemId, fEntry(pOFlight.Record.ItemId).UsedWhenThrown))
 				return;
 
-			fDamageCreature(pOFlight, pOActor);
+			if (fDamageCreature(pOFlight, pOActor))
+				pOFlight.StruckCreature = true; // Co-op: (UWArrowRecovery)
 		}
 
 		/// <summary>The missile's hit on a creature without the impact picture - StrikeCreature's and HitCreatureWalkingIn's.

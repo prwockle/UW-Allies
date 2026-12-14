@@ -1132,6 +1132,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         lOWindow.gameObject.AddComponent<RectMask2D>();
         mOWeapon = fImageIn(lOWindow, "Weapon", 0f, 0f, 1f, 1f, null);
 
+        // Co-op: the held shield (UWHeldShield), in the same window, cut at its edges like the weapon.
+        mOShield = fImageIn(lOWindow, "HeldShield", 0f, 0f, 1f, 1f, null);
+        mOShield.raycastTarget = false;
+        mOShield.enabled = false; // Co-op: the second game's pictures are colours already (no palette shader)
+
         // The textures' look (UWTextureLook): smooth or sharp bilinear in Remastered.
         UWWeaponFilterUI.Apply(mOWeapon);
 
@@ -1440,8 +1445,33 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>The step's picture at its place in the view (do_fbuf_bms: weap_x, and 127 - weap_y).</summary>
+    // Co-op: the held shield (UWHeldShield).
+    private Image mOShield;
+    private readonly UWHeldShield.Lift mOShieldLift = new UWHeldShield.Lift();
+
+    private void fShowShield()
+    {
+        if (mOShield == null)
+            return;
+
+        UWHeldShield.Pose lOPose = UWHeldShield.PoseFor(mOInventory != null ? (System.Func<UWArmorItemMap.BodySlot, UWObject>)mOInventory.GetEquipped : null,
+            mOInventory != null && mOInventory.IsLeftHanded, mOData.Textures, FilterMode.Point, UWClassicLayoutUw2.Frame.ViewWindowHeight, UWUiFit.Scale,
+            mOShieldLift.Step(meWeapon != WeaponStateEnum.Hidden, Time.unscaledDeltaTime), mOWeaponSway != null ? -mOWeaponSway.Offset() : 0f);
+        Sprite lOSprite = lOPose.Shown ? fCachedPicture(UWTexture.TextureTypes.OBJECTS, lOPose.ObjectId) : null;
+
+        mOShield.enabled = lOSprite != null;
+
+        if (lOSprite == null)
+            return;
+
+        mOShield.sprite = lOSprite;
+        UWUiKit.SetRect(mOShield.rectTransform, lOPose.Left, -(UWClassicLayoutUw2.Frame.ViewWindowHeight - lOPose.Bottom - lOPose.Height), lOPose.Width, lOPose.Height);
+    }
+
     private void fShowWeapon()
     {
+        fShowShield(); // Co-op
+
         UWWeaponAnimations lOAnimations = mOData.WeaponAnimations;
         int liRecord = ((mbWeaponLefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.KindsPerHand) + miWeaponKind;
 

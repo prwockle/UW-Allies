@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 26; // 20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
+        public const ushort Version = 27; // 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -56,6 +56,7 @@ namespace UWCoop
             Heal = 33,
             Swing = 34,
             Voice = 35,
+            Inspect = 36,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -836,6 +837,60 @@ namespace UWCoop
             pyKind = lyKind;
 
             return lbOk && lyKind <= 4;
+        }
+
+        // Either way, the paperdoll inspection (CoopInspect): Ask - show me your gear; Piece - one piece (index of count) of the
+        // answer, a picture of the sender's figure and the lines under it, in pieces to fit the frame.
+        public enum InspectKind : byte
+        {
+            Ask = 0,
+            Piece = 1
+        }
+
+        public const int InspectPieceBytes = 3500;
+
+        public static byte[] EncodeInspect(InspectKind peKind, byte pyIndex, byte pyCount, byte[] pyData, int piOffset, int piLength)
+        {
+            return fBuild(Msg.Inspect, w =>
+            {
+                w.Write((byte)peKind);
+                w.Write(pyIndex);
+                w.Write(pyCount);
+                w.Write((ushort)piLength);
+
+                if (piLength > 0)
+                    w.Write(pyData, piOffset, piLength);
+            });
+        }
+
+        public static bool TryDecodeInspect(byte[] pyPayload, out InspectKind peKind, out byte pyIndex, out byte pyCount, out byte[] pyData)
+        {
+            InspectKind leKind = InspectKind.Ask;
+            byte lyIndex = 0;
+            byte lyCount = 0;
+            byte[] lyData = null;
+            bool lbOk = fRead(pyPayload, Msg.Inspect, r =>
+            {
+                leKind = (InspectKind)r.ReadByte();
+                lyIndex = r.ReadByte();
+                lyCount = r.ReadByte();
+                int liLength = r.ReadUInt16();
+
+                if (liLength > InspectPieceBytes)
+                    throw new ArgumentException("piece too long");
+
+                lyData = liLength > 0 ? r.ReadBytes(liLength) : new byte[0];
+
+                if (lyData.Length != liLength)
+                    throw new EndOfStreamException();
+            });
+
+            peKind = leKind;
+            pyIndex = lyIndex;
+            pyCount = lyCount;
+            pyData = lyData;
+
+            return lbOk && leKind <= InspectKind.Piece && (leKind == InspectKind.Ask || (lyCount > 0 && lyIndex < lyCount));
         }
 
         // Either way, a frame of the sender's voice (CoopVoice): a sequence number and 20 ms of Opus (16 kHz, mono).

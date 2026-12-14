@@ -198,9 +198,14 @@ namespace UWCoop
         public bool SaveLoad;
         public bool Notes;
         public bool Throw;
+        public bool Inspect;
+        public bool Shield;
+        public bool Arrows;
+        public bool Ambient;
         public Key ReviveKey = Key.R;
         public Key LookKey = Key.L;
         public Key CallKey = Key.Period;
+        public Key InspectKey = Key.Comma;
         public Key VanityKey = Key.Backslash;
         public CoopLook Look;
         public bool LookMenu;
@@ -252,7 +257,7 @@ namespace UWCoop
 
         public bool Requested => Host || JoinHost != null;
 
-        public bool HasTestSwitches => AutoStart || Say != null || HasStand || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || SheetPath != null || ShotPath != null || QuitAfter > 0f;
+        public bool HasTestSwitches => AutoStart || Say != null || HasStand || HasTele || Face || Creature || Kill || Fight || Door || Lever || Quests || Talk || Travel || Party || Rest || Spawn || Map || Call || Goto || Solid || Wipe || Rules || Menu || Warm || Effects || Music || Portraits || Dwarf || Goblin || Trilkhai || HealOther || SwingSync || VoiceTest || Bring || CoopSave || Invisible || Slots || Items || Pace || Levels || DownSelf || AutoRevive || Look != null || LookMenu || WorldChange || Carry || SaveLoad || Notes || Throw || Inspect || Shield || Arrows || Ambient || SheetPath != null || ShotPath != null || QuitAfter > 0f;
 
         public static CoopOptions Parse(string[] pyArgs)
         {
@@ -385,6 +390,16 @@ namespace UWCoop
 
             if (!string.IsNullOrEmpty(lsVanityKey) && Enum.TryParse(lsVanityKey, true, out Key leVanityKey))
                 lOOptions.VanityKey = leVanityKey;
+
+            string lsInspectKey = fValue(pyArgs, "-coop-inspectkey");
+
+            if (!string.IsNullOrEmpty(lsInspectKey) && Enum.TryParse(lsInspectKey, true, out Key leInspectKey))
+                lOOptions.InspectKey = leInspectKey;
+
+            lOOptions.Inspect = fHas(pyArgs, "-coop-inspect");
+            lOOptions.Shield = fHas(pyArgs, "-coop-shield");
+            lOOptions.Arrows = fHas(pyArgs, "-coop-arrows");
+            lOOptions.Ambient = fHas(pyArgs, "-coop-ambient");
 
             string lsCallKey = fValue(pyArgs, "-coop-callkey");
 

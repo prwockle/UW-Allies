@@ -55,5 +55,18 @@ namespace UWDataImport.UWData
 
 		/// <summary>The host's picture of it, null for none.</summary>
 		public object View { get; set; }
+
+		/// <summary>Co-op: it struck a creature (UWArrowRecovery spares only an arrow that hit nobody).</summary>
+		public bool StruckCreature { get; set; }
+
+		public enum RecoveryEnum
+		{
+			Unrolled,
+			Spared,
+			Broken
+		}
+
+		/// <summary>Co-op: what UWArrowRecovery decided for this arrow at its first destroying impact (one roll per arrow).</summary>
+		public RecoveryEnum Recovery { get; set; }
 	}
 }

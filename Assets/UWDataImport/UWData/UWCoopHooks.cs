@@ -49,6 +49,13 @@ namespace UWDataImport.UWData
 		// A conversation ended and wrote back what it changed (memory, partner, trade): the other machine has to know.
 		public static Action<UWConversationSession> ConversationEnded;
 
+		/// <summary>Recoverable arrows (UWArrowRecovery, Assets/ArrowRecovery): whether the arrow of this flight that its impact
+		/// would have destroyed comes through instead. Null: never.</summary>
+		public static Func<UWFlight, bool> ArrowSpared;
+
+		// Co-op: an impact wore a flying arrow or bolt (item id, damage, quality class, hit points before, destroyed by it).
+		public static Action<int, int, int, int, bool> ArrowImpact;
+
 		// The other player's square on this level, null when there is none: a second place the second game's timer
 		// triggers count as near.
 		public static Func<UWTilePos?> OtherPlayerTile;
