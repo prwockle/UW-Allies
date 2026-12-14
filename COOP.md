@@ -619,7 +619,7 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    64 x 64 picture, `UWRemasterLights.cs` refreshes it every quarter second, `UWOwnTile.TryGetDoorPlane`); one line each in
    the dungeon, sprite, decal and particle shaders. The original look's light map still has no walls.
 
-The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music, recoverable arrows, the held shield, ambient beds) have their own touch points, in `MODS.md`.
+The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music, recoverable missiles, the held shield, ambient beds) have their own touch points, in `MODS.md`.
 
 ## Testing
 

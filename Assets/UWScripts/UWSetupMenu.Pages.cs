@@ -901,13 +901,13 @@ public partial class UWSetupMenu
                 Kind = Kind.ChoiceRow, Id = Defs.LizardWords.LabelId, Def = Defs.LizardWords, ChoiceColumns = WindowChoiceColumns, Advance = 30f
             })
             .Add(fHint(Defs.LizardWords, 10f))
-            // Co-op: RECOVERABLE ARROWS (UWArrowRecovery), at once.
+            // Co-op: RECOVERABLE MISSILES (UWMissileRecovery), at once.
             .Add(new UWSetupRow
             {
-                Kind = Kind.Toggle, Id = "gameplay.arrow_recovery", Text = UWText.T("setup.gameplay.arrow_recovery"), Advance = 30f,
-                GetOn = () => UWArrowRecovery.Enabled, SetOn = pbOn => UWArrowRecovery.Enabled = pbOn
+                Kind = Kind.Toggle, Id = "gameplay.missile_recovery", Text = UWText.T("setup.gameplay.missile_recovery"), Advance = 30f,
+                GetOn = () => UWMissileRecovery.Enabled, SetOn = pbOn => UWMissileRecovery.Enabled = pbOn
             })
-            .Add(fHint("gameplay.arrow_recovery.hint", UWText.T("setup.gameplay.arrow_recovery.hint"), 14f))
+            .Add(fHint("gameplay.missile_recovery.hint", UWText.T("setup.gameplay.missile_recovery.hint"), 14f))
             // Co-op: THE HELD SHIELD (UWHeldShield), at once.
             .Add(new UWSetupRow
             {

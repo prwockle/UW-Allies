@@ -49,12 +49,19 @@ namespace UWDataImport.UWData
 		// A conversation ended and wrote back what it changed (memory, partner, trade): the other machine has to know.
 		public static Action<UWConversationSession> ConversationEnded;
 
-		/// <summary>Recoverable arrows (UWArrowRecovery, Assets/ArrowRecovery): whether the arrow of this flight that its impact
-		/// would have destroyed comes through instead. Null: never.</summary>
-		public static Func<UWFlight, bool> ArrowSpared;
+		/// <summary>Recoverable missiles (UWMissileRecovery, Assets/MissileRecovery): whether the missile of this flight that its
+		/// impact would have destroyed comes through instead (the flight, its item's chance to break on landing). Null: never.
+		/// </summary>
+		public static Func<UWFlight, int, bool> MissileSpared;
 
-		// Co-op: an impact wore a flying arrow or bolt (item id, damage, quality class, hit points before, destroyed by it).
-		public static Action<int, int, int, int, bool> ArrowImpact;
+		// Co-op: the same for a missile that is breaking by chance as it comes to rest (its record's number, the chance).
+		public static Func<int, int, bool> MissileLandingSpared;
+
+		// Co-op: whether a kept missile that would be launched again for want of a footing lies where it is (its record's number).
+		public static Func<int, bool> MissileLiesStill;
+
+		// Co-op: an impact wore a thing in flight (item id, damage, quality class, hit points before, destroyed by it).
+		public static Action<int, int, int, int, bool> MissileImpact;
 
 		// The other player's square on this level, null when there is none: a second place the second game's timer
 		// triggers count as near.

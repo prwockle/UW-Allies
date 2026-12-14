@@ -105,10 +105,10 @@ namespace UWDataImport.UWData
 			fAdd("setup.sound.title", "Sound");
 			fAdd("setup.sound.hint",
 				"Sound comes from the emulated AdLib card, as in 1992; the music can also play its MT-32 version on General MIDI. The original only knew on and off, and the same two switches sit in the options panel in the game; the volumes are ours. The two switches belong to the save game, as in the original - a save loaded here brings the state it was saved with, the volumes stay.");
-			// Recoverable arrows mod.
-			fAdd("setup.gameplay.arrow_recovery", "Recoverable arrows");
-			fAdd("setup.gameplay.arrow_recovery.hint",
-				"An arrow or crossbow bolt of yours that hits nobody and would have broken against a wall or the floor may come through whole, and lies where it fell to be picked up again. Half of them by default; the chance is the \"Chance\" line of arrow-recovery.json in the user folder.");
+			// Recoverable missiles mod.
+			fAdd("setup.gameplay.missile_recovery", "Recoverable missiles");
+			fAdd("setup.gameplay.missile_recovery.hint",
+				"A sling stone, arrow, bolt or thrown weapon of yours that hits nobody does not break, neither against a wall nor as it lands, and lies where it fell to be picked up again. Water and lava still take it. The \"Chance\" line of missile-recovery.json in the user folder lowers how often it is saved.");
 			// Held shield mod.
 			fAdd("setup.gameplay.held_shield", "Held shield");
 			fAdd("setup.gameplay.held_shield.hint",

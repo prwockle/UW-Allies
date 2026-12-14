@@ -56,8 +56,14 @@ namespace UWDataImport.UWData
 		/// <summary>The host's picture of it, null for none.</summary>
 		public object View { get; set; }
 
-		/// <summary>Co-op: it struck a creature (UWArrowRecovery spares only an arrow that hit nobody).</summary>
+		/// <summary>Co-op: it struck a creature (UWMissileRecovery spares only a missile that hit nobody).</summary>
 		public bool StruckCreature { get; set; }
+
+		/// <summary>Co-op: a lying thing knocked into the air again, not a shot (UWMissileRecovery keeps those too).</summary>
+		public bool KnockedLoose { get; set; }
+
+		/// <summary>Co-op: how often a missile kept by UWMissileRecovery found no footing and was launched again.</summary>
+		public int Relaunches { get; set; }
 
 		public enum RecoveryEnum
 		{
@@ -66,7 +72,8 @@ namespace UWDataImport.UWData
 			Broken
 		}
 
-		/// <summary>Co-op: what UWArrowRecovery decided for this arrow at its first destroying impact (one roll per arrow).</summary>
+		/// <summary>Co-op: what UWMissileRecovery decided for this missile the first time it would have been lost (one roll
+		/// per missile).</summary>
 		public RecoveryEnum Recovery { get; set; }
 	}
 }

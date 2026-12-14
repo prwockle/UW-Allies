@@ -412,7 +412,12 @@ namespace UWDataImport.UWData
 		/// thing does - no damage, no launch sound.</summary>
 		public UWFlight KnockLoose(UWMobileRecord pORecord)
 		{
-			return fSpawnFlight(pORecord, UWAttackResolution.NoMissileDamage, UWDamageTypes.Physical, -1, null, null, false);
+			UWFlight lOFlight = fSpawnFlight(pORecord, UWAttackResolution.NoMissileDamage, UWDamageTypes.Physical, -1, null, null, false);
+
+			if (lOFlight != null)
+				lOFlight.KnockedLoose = true; // Co-op: (UWMissileRecovery)
+
+			return lOFlight;
 		}
 
 		/// <summary>
@@ -578,23 +583,24 @@ namespace UWDataImport.UWData
 
 			if (!UWObjectDamageRules.Wear(pORecord.Hp, liScaled, lOEntry.QualityClass, lbProtected, out int liNewHp))
 			{
-				// Co-op: told to the recoverable arrows' count (UWArrowRecovery).
-				if (piType == 0 && UWCoopHooks.ArrowImpact != null)
-					UWCoopHooks.ArrowImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, false);
+				// Co-op: told to the recoverable missiles' count (UWMissileRecovery).
+				if (piType == 0 && UWCoopHooks.MissileImpact != null)
+					UWCoopHooks.MissileImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, false);
 
 				pORecord.Hp = liNewHp;
 
 				return false;
 			}
 
-			if (piType == 0 && UWCoopHooks.ArrowImpact != null)
-				UWCoopHooks.ArrowImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, true);
+			if (piType == 0 && UWCoopHooks.MissileImpact != null)
+				UWCoopHooks.MissileImpact(pORecord.ItemId, liScaled, lOEntry.QualityClass, liHpBefore, true);
 
 			UWFlight lOFlight = fMobile.FlightAt(pORecord.Index);
 
-			// Co-op: a recoverable arrow (UWArrowRecovery) that the wall or the floor would have broken comes through; the
+			// Co-op: a recoverable missile (UWMissileRecovery) that the wall or the floor would have broken comes through; the
 			// impact's own damage only (piType 0), not the lava's fire.
-			if (piType == 0 && lOFlight != null && UWCoopHooks.ArrowSpared != null && UWCoopHooks.ArrowSpared(lOFlight))
+			if (piType == 0 && lOFlight != null && UWCoopHooks.MissileSpared != null
+				&& UWCoopHooks.MissileSpared(lOFlight, lOEntry.ProjectileCulling))
 				return false;
 
 			pORecord.Hp = 0;
@@ -802,7 +808,7 @@ namespace UWDataImport.UWData
 
 			// missile_newhit's loner bit after a creature: a homing dart ends with its next step (UWHomingDartRules).
 			pOFlight.Record.Loner = true;
-			pOFlight.StruckCreature = true; // Co-op: it has hit somebody (UWArrowRecovery)
+			pOFlight.StruckCreature = true; // Co-op: it has hit somebody (UWMissileRecovery)
 
 			if (!UWMissileHitRules.Detonates(pOFlight.Record.ItemId))
 				fShowImpact(pOFlight, false);
@@ -828,7 +834,7 @@ namespace UWDataImport.UWData
 				return;
 
 			if (fDamageCreature(pOFlight, pOActor))
-				pOFlight.StruckCreature = true; // Co-op: (UWArrowRecovery)
+				pOFlight.StruckCreature = true; // Co-op: (UWMissileRecovery)
 		}
 
 		/// <summary>The missile's hit on a creature without the impact picture - StrikeCreature's and HitCreatureWalkingIn's.

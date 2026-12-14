@@ -90,22 +90,28 @@ Touch points (lines start with `Co-op:` or name True Dark):
 3. `UWLevelLoader.cs` (`CreatePictureGroup`, `SpawnPicture`) and `Build/UWObjectSpawner.cs` (`SpawnPicture`).
 4. `UWEffectsScreen.cs`: the row; `UWTextEnglish.Effects.cs`: its label.
 
-## Recoverable arrows (`Assets/ArrowRecovery`)
+## Recoverable missiles (`Assets/MissileRecovery`)
 
-On by default; **Arrow recovery** in the Gameplay window. As DFU Allies' Recoverable Arrows: an arrow or crossbow bolt of the
-player's that hits nobody can be picked up again. The original wears a missile out on impact like anything else (its hit
-points against the speed it strikes with, halved per quality class), and a worn-out arrow is debris. With this on, an arrow
-that would have broken against a wall, a door or the floor has a chance to come through instead - 50 %, or the `Chance` in
-`arrow-recovery.json` (0 to 100) - and falls where it struck like any dropped thing. One roll per arrow. An arrow that
-struck a creature is not spared, nor are spells, traps', creatures' missiles and thrown weapons. In the co-op each machine
-decides for its own player's arrows; what comes to rest arrives on the other machine by the world sync.
+On by default; **Recoverable missiles** in the Gameplay window. A sling stone, arrow, crossbow bolt, thrown stone or thrown
+hand weapon of the player's that hits nobody can be picked up again. The original loses a missile two ways: an impact wears
+it out into debris (its hit points against the speed it strikes with, halved per quality class), and as it comes to rest it
+breaks by its own chance (an arrow 3 in 8, a sling stone or bolt 4 in 8, the stone 5 in 8). With this on neither happens -
+or only the `Chance` per cent of `missile-recovery.json` are saved (100 unless the file says another). One roll per missile.
+Water, lava and the Void still take it. A missile that struck a creature is left to the original, as are spells, traps' and
+creatures' missiles. A lying missile knocked into the air again (another missile or a walker into it) is kept too. In the co-op each machine decides for its own player's missiles; what comes to rest arrives on the other
+machine by the world sync.
 
 Touch points (lines start with `Co-op:`):
 
-1. `UWDataImport/UWData/UWMissileWorld.cs`: `DamageSelf` asks `UWCoopHooks.ArrowSpared` before the arrow is destroyed;
+1. `UWDataImport/UWData/UWMissileWorld.cs`: `DamageSelf` asks `UWCoopHooks.MissileSpared` before the missile is destroyed;
    `StrikeCreature` and `HitCreatureWalkingIn` mark the flight as having struck a creature.
-2. `UWFlight.cs` (`StruckCreature`, `Recovery`) and `UWCoopHooks.cs` (the hook).
-3. `UWSetupMenu.Pages.cs` (Gameplay page row) and `UWTextEnglish.Setup.cs`.
+2. `UWDataImport/UWData/UWMobileObjectMotion.cs`: `fObjectHitsFloorTile` asks `UWCoopHooks.MissileLandingSpared` after the
+   original's chance has condemned the missile; `ApplyProjectileMotion` asks it again for one that stopped partly inside a
+   solid thing, and `MissileLiesStill` for a kept one launched again and again for want of a footing (it lies still after six
+   tries, or it could never be picked up).
+3. `UWFlight.cs` (`StruckCreature`, `KnockedLoose`, `Recovery`), `UWMissileWorld.KnockLoose` and `UWCoopHooks.cs` (the
+   hooks).
+4. `UWSetupMenu.Pages.cs` (Gameplay page row) and `UWTextEnglish.Setup.cs`.
 
 ## Held shield (`Assets/HeldShield`)
 

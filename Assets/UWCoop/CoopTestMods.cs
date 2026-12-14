@@ -6,7 +6,7 @@ using UWDataImport.UWData;
 
 namespace UWCoop
 {
-    // The scenarios of the single-player mods that ride in a pair run (-coop-inspect, -coop-shield, -coop-arrows): arrow recovery,
+    // The scenarios of the single-player mods that ride in a pair run (-coop-inspect, -coop-shield, -coop-arrows): missile recovery,
     // the held shield, and the paperdoll inspection of the other player.
     public sealed partial class CoopTest
     {
@@ -141,15 +141,17 @@ namespace UWCoop
             }
         }
 
-        // ------------------------------------------------------------------ arrow recovery (UWArrowRecovery)
+        // ------------------------------------------------------------------ missile recovery (UWMissileRecovery)
 
         private int miArrowsFired;
+        private int[] miArrowsBefore;
         private float mfArrowsNext;
         private float mfArrowsSince = -1f;
         private bool mbArrowsLogged;
 
-        // -coop-arrows: from 10 s in this player shoots 60 arrows round the compass, one every 0.2 s (arrows of a poor quality, so
-        // that the walls wear some out), and 8 s after the last logs how many the mod spared and how many broke.
+        // -coop-arrows: from 10 s in this player shoots 60 missiles round the compass, one every 0.2 s - sling stones, bolts and
+        // arrows in turn, of a poor quality, so that the walls wear some out - and 8 s after the last logs how many of each lie
+        // on the level more than before (the other player's too, by the world sync) and what the mod saved.
         private void fArrowScenario(UWLevelLoader pOLoader)
         {
             if (!mOOptions.Arrows || mbArrowsLogged)
@@ -163,18 +165,21 @@ namespace UWCoop
             if (lOMissiles == null)
                 return;
 
+            if (miArrowsBefore == null && Time.unscaledTime - mfArrowsSince > 9f)
+                miArrowsBefore = fLyingMissiles(pOLoader);
+
             if (miArrowsFired < 60 && Time.unscaledTime - mfArrowsSince > 10f && Time.unscaledTime >= mfArrowsNext)
             {
-                const int Arrow = 18;
+                int liMissile = UWObjectMechanics.SlingStoneObjectId + miArrowsFired % 3;
                 float lfAngle = miArrowsFired * (360f / 60f) * Mathf.Deg2Rad;
                 Vector3 lODirection = new Vector3(Mathf.Sin(lfAngle), 0f, Mathf.Cos(lfAngle));
-                int liSpeed = pOLoader.UWDataImporter.ObjectProperties.GetRangedSpeed(Arrow);
+                int liSpeed = pOLoader.UWDataImporter.ObjectProperties.GetRangedSpeed(liMissile);
 
                 UWMissiles.AimFromDirection(lODirection, liSpeed, out int liHeading, out int liPitch);
 
                 IUWMissileHost lIShooter = CoopGame.IsUw2 ? (IUWMissileHost)UWAttackUw2.Current : UWScene.Interaction;
 
-                lOMissiles.LaunchFromPlayer(null, Arrow, liHeading, liPitch, liSpeed, 1, UWDamageTypes.Missile, -1, lIShooter, 1);
+                lOMissiles.LaunchFromPlayer(null, liMissile, liHeading, liPitch, liSpeed, 1, UWDamageTypes.Missile, -1, lIShooter, 1);
                 miArrowsFired++;
                 mfArrowsNext = Time.unscaledTime + 0.2f;
 
@@ -184,8 +189,13 @@ namespace UWCoop
             else if (miArrowsFired >= 60 && Time.unscaledTime - mfArrowsSince > 10f)
             {
                 mbArrowsLogged = true;
-                Debug.Log("[Coop] scenario: arrows: fired " + miArrowsFired + ", impacts " + UWArrowRecovery.Impacts + ", worn out " + UWArrowRecovery.Destroying + ", spared " + UWArrowRecovery.Spared + ", broke " + UWArrowRecovery.Broken
-                    + ", the mod is on " + UWArrowRecovery.Enabled);
+                int[] liNow = fLyingMissiles(pOLoader);
+                int liAirborne = Object.FindObjectsByType<UWProjectileFlight>(FindObjectsInactive.Exclude).Length;
+
+                Debug.Log("[Coop] scenario: arrows: fired " + miArrowsFired + ", lying " + (liNow[0] - miArrowsBefore[0]) + " sling stones " + (liNow[1] - miArrowsBefore[1])
+                    + " bolts " + (liNow[2] - miArrowsBefore[2]) + " arrows, impacts " + UWMissileRecovery.Impacts + ", worn out " + UWMissileRecovery.Destroying
+                    + ", kept " + UWMissileRecovery.SparedAtImpact + " at an impact " + UWMissileRecovery.SparedAtLanding + " at a landing, lost " + UWMissileRecovery.Lost
+                    + ", still in the air " + liAirborne + ", the mod is on " + UWMissileRecovery.Enabled);
 
                 foreach (string lsLine in mOSession.World.Dump(pOLoader))
                     Debug.Log("[Dump] " + lsLine);
@@ -193,6 +203,33 @@ namespace UWCoop
         }
 
         private bool ArrowsShotReady => mbArrowsLogged;
+
+        // How many sling stones, bolts and arrows lie on the level (a pile counts its number).
+        private static int[] fLyingMissiles(UWLevelLoader pOLoader)
+        {
+            int[] liCount = new int[3];
+
+            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            {
+                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                {
+                    UWTile lOTile = pOLoader.CurrentLevel.GetTile(liX, liY);
+
+                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                        continue;
+
+                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    {
+                        int liKind = lOObject != null ? lOObject.ID - UWObjectMechanics.SlingStoneObjectId : -1;
+
+                        if (liKind >= 0 && liKind < 3)
+                            liCount[liKind] += lOObject.HasQuantity && lOObject.Quantity > 0 && lOObject.Quantity < 512 ? lOObject.Quantity : 1;
+                    }
+                }
+            }
+
+            return liCount;
+        }
 
         // ------------------------------------------------------------------ many like things put down at once (CoopWorld)
 

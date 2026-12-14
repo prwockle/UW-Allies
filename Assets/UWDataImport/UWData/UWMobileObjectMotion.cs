@@ -42,6 +42,9 @@ namespace UWDataImport.UWData
 
 		private bool mbOnObject;
 
+		// Co-op: the last settling found it partly inside a solid thing, and nothing worse.
+		private bool mbStoppedInThing;
+
 		public UWMobileObjectMotion(IUWMotionWorld pOWorld, IUWMobileObjectHost pOHost, UWCommonObjectProperties pOProperties)
 		{
 			mOWorld = pOWorld;
@@ -237,6 +240,16 @@ namespace UWDataImport.UWData
 
 				SettleResult leResult = PlacedObjectCollision(pORecord, miHomeX, miHomeY, false);
 
+				// Co-op: a recoverable missile (UWMissileRecovery) that stopped partly inside a solid thing stays as well.
+				if (leResult == SettleResult.Removed && mbStoppedInThing && UWCoopHooks.MissileLandingSpared != null
+					&& UWCoopHooks.MissileLandingSpared(pORecord.Index, fEntry(pORecord.ItemId).ProjectileCulling & 0xF))
+					leResult = SettleResult.Rests;
+
+				// Co-op: a recoverable missile that finds no footing is launched again and again; the original ends that by breaking
+				// it sooner or later, so a kept one has to lie still after a few tries.
+				if (leResult == SettleResult.MovesOn && UWCoopHooks.MissileLiesStill != null && UWCoopHooks.MissileLiesStill(pORecord.Index))
+					leResult = SettleResult.Rests;
+
 				if (leResult == SettleResult.Removed)
 				{
 					mOHost.Remove(pORecord);
@@ -323,6 +336,12 @@ namespace UWDataImport.UWData
 			if (liCull > 0 && liCull <= 8 && (mOWorld.Random() & 7) < liCull && fObjectCulling(pORecord.Object))
 				lbKeep = false;
 
+			// Co-op: a recoverable missile (UWMissileRecovery) that would break by its own chance stays - on ground, not
+			// swallowed by water (state 1) or lava (2). Asked after the game's own rolls, so their order is unchanged.
+			if (!lbKeep && liState != 1 && liState != 2 && UWCoopHooks.MissileLandingSpared != null
+				&& UWCoopHooks.MissileLandingSpared(pORecord.Index, lOEntry.ProjectileCulling & 0xF))
+				lbKeep = true;
+
 			// Nothing comes to rest in the Void (the host's level is one-based) - the first game's rule alone
 			// (IUWMotionVariant.NothingRestsInVoid; GitHub issue 41).
 			if (mOWorld.Session.Game.Motion.NothingRestsInVoid
@@ -402,6 +421,7 @@ namespace UWDataImport.UWData
 
 			mbHangs = false;
 			mbOnObject = false;
+			mbStoppedInThing = false;
 
 			if (lOEntry.IsWeightless)
 				return SettleResult.Rests;
@@ -493,6 +513,10 @@ namespace UWDataImport.UWData
 
 				break;
 			}
+
+			// Co-op: inside a thing only - no wall or ledge, no water or lava under it (UWMissileRecovery).
+			mbStoppedInThing = Scratch.Overlap != 0 && ((Scratch.Flags | Scratch.AllFlags) & 0x300) == 0 && (Scratch.Flags & 7) != 5
+				&& (Scratch.Flags & 7) != 6;
 
 			if (lbRemove)
 				return fObjectCulling(pORecord.Object) ? SettleResult.Removed : SettleResult.Rests;
