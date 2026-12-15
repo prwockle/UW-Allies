@@ -446,6 +446,16 @@ icon, `UW Allies.lnk`, in the UWCoop folder) and starts the built player from `b
 `build\play\client`, as `play_coop.ps1` does. Its choices are kept in `launcher.json` beside it. For unattended checks:
 `--shot FILE`, `--dry FILE` (the command it would run), `--go FILE` with `--play DIR` and `--extra "ARGS"`.
 
+Joining a host on another PC starts from the same copy as hosting (`build\play\host`), so a PC has one set of settings and one
+copy of the game; `build\play\client` is only for a client on the same PC as its host. Without the game's extracted files (before
+its first start) the launcher draws itself in a Windows font (Tahoma for the small letters) instead of the game's.
+
+**A download for friends**: `UWCoop\tools\package_allies.ps1` makes `publish\UW-Allies-<version>.zip` from the built player: the
+launcher compiled as `UW Allies.exe` with plain `launcher.json`, `build\player` without `UserData`, logs and Unity's backup folder, the
+texts of `Tools/CoopPackage` (`READ ME FIRST.txt`, `TESTING.txt`), `BUILD.txt` (commit, protocol, a fingerprint of the game's code),
+the licences and `docs`. The launcher finds `build\player` beside itself, else one folder up (the project's `launcher\`). The script
+stops if the package holds a file of the original games, a log, a `UserData` folder or this PC's user name or e-mail (text or UTF-16).
+
 ## The release's name and its pixels
 
 - Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
