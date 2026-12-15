@@ -1,0 +1,50 @@
+TESTING UW ALLIES  -  what to try, what to note, what to send back
+
+Which build you have: BUILD.txt. Put it in your report.
+
+==============================================================================================
+WHAT TO TRY   (any order; an hour or two covers a lot)   Both games, if you have both.
+==============================================================================================
+ Start
+ [ ] Single player starts and plays (the first start on your PC; startup problems count).
+ [ ] Host and join: "* NAME joined." appears; you see each other walk; chat works (Y).
+ [ ] A late join: the guest goes into the dungeon alone, then arrives in the host's world with
+     their own character and things.
+
+ Together
+ [ ] Fight a creature together. Both screens should show it in the same place doing the same
+     thing. Kill experience goes to both of you.
+ [ ] Doors, levers, switches, chests: one of you uses them, the other sees it. Pick up, drop and
+     throw things; thrown things and arrows are seen in flight.
+ [ ] Shoot arrows and sling stones, throw things: after landing they should lie on the floor and
+     be picked up again (the Gameplay setting "Recoverable missiles").
+ [ ] Stairs, pits, teleports: the other player follows.
+ [ ] Go down (hit points 0) and be revived (R). Let the time run out. Both down: the vote.
+ [ ] Talk to a character on each PC; trade.
+ [ ] Sleep: the other player is asked first; both sleep.
+ [ ] Heal Other, the map mark, calling out (.), /goto, /bring.
+ [ ] Save as the host; the guest is asked to save too; quit, load both, join again.
+ [ ] Inspect the other player (,), Appearance (L), the camera that looks at yourself (\).
+ [ ] Voice chat (launcher: Options, Co-op, Voice chat): open mic and push to talk. Does it cut? Is it
+     too loud or quiet? Do distance and walls feel right? Use headphones.
+
+==============================================================================================
+WHAT TO NOTE
+==============================================================================================
+ * Your build (BUILD.txt), Windows version, graphics card, screen size, fullscreen or window.
+ * Host or guest, which game, how you connected (VPN-style network, port forward, same network).
+ * Lag: does the other player's movement jerk? Do creatures lag? Does anything freeze?
+ * What went wrong: what you did, what you expected, what happened, where in the game.
+ * Anything that differs between the two screens: creatures, items, doors, the map.
+ * Crashes and freezes: did the other player's screen freeze too?
+
+==============================================================================================
+WHAT TO SEND BACK
+==============================================================================================
+ * build\play\host\player.log, copied right after the session: starting the game again can
+   overwrite it. The guest's too, if the guest is the one with the problem.
+ * What you noted above. A picture (Windows key + Shift + S) if it is about something you see.
+ * Problems before the game even starts count: Windows blocking it, the launcher not opening, the
+   game not finding your installation, a black screen. Say what you saw.
+
+Send it all to whoever sent you this download.

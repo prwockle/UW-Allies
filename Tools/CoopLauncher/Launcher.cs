@@ -127,7 +127,8 @@ internal sealed class Paths
     {
         string own = Path.GetDirectoryName(Application.ExecutablePath);
 
-        Root = Path.GetFullPath(command.Root ?? Path.Combine(own, ".."));
+        // the folder of a download holds the launcher and build\player side by side; in the project folder the launcher is in launcher\
+        Root = Path.GetFullPath(command.Root ?? (File.Exists(Path.Combine(own, "build\\player\\UR.exe")) ? own : Path.Combine(own, "..")));
         PlayerDir = Path.Combine(Root, "build\\player");
         PlayDir = Path.GetFullPath(command.Play ?? Path.Combine(Root, "build\\play"));
         Ps1Default = Path.Combine(Root, "ps1");
@@ -322,7 +323,9 @@ internal static class Launch
         return n.Length > 15 ? n.Substring(0, 15).Trim() : n;
     }
 
-    public static string Role(Settings s) { return s.Mode == "join" ? "client" : "host"; }
+    // The copy a start runs from. Joining a host on another PC uses the host's copy, so a PC has one set of settings and one copy
+    // of the game; the second copy is for a client on the same PC as its host.
+    public static string Role(Settings s) { return s.Mode == "join" && SamePc(s.Address.Trim()) ? "client" : "host"; }
 
     public static string DiscPath(Paths paths, Settings s) { return s.Ps1Path.Length > 0 ? s.Ps1Path : paths.Ps1Default; }
 
@@ -476,7 +479,7 @@ internal static class Launch
     public static string Problem(Paths paths, Settings s)
     {
         if (!File.Exists(Path.Combine(paths.PlayerDir, "UR.exe")))
-            return "No built game yet (build\\player). Run tools\\build_player.ps1 first.";
+            return "The game (build\\player) is missing. Unpack the whole download again; when building it yourself, run tools\\build_player.ps1.";
 
         if (s.Mode != "single")
         {
@@ -499,7 +502,7 @@ internal static class Launch
         string dst = Path.Combine(paths.PlayDir, role);
 
         if (Running(dst))
-            throw new InvalidOperationException(role == "host" ? "A single player or host game is already running." : "A joining game is already running.");
+            throw new InvalidOperationException(role == "client" ? "A joining game is already running." : "A game from this launcher is already running.");
 
         status("Copying the game...");
         Copy(paths.PlayerDir, dst);
@@ -679,7 +682,8 @@ internal sealed class GameFont
         f.Height = size + 1;
         f.Space = Math.Max(3, size / 2);
 
-        using (Font font = new Font("Courier New", size, FontStyle.Bold, GraphicsUnit.Pixel))
+        // (Tahoma's hinting keeps the smallest letters readable where Courier's turn to mush)
+        using (Font font = new Font(size <= 8 ? "Tahoma" : "Courier New", size, FontStyle.Bold, GraphicsUnit.Pixel))
         using (Bitmap one = new Bitmap(size * 2, size + 1))
         using (Graphics g = Graphics.FromImage(one))
         {

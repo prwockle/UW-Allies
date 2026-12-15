@@ -202,6 +202,24 @@ This software is based in part on the work of the Independent JPEG Group.
 - License: MIT, Copyright (c) 2000-2002, 2008 Frank Wen. The readme with the contributors and
   the licence text are in `ThirdParty/FluidR3/License.txt`.
 
+## UnityOpus
+
+- Project: Adrenak.UnityOpus, Vatsal Ambastha's Unity package fork of https://github.com/TyounanMOTI/UnityOpus,
+  version 1.0.0, kept as the package `Packages/com.adrenak.unityopus`, with no change of ours.
+- Used in: the voice chat of the co-op (`Assets/UWCoop/CoopVoice.cs`): `Adrenak.UnityOpus.Runtime.dll`
+  and the native library `UnityOpus.dll` (it carries Opus, below).
+- License: MIT, Copyright (c) 2024 Vatsal Ambastha, Copyright (c) 2018 TyounanMOTI. The full text is in
+  `ThirdParty/UnityOpus/LICENSE.txt`.
+
+## Opus
+
+- Project: the Opus audio codec of the Xiph.Org Foundation (https://opus-codec.org/, https://github.com/xiph/opus). It is
+  inside `UnityOpus.dll` as that package ships it; we did not build or change it.
+- Used in: the voice chat, which codes the microphone as 16 kHz mono voice and decodes the other player's.
+- License: the BSD-style licence of the project's `COPYING`, Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+  Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon,
+  with the royalty-free patent licences it names. The text, as the project has it now, is in `ThirdParty/Opus/COPYING.txt`.
+
 ## Acknowledgements
 
 These sources were used as documentation only; no code was taken from them.

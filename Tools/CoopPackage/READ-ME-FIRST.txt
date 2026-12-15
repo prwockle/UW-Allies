@@ -1,0 +1,117 @@
+ULTIMA UNDERWORLD: BRITANNIA ALLIES  ("UW Allies")  -  test build 1
+Co-op for Ultima Underworld I and II, by prwockle.
+Built on Underworld Revisited by PQMarine (MIT licence), a Unity version of the two games.
+
+Thank you for testing. Two players explore the same dungeon level together; the host runs the world.
+TESTING.txt says what to try and what to send back. BUILD.txt says which build this is.
+
+==============================================================================================
+1. WHAT YOU NEED
+==============================================================================================
+ * Windows 10 or 11, 64-bit, with a graphics card that does DirectX 11. (Windows only.)
+ * Your own copy of Ultima Underworld I and/or II from GOG.com, Steam or the EA app. Nothing of
+   the games is in this download: the game reads your copy. Other editions do not work.
+ * The same game as the other player (both in Underworld II, say) and the same download:
+   BUILD.txt has to read the same for both of you.
+ * About 400 MB of free disk space.
+ * For voice chat: a microphone, and headphones (without them the other player hears an echo).
+
+==============================================================================================
+2. INSTALL
+==============================================================================================
+ * Unzip the WHOLE download into a folder of its own (not Program Files, and not from inside the zip).
+ * Start "UW Allies.exe".
+ * Windows may say "Windows protected your PC", because the programs are not code-signed. Click
+   "More info", then "Run anyway". If your antivirus removes a file, restore it and tell me.
+ * The first start copies the game (a few seconds) and unpacks pictures from your copy of Ultima
+   Underworld. If the game cannot find your installation it asks for the folder (the one with
+   UW.EXE or UW2.EXE).
+ * Until the game has been started once the launcher looks plain: it draws itself with the letters
+   and pictures of your copy of the game, which it cannot read before then. So start a Single
+   player game once first - it also shows that the game runs on your PC.
+
+==============================================================================================
+3. PLAYING TOGETHER
+==============================================================================================
+ The launcher: the two big title buttons at the top pick the game; the Play tab has Single player,
+ Host a game and Join a game; the Options tab has Mods, Co-op, Host rules and Keys.
+
+ HOST   Host a game. Type your name, keep the port at 7777, click Host. "Your address" lists this
+        PC's addresses (home network, and any VPN-style network): send the right one to the other
+        player (see 4).
+ GUEST  Join a game. Type the host's address and the same port, click Join.
+
+ Both of you pick the same game. Either of you may start first; a lost connection comes back by
+ itself. Each of you plays your own character (create one, or load one) and goes into the dungeon;
+ a couple of seconds later the guest is brought into the host's world, with their own character and
+ things. When it works, "* NAME joined." appears in the message scroll and the other player is
+ drawn where they stand.
+
+==============================================================================================
+4. OVER THE INTERNET
+==============================================================================================
+ The two PCs connect directly (TCP, port 7777 unless you changed it); there is no server between.
+
+ * Easiest: a VPN-style network (Radmin VPN, Hamachi, ZeroTier, Tailscale and the like). Everyone
+   joins the same virtual network, and the guest types the host's address in that network - the
+   host's launcher shows it under "Your address". No router settings.
+ * Port forwarding: on the host's router, forward TCP port 7777 to the host's PC. The guest types
+   the host's public IP address (search the web for "what is my IP").
+ * Same home network: use the address that starts 192.168. or 10.
+
+ The first time you host, Windows Firewall asks whether to allow the game: allow it.
+
+==============================================================================================
+5. KEYS THE CO-OP ADDS   (change them in the launcher: Options, Keys)
+==============================================================================================
+ Y    chat: type, Enter sends; lines go into the message scroll
+ L    Appearance: how the other player sees you (figure, face, colours, size)
+ .    call out to the other player (they read where you are)
+ \    look at yourself: a camera glides out in front of you; the same key brings it back
+ ,    look at the other player's gear (or type /inspect)
+ R    hold next to a downed player for three seconds to revive them
+ V    microphone on or off (launcher: Options, Co-op, Voice chat: Off, Open mic, Push to talk on B)
+ Chat commands: /goto (go to the other player), /bring (ask them to come to you), /inspect.
+ The game's own keys are in docs\CONTROLS.md. B (push to talk) is "open bag" in the modern
+ controls and Y (chat) is "step left" in the classic ones: change one on the Keys tab if that
+ gets in your way.
+
+==============================================================================================
+6. IF YOU CANNOT CONNECT
+==============================================================================================
+ * The same game picked in both launchers (the top buttons)?
+ * The same build? A different build is ignored and nothing says so on the screen; only player.log
+   says "the other side speaks protocol ...". Compare BUILD.txt.
+ * The right address and port? From the same PC or home network first, then over the internet.
+ * Over the internet: is the port forwarded, or try a VPN-style network instead.
+ * Windows Firewall: allow the game (Windows Security, Firewall & network protection,
+   Allow an app through firewall).
+
+==============================================================================================
+7. WHAT IS NOT DONE OR NOT TRIED
+==============================================================================================
+ * Voice chat has never been tried with a real microphone and ears. How it sounds is the thing I
+   most want to hear about.
+ * A trap that uses itself up can go off again for the other player; changes inside a container the
+   other player carries stay on their PC; creatures made by the guest's own trap are dropped; area
+   and summon spells aimed at the other player; the night's ambush while sleeping comes to the
+   host's camp only.
+ * The Sound options have an "Ambient beds" switch. This build has no recordings for it: silence.
+ * The PlayStation rows on the launcher's Mods tab need a Japanese PlayStation disc and a tool that
+   is not in this download. Leave them.
+ * docs\COOP.md lists everything the co-op does and every known gap; docs\MODS.md the switches.
+
+==============================================================================================
+8. SAVES, SETTINGS, LOGS
+==============================================================================================
+ * Saves are the game's own, in the save folders of your installation (UNDEROM1, UNDEROM2), as in
+   the original. When the host saves into a slot, the guest is asked to save into that slot too.
+ * Settings and the unpacked pictures are in build\play\host\UserData.
+ * The game writes build\play\host\player.log. Send it with a report (see TESTING.txt).
+
+==============================================================================================
+9. LICENCES
+==============================================================================================
+ Underworld Revisited by PQMarine, MIT licence (LICENSE). The co-op, the launcher and the mods by
+ prwockle. Parts by others: THIRD_PARTY_NOTICES.md and the ThirdParty folder. Ultima Underworld
+ belongs to its rights holders; none of its data is in this download.
