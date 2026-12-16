@@ -41,8 +41,12 @@ namespace UWCoop
     //   -start-fire                the first game: a campfire a step or two from where a new character starts, added once
     //                              and saved with the level (CoopStartFire; single player and the host)
     //
+    //   -coop-companion            client: a windowless second player that takes orders from the other player's chat:
+    //                              1 wander about, 2 hunt down every hostile creature on the level (CoopCompanion;
+    //                              with -coop-autostart)
+    //
     // Test switches (unattended runs, see CoopTest):
-    //   -coop-autostart            skip intro, make a character, start
+    //   -coop-autostart           skip intro, make a character, start
     //   -coop-female               with -coop-autostart: make a woman (default: a man)
     //   -coop-say TEXT             one chat line once both are in
     //   -coop-tele DX,DY           teleport near the other player
@@ -214,6 +218,7 @@ namespace UWCoop
         public bool AutoRevive;
 
         public bool AutoStart;
+        public bool Companion;
         public bool Female;
         public string Say;
         public bool HasTele;
@@ -412,6 +417,7 @@ namespace UWCoop
             lOOptions.LookMenu = fHas(pyArgs, "-coop-lookmenu");
             lOOptions.XpKillerOnly = string.Equals(fValue(pyArgs, "-coop-xp"), "killer", StringComparison.OrdinalIgnoreCase);
             lOOptions.AutoStart = fHas(pyArgs, "-coop-autostart");
+            lOOptions.Companion = fHas(pyArgs, "-coop-companion");
             lOOptions.Female = fHas(pyArgs, "-coop-female");
             lOOptions.Say = fValue(pyArgs, "-coop-say");
             lOOptions.Face = fHas(pyArgs, "-coop-face");

@@ -456,6 +456,24 @@ texts of `Tools/CoopPackage` (`READ ME FIRST.txt`, `TESTING.txt`), `BUILD.txt` (
 the licences and `docs`. The launcher finds `build\player` beside itself, else one folder up (the project's `launcher\`). The script
 stops if the package holds a file of the original games, a log, a `UserData` folder or this PC's user name or e-mail (text or UTF-16).
 
+## The companion (a filming double)
+
+`-coop-companion` (with `-coop-join` and `-coop-autostart`) makes a joining copy that nobody plays: a new character with every
+skill at its best and a longsword, started windowless by `UWCoop\tools\companion.ps1` (or `UWCoop\Start Companion.cmd`) while you
+host on the same PC. It takes two orders from the host's chat line:
+
+- **1**: wander about within five tiles of where it was told, stopping now and then to turn and look another way.
+- **2**: walk to the hostile creature with the shortest way to it and fight it, then the next, until none is left on the level.
+  Where none can be walked to (a locked door, water) it hops next to the nearest. A creature its swings never touch takes a
+  direct blow; one that cannot be hurt at all is left after sixty swings.
+
+It heals itself, never steps onto a trigger that leads to another level (the host would be pulled after it), answers the host's
+questions with yes (`-coop-follow yes`) and quits 30 s after the connection is gone. Its creatures' deaths are real ones in the
+host's world: film in a game you do not mind changing.
+
+**Quiet copies** (`CoopQuiet`): the companion, and any co-op copy run with `-batchmode` (the test runs), play no sound and never
+warp, lock or hide the system's cursor (`UWPointer`).
+
 ## The release's name and its pixels
 
 - Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the

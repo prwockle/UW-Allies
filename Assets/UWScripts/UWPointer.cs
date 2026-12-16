@@ -322,7 +322,7 @@ public static class UWPointer
 
         Mouse lOMouse = fSystemMouse();
 
-        if (lOMouse != null)
+        if (lOMouse != null && !UWCoop.CoopQuiet.On) // Co-op: a quiet copy leaves the system cursor alone
             lOMouse.WarpCursorPosition(pOAt);
 
         if (peSource == SourceEnum.Pad)
@@ -406,7 +406,8 @@ public static class UWPointer
         Vector2 lOClamped = new Vector2(Mathf.Clamp(lOAt.x, pOArea.xMin, pOArea.xMax), Mathf.Clamp(lOAt.y, pOArea.yMin, pOArea.yMax));
         Mouse lOMouse = fSystemMouse();
 
-        if (lOMouse != null && (!Mathf.Approximately(lOClamped.x, lOAt.x) || !Mathf.Approximately(lOClamped.y, lOAt.y)))
+        if (lOMouse != null && !UWCoop.CoopQuiet.On // Co-op: a quiet copy leaves the system cursor alone
+            && (!Mathf.Approximately(lOClamped.x, lOAt.x) || !Mathf.Approximately(lOClamped.y, lOAt.y)))
         {
             lOMouse.WarpCursorPosition(lOClamped);
             mseSource = SourceEnum.ClassicWarp;
@@ -618,7 +619,7 @@ public static class UWPointer
         Mouse lOMouse = fSystemMouse();
         Vector2 lOAt = new Vector2(msOMotion.X, msOMotion.Y);
 
-        if (lbWarp && lOMouse != null)
+        if (lbWarp && lOMouse != null && !UWCoop.CoopQuiet.On) // Co-op: a quiet copy leaves the system cursor alone
             lOMouse.WarpCursorPosition(lOAt);
 
         // The pad goes on from there (it placed the system pointer before 7.7B too).
@@ -632,6 +633,10 @@ public static class UWPointer
     /// <summary>The Cursor's lock and visibility, written when they differ from what was written last.</summary>
     private static void fWriteCursor()
     {
+        // Co-op: a quiet copy (the companion, a test run without a window) neither locks nor hides the system cursor.
+        if (UWCoop.CoopQuiet.On)
+            return;
+
         bool lbCaptured = msOMotion.IsCaptured;
         CursorLockMode leLock = lbCaptured ? CursorLockMode.Locked : CursorLockMode.None;
         // HIDDEN UNDER THE LOADING COVER WITHOUT A WORLD (per user, 2026-12-05: a switch to the second game showed the
@@ -670,7 +675,7 @@ public static class UWPointer
     /// </summary>
     public static void ReassertHidden()
     {
-        if (msbWritten && msbWrittenVisible)
+        if (UWCoop.CoopQuiet.On || (msbWritten && msbWrittenVisible)) // Co-op: see fWriteCursor
             return;
 
         Cursor.visible = true;

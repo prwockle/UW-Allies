@@ -323,6 +323,17 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         get { return mOAttackInput != null && mOAttackInput.IsRangedTargeting; }
     }
 
+    // Co-op: a blow without a button (CoopCompanion), the first game's.
+    public bool CoopStrike(AttackTypes peKind)
+    {
+        if (mOAttackInput == null)
+            return false;
+
+        mOAttackInput.CoopStrike(peKind);
+
+        return true;
+    }
+
     private void Awake()
     {
         mGameUi = GetComponent<UWGameUI>();

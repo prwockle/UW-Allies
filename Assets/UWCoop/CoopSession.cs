@@ -173,7 +173,13 @@ namespace UWCoop
 
             if (lOOptions.HasTestSwitches)
                 lOHost.AddComponent<CoopTest>();
+
+            if (lOOptions.Companion && !lOOptions.Host)
+                lOHost.AddComponent<CoopCompanion>();
         }
+
+        // A chat line from the other player, as it arrived (the companion takes its orders from these).
+        public event Action<string> ChatHeard;
 
         private float mfRemoteLastRx;
         private float mfNextAvatarTry;
@@ -556,6 +562,7 @@ namespace UWCoop
                         {
                             Debug.Log("[Coop] chat from " + PeerName + ": " + lsText);
                             mOPendingChat.Enqueue(PeerName + ": " + lsText);
+                            ChatHeard?.Invoke(lsText);
                         }
 
                         break;

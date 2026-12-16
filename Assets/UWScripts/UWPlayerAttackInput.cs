@@ -262,6 +262,20 @@ public sealed class UWPlayerAttackInput
         fResolveAttack();
     }
 
+    // Co-op: the companion's blow, without a button (CoopCompanion): a full charge released and its hit frame at once. The
+    // release is what shows the swing to the other player.
+    public void CoopStrike(AttackTypes peKind)
+    {
+        mOState.SetKind(peKind);
+        mOState.Begin(UWCombat.FullCharge);
+        mOState.StepCharge(0, 100);
+        mOState.StepCharge(UWSessionClock.FineTicksPerSecond * 150 / 1000, 100);
+        mOState.Release(true);
+        mOState.TakePendingBlow();
+        fResolveAttack();
+        mOState.Reset();
+    }
+
     /// <summary>
     /// Evaluates a strike at its hit frame, or a shot on the release: with a launcher the
     /// missile (UWPlayerMissiles.TryShoot), else the blow (UWPlayerMelee.Strike).

@@ -1069,4 +1069,18 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         UWSessionPlayer.Current?.Host?.RefreshStatus();
         mOMelee.Strike();
     }
+
+    // Co-op: the companion's blow, without a button (CoopCompanion): a full charge released and its hit frame at once. The
+    // release is what shows the swing to the other player.
+    public void CoopStrike(AttackTypes peKind)
+    {
+        mOState.SetKind(peKind);
+        mOState.Begin(UWCombat.FullCharge);
+        mOState.StepCharge(0, 100);
+        mOState.StepCharge(UWSessionClock.FineTicksPerSecond * 150 / 1000, 100);
+        mOState.Release(true);
+        mOState.TakePendingBlow();
+        fStrike();
+        mOState.Reset();
+    }
 }
