@@ -122,7 +122,8 @@ public sealed class UWKitKeyNav
 
         Keyboard lOKeyboard = Keyboard.current;
 
-        if (!pbTakesKeys || lOKeyboard == null)
+        // Co-op: the arrows, Space and Enter are the chat line's while it is open.
+        if (!pbTakesKeys || lOKeyboard == null || UWCoop.CoopSession.IsTypingChat)
         {
             mORepeat.Reset();
             return;

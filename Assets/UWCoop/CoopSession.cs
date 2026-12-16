@@ -19,7 +19,9 @@ namespace UWCoop
 
         public static CoopSession Instance { get; private set; }
 
-        public static bool IsTypingChat => Instance != null && Instance.mbTyping;
+        // The chat line has the keys: while it is open, and to the end of the frame that closed it (its Enter or Escape
+        // must not also answer a question or open the game menu).
+        public static bool IsTypingChat => Instance != null && (Instance.mbTyping || Instance.miChatClosedFrame == Time.frameCount);
 
         // Two players are in one world: reading the map must not stop it for the other (UWHudMap).
         public static bool WorldRunsOn => Instance != null && Instance.HelloOk && Instance.PartnerInWorld && Instance.Join.InWorld;
@@ -189,6 +191,7 @@ namespace UWCoop
 
         private readonly Queue<string> mOPendingChat = new Queue<string>();
         private bool mbTyping;
+        private int miChatClosedFrame = -1;
         private string msTyped = string.Empty;
         private bool mbTextHooked;
 
@@ -1485,6 +1488,7 @@ namespace UWCoop
             if (lOKeyboard.escapeKey.wasPressedThisFrame || !InGame)
             {
                 mbTyping = false;
+                miChatClosedFrame = Time.frameCount;
 
                 return;
             }
@@ -1497,6 +1501,7 @@ namespace UWCoop
                 string lsLine = msTyped.Trim();
 
                 mbTyping = false;
+                miChatClosedFrame = Time.frameCount;
                 msTyped = string.Empty;
 
                 if (lsLine.Length > 0)

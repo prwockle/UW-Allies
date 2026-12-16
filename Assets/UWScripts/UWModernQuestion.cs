@@ -157,7 +157,7 @@ public class UWModernQuestion : MonoBehaviour
         // The mantra's typing stays the Interaction's (it reads before the hold).
         Keyboard lOKeyboard = Keyboard.current;
 
-        if (lOKeyboard != null && !mbMantra)
+        if (lOKeyboard != null && !mbMantra && !UWCoop.CoopSession.IsTypingChat) // Co-op: Y and N are the chat line's.
         {
             if (lOKeyboard.enterKey.wasPressedThisFrame || lOKeyboard.numpadEnterKey.wasPressedThisFrame
                 || lOKeyboard.yKey.wasPressedThisFrame || lOKeyboard.jKey.wasPressedThisFrame)

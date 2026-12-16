@@ -697,7 +697,8 @@ public sealed class UWHudOptions
         // The help that has the keyboard (its notes typed, its manual read) and the setup bar's
         // keyboard navigation lie over the panel and take the arrows, Space and Enter - and Escape in
         // the back chain (cleanup 7, wave 2b: one key, one taker).
-        if (lOKeyboard != null && miSaveSlotTyping <= 0 && !UWHelpWindow.BlocksGameKeys && !UWSetupMenu.IsKeyNavOn)
+        if (lOKeyboard != null && miSaveSlotTyping <= 0 && !UWHelpWindow.BlocksGameKeys && !UWSetupMenu.IsKeyNavOn
+            && !UWCoop.CoopSession.IsTypingChat) // Co-op: Space and Enter are the chat line's.
         {
             int liStep = lOKeyboard.upArrowKey.wasPressedThisFrame ? -1
                 : lOKeyboard.downArrowKey.wasPressedThisFrame || lOKeyboard.spaceKey.wasPressedThisFrame ? 1

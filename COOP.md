@@ -533,7 +533,10 @@ Done: attack animation sync and proximity voice chat (see above). Open:
 
 Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream files start with `Co-op:`.
 
-1. `UWTextEntryState.cs`: the chat line holds the game keys (3 lines).
+1. `UWTextEntryState.cs` (first game) and `UWGameScreenUw2.cs` `fRunLoop` (second game, which sets the key lock itself): the
+   chat line holds the game keys. The places that read keys off the keyboard or through `UWBack` ask
+   `CoopSession.IsTypingChat` too: `UWBack` (Escape), `UWKitKeyNav`, `UWModernQuestion` (Y, N) and both classic options
+   panels (`UWHudOptions`, `UWGameScreenUw2`). A new lock or a new direct key read upstream needs the same.
 2. `UWDataImport/UWData/UWGameTick.cs` `fWalkCreatures` / `fStepMobile` (the frame's creature step, in `UWCritterDriver` until
    upstream v0.31.2): no brains on a client with the host's feed (`UWCoopHooks.WorldRunsElsewhere`; the things in flight
    stay this machine's own; about 10 lines).

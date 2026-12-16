@@ -90,7 +90,8 @@ public static class UWBack
         fSet(ref leStates, UWBackState.SetupEffects, UWSetupMenu.IsEffectsScreenOpen);
         fSet(ref leStates, UWBackState.SetupCapturing, UWSetupMenu.IsCapturingInput);
         fSet(ref leStates, UWBackState.SetupPanel, UWSetupMenu.HasOpenPanel);
-        fSet(ref leStates, UWBackState.KitText, UWKitRows.IsTyping);
+        // Co-op: the chat line holds Escape as a text field does, so it does not also open the game menu.
+        fSet(ref leStates, UWBackState.KitText, UWKitRows.IsTyping || UWCoop.CoopSession.IsTypingChat);
         fSet(ref leStates, UWBackState.HelpKeys, UWHelpWindow.BlocksGameKeys);
         fSet(ref leStates, UWBackState.LetterGrid, UWLetterGrid.IsShown);
         fSet(ref leStates, UWBackState.CharacterName, UWCharacterCreationScreen.IsTypingName || UWCharacterCreationScreenUw2.IsTypingName);

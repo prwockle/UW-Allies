@@ -4160,7 +4160,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         // fired the game's keys.
         UWControls.SetTextEntryActive(miTypingSlot != 0 || UWMapScreenUw2.IsWriting || UWConversationScreenUw2.IsTyping
             || (mOCountAsk != null && mOCountAsk.IsAsking) || UWKitRows.IsTyping || UWHelpWindow.BlocksGameKeys
-            || UWDebugTools.IsTyping || (mOYesNo != null && mOYesNo.IsOpen));
+            || UWDebugTools.IsTyping || (mOYesNo != null && mOYesNo.IsOpen)
+            || UWCoop.CoopSession.IsTypingChat); // Co-op: the chat line holds the keys, as in UWTextEntryState on UW1.
 
         // A cutscene has every input (IsCutscenePlaying): no command, no panel, no key, no pointer picture.
         if (IsCutscenePlaying)
@@ -5479,7 +5480,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
         }
 
-        if (lOKeys == null)
+        if (lOKeys == null || UWCoop.CoopSession.IsTypingChat) // Co-op: Space and Enter are the chat line's.
             return;
 
         if (lOKeys.upArrowKey.wasPressedThisFrame || lOKeys.leftArrowKey.wasPressedThisFrame)
