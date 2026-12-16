@@ -460,12 +460,18 @@ stops if the package holds a file of the original games, a log, a `UserData` fol
 
 `-coop-companion` (with `-coop-join` and `-coop-autostart`) makes a joining copy that nobody plays: a new character with every
 skill at its best and a longsword, started windowless by `UWCoop\tools\companion.ps1` (or `UWCoop\Start Companion.cmd`) while you
-host on the same PC. It takes two orders from the host's chat line:
+host on the same PC. It takes three orders from the host's chat line:
 
 - **1**: wander about within five tiles of where it was told, stopping now and then to turn and look another way.
 - **2**: walk to the hostile creature with the shortest way to it and fight it, then the next, until none is left on the level.
   Where none can be walked to (a locked door, water) it hops next to the nearest. A creature its swings never touch takes a
   direct blow; one that cannot be hurt at all is left after sixty swings.
+- **3**: take the host to a fight. It goes to a spot a few steps from two or more hostile creatures, on this level or the next
+  one that has such a spot (each further **3** goes one on), and waits. On another level the host follows by itself; on the
+  same level it calls the host over (`/bring`, answered by the host).
+
+Each time it joins it draws itself a look: a person of either game, a size, and most parts in a color of their own
+(`-coop-look` overrides it; nothing is saved).
 
 It heals itself, never steps onto a trigger that leads to another level (the host would be pulled after it), answers the host's
 questions with yes (`-coop-follow yes`) and quits 30 s after the connection is gone. Its creatures' deaths are real ones in the
@@ -473,6 +479,11 @@ host's world: film in a game you do not mind changing.
 
 **Quiet copies** (`CoopQuiet`): the companion, and any co-op copy run with `-batchmode` (the test runs), play no sound and never
 warp, lock or hide the system's cursor (`UWPointer`).
+
+## Names on the labels
+
+In every launch the crosshair's label and the struck creature's heading call a creature with a conversation name by that name
+(`UWItemDescriptions.CreatureName`: the name its Look gives), not by its kind. No switch.
 
 ## The release's name and its pixels
 

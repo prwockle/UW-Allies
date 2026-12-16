@@ -309,6 +309,8 @@ public sealed class UWHitFeedback
         if (pOTarget == null || pOTarget.ObjectData == null)
             return null;
 
-        return UWText.Capitalised(UWText.ObjectName(fData(), pOTarget.ObjectData.ID, false, false, null));
+        // Allies: by its own name where it has one, as the crosshair does.
+        return UWItemDescriptions.CreatureName(pOTarget.ObjectData, fData())
+            ?? UWText.Capitalised(UWText.ObjectName(fData(), pOTarget.ObjectData.ID, false, false, null));
     }
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UWDataImport;
 using UWDataImport.UWData;
 
 namespace UWCoop
@@ -11,6 +12,8 @@ namespace UWCoop
     // other player's chat gives the orders:
     //   1   wander about near where it was told to, stopping now and then to turn around and look another way
     //   2   walk to the nearest hostile creature and fight it, then the next, until none is left on the level
+    //   3   take the other player to a fight: the next level with hostile creatures, a few steps from a group of them
+    // It draws itself a figure and colors each time it joins, as a player choosing a look would.
     // It keeps itself healthy (a film double that dies is no use), never steps onto stairs, into a pit or a teleport (the
     // other player would be pulled after it) and quits by itself when the other player's game is gone.
     public sealed class CoopCompanion : MonoBehaviour
@@ -103,6 +106,10 @@ namespace UWCoop
         private int miLastHitPoints;
         private bool mbHunting;
 
+        private bool mbFightDue;
+        private int miFightLevel = -1;
+        private float mfCallAt;
+
         private void Start()
         {
             mfAloneSince = Time.unscaledTime;
@@ -148,6 +155,21 @@ namespace UWCoop
             if (Time.unscaledTime < mfSettledAt)
                 return;
 
+            if (mbFightDue)
+            {
+                mbFightDue = false;
+                fTakeToAFight(lOLoader);
+
+                return;
+            }
+
+            // A fight on the level both are on: the other player is asked over (on another one they follow by themselves).
+            if (mfCallAt > 0f && Time.unscaledTime >= mfCallAt)
+            {
+                mfCallAt = 0f;
+                mOSession.Say("/bring");
+            }
+
             if (meOrder == Order.Wander)
                 fWander(lOLoader);
             else if (meOrder == Order.Hunt)
@@ -177,6 +199,12 @@ namespace UWCoop
 
                 case "2":
                     leOrder = Order.Hunt;
+                    break;
+
+                case "3":
+                    // It goes there and waits for the next order.
+                    leOrder = Order.Stand;
+                    mbFightDue = true;
                     break;
 
                 default:
@@ -253,7 +281,56 @@ namespace UWCoop
                 lOVitals.SetSkillByNumber(liSkill, UWPlayerVitals.MaxSkillValue);
 
             fTakeSword(pOLoader);
-            mOSession.Say("Ready. Say 1 to have me wander, 2 to have me hunt.");
+            fDress(pOLoader);
+            mOSession.Say("Ready. 1: wander. 2: hunt. 3: take us to a fight.");
+        }
+
+        // A look drawn by lot, as a player would choose one: a person of either game (one whose colors can be changed,
+        // where there is such), a size and most parts in a color of their own. -coop-look on the command line wins.
+        private void fDress(UWLevelLoader pOLoader)
+        {
+            if (mOSession.Options.Look != null)
+                return;
+
+            DataImport lOData = pOLoader.UWDataImporter;
+            List<CoopLook.Choice> lOChoices = CoopLook.Choices(lOData, CoopGame.IsUw2, CoopLook.RaceHuman);
+
+            // Not the other player's own figure, nor the one everybody starts as.
+            int liTheirs = mOSession.RemoteLook != null ? mOSession.RemoteLook.ObjectId : 0;
+            int liUsual = CoopLook.DefaultObjectId(CoopGame.IsUw2, CoopGame.IsFemale);
+
+            lOChoices.RemoveAll(lOChoice => lOChoice.ObjectId == liTheirs || lOChoice.ObjectId == liUsual);
+
+            List<CoopLook.Choice> lOColorable = lOChoices.FindAll(lOChoice => CoopColours.FigureParts(lOData, CoopGame.IsUw2, lOChoice.ObjectId) != null);
+
+            if (lOColorable.Count > 0)
+                lOChoices = lOColorable;
+
+            if (lOChoices.Count == 0)
+                return;
+
+            CoopLook lOLook = new CoopLook
+            {
+                ObjectId = lOChoices[Random.Range(0, lOChoices.Count)].ObjectId,
+                Size = (byte)Random.Range(0, 3)
+            };
+
+            int[] liParts = { CoopColours.Hair, CoopColours.Armour, CoopColours.Top, CoopColours.Sleeves, CoopColours.Legs, CoopColours.Boots, CoopColours.Trim };
+
+            foreach (int liPart in liParts)
+            {
+                if (Random.value < 0.25f)
+                    continue;
+
+                lOLook.Colours[liPart] = new CoopPartColour
+                {
+                    Hue = (byte)Random.Range(1, CoopColours.HueSteps + 1),
+                    Saturation = (byte)(CoopPartColour.Drawn + Random.Range(-2, 5)),
+                    Brightness = (byte)(CoopPartColour.Drawn + Random.Range(-3, 4))
+                };
+            }
+
+            mOSession.Wear(lOLook);
         }
 
         private static void fTakeSword(UWLevelLoader pOLoader)
@@ -604,11 +681,146 @@ namespace UWCoop
                 int liX = pOTile.X + StepX[liSide];
                 int liY = pOTile.Y + StepY[liSide];
 
-                if (fCanStep(pOLoader, liX, liY, pOTile.X, pOTile.Y) && fSafe(pOLoader, liX, liY))
+                if (fCanStep(pOLoader, pOLoader.CurrentLevel, pOLoader.CurrentLevelIndex, liX, liY, pOTile.X, pOTile.Y)
+                    && fSafe(pOLoader, pOLoader.CurrentLevel, pOLoader.CurrentLevelIndex, liX, liY))
                     return new UWTilePos(liX, liY);
             }
 
             return pOTile;
+        }
+
+        // ------------------------------------------------------------------ 3: to a fight
+
+        // The first one here or deeper, then one level further each time it is asked.
+        private void fTakeToAFight(UWLevelLoader pOLoader)
+        {
+            List<UWLevel> lOLevels = pOLoader.UWDataImporter.Levels;
+            int liHere = pOLoader.CurrentLevelIndex;
+            int liFirst = miFightLevel < 0 ? liHere : miFightLevel + 1;
+
+            for (int liTried = 0; liTried < lOLevels.Count; liTried++)
+            {
+                int liLevel = (liFirst + liTried) % lOLevels.Count;
+
+                if (lOLevels[liLevel] == null || !fFindFight(pOLoader, lOLevels[liLevel], liLevel, out UWTilePos lOStand))
+                    continue;
+
+                miFightLevel = liLevel;
+                Debug.Log("[Coop] companion: to a fight on level index " + liLevel + ", tile (" + lOStand.X + "," + lOStand.Y + ")");
+                mOSession.Say("There is a fight this way.");
+                pOLoader.TeleportTo(liLevel, lOStand.X, lOStand.Y);
+                fForgetRoute();
+                mfCallAt = liLevel == liHere ? Time.unscaledTime + 1.5f : 0f;
+
+                return;
+            }
+
+            mOSession.Say("I know of nowhere with a fight.");
+        }
+
+        // A spot a few steps (on foot, no door between) from two or more hostile creatures, none of them right beside it.
+        private bool fFindFight(UWLevelLoader pOLoader, UWLevel pOLevel, int piLevel, out UWTilePos pOStand)
+        {
+            pOStand = default;
+
+            Dictionary<int, int> lOFoes = new Dictionary<int, int>(); // tile -> kind
+
+            for (int liY = 1; liY < Tiles - 1; liY++)
+            {
+                for (int liX = 1; liX < Tiles - 1; liX++)
+                {
+                    UWTile lOTile = pOLevel.GetTile(liX, liY);
+
+                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                        continue;
+
+                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    {
+                        if (lOObject is UWNpc lONpc && lONpc.ID >= 0x40 && lONpc.ID < 0x7F && lONpc.HitPoints > 0
+                            && lONpc.NPCAttitude == UWNpc.AttitudeHostile)
+                            lOFoes[(liY * Tiles) + liX] = lONpc.ID;
+                    }
+                }
+            }
+
+            mODoors.Clear();
+
+            int liBestScore = 0;
+            List<int> lOAround = new List<int>();
+            Dictionary<int, int> lOSteps = new Dictionary<int, int>();
+            HashSet<int> lOKinds = new HashSet<int>();
+
+            foreach (int liFoe in lOFoes.Keys)
+            {
+                lOAround.Clear();
+                lOSteps.Clear();
+                lOKinds.Clear();
+                lOAround.Add(liFoe);
+                lOSteps[liFoe] = 0;
+
+                int liCount = 0;
+
+                // Out from the creature over the ground it can be walked to from (each step taken the other way round).
+                for (int liRead = 0; liRead < lOAround.Count; liRead++)
+                {
+                    int liAt = lOAround[liRead];
+
+                    if (lOFoes.TryGetValue(liAt, out int liKind))
+                    {
+                        liCount++;
+                        lOKinds.Add(liKind);
+                    }
+
+                    if (lOSteps[liAt] >= 9)
+                        continue;
+
+                    for (int liSide = 0; liSide < 4; liSide++)
+                    {
+                        int liX = (liAt % Tiles) + StepX[liSide];
+                        int liY = (liAt / Tiles) + StepY[liSide];
+                        int liNext = (liY * Tiles) + liX;
+
+                        if (liX < 1 || liY < 1 || liX >= Tiles - 1 || liY >= Tiles - 1 || lOSteps.ContainsKey(liNext)
+                            || !fSafe(pOLoader, pOLevel, piLevel, liX, liY)
+                            || !fCanStep(pOLoader, pOLevel, piLevel, liX, liY, liAt % Tiles, liAt / Tiles))
+                            continue;
+
+                        lOSteps[liNext] = lOSteps[liAt] + 1;
+                        lOAround.Add(liNext);
+                    }
+                }
+
+                int liScore = (Mathf.Min(liCount, 4) * 10) + Mathf.Min(lOKinds.Count, 3);
+
+                if (liCount < 2 || liScore <= liBestScore)
+                    continue;
+
+                int liStand = -1;
+
+                foreach (int liAt in lOAround)
+                {
+                    int liStep = lOSteps[liAt];
+
+                    if (liStep < 5 || (liStand >= 0 && Mathf.Abs(liStep - 7) >= Mathf.Abs(lOSteps[liStand] - 7)))
+                        continue;
+
+                    bool lbClear = true;
+
+                    foreach (int liOther in lOFoes.Keys)
+                        lbClear &= Mathf.Max(Mathf.Abs((liOther % Tiles) - (liAt % Tiles)), Mathf.Abs((liOther / Tiles) - (liAt / Tiles))) >= 4;
+
+                    if (lbClear)
+                        liStand = liAt;
+                }
+
+                if (liStand < 0)
+                    continue;
+
+                liBestScore = liScore;
+                pOStand = new UWTilePos(liStand % Tiles, liStand / Tiles);
+            }
+
+            return liBestScore > 0;
         }
 
         // ------------------------------------------------------------------ the level on foot
@@ -653,7 +865,7 @@ namespace UWCoop
 
                     int liTo = (liToY * Tiles) + liToX;
 
-                    if (miFrom[liTo] >= 0 || !fCanStep(pOLoader, liX, liY, liToX, liToY))
+                    if (miFrom[liTo] >= 0 || !fCanStep(pOLoader, pOLoader.CurrentLevel, pOLoader.CurrentLevelIndex, liX, liY, liToX, liToY))
                         continue;
 
                     miFrom[liTo] = liAt;
@@ -707,10 +919,10 @@ namespace UWCoop
             return lORoute;
         }
 
-        private bool fCanStep(UWLevelLoader pOLoader, int piX, int piY, int piToX, int piToY)
+        private bool fCanStep(UWLevelLoader pOLoader, UWLevel pOLevel, int piLevel, int piX, int piY, int piToX, int piToY)
         {
-            UWTile lOFrom = pOLoader.CurrentLevel.GetTile(piX, piY);
-            UWTile lOTo = pOLoader.CurrentLevel.GetTile(piToX, piToY);
+            UWTile lOFrom = pOLevel.GetTile(piX, piY);
+            UWTile lOTo = pOLevel.GetTile(piToX, piToY);
 
             if (lOFrom == null || lOTo == null || lOTo.TileType == UWTile.TileTypeEnum.solid)
                 return false;
@@ -723,7 +935,7 @@ namespace UWCoop
 
             int liRise = fEdgeHeight(lOTo, liIn) - fEdgeHeight(lOFrom, liOut);
 
-            return liRise <= StepUp && liRise >= -StepDown && fSafe(pOLoader, piToX, piToY);
+            return liRise <= StepUp && liRise >= -StepDown && fSafe(pOLoader, pOLevel, piLevel, piToX, piToY);
         }
 
         // The floor's height where a tile is left or entered.
@@ -751,9 +963,9 @@ namespace UWCoop
 
         // Whether the companion may stand there: no lava, no water without a bridge, no way to another level, no door it
         // cannot open.
-        private bool fSafe(UWLevelLoader pOLoader, int piX, int piY)
+        private bool fSafe(UWLevelLoader pOLoader, UWLevel pOLevel, int piLevel, int piX, int piY)
         {
-            UWTile pOTile = pOLoader.CurrentLevel.GetTile(piX, piY);
+            UWTile pOTile = pOLevel.GetTile(piX, piY);
 
             if (pOTile == null || pOTile.TileType == UWTile.TileTypeEnum.solid)
                 return false;
@@ -771,15 +983,20 @@ namespace UWCoop
                         lbBridge = true;
 
                     // A trigger (object ids 416 to 447) that leads off this level is stairs or a pit.
-                    if (lOObject.ID >= 0x1A0 && lOObject.ID <= 0x1BF && fLeavesLevel(pOLoader, lOObject))
+                    if (lOObject.ID >= 0x1A0 && lOObject.ID <= 0x1BF && fLeavesLevel(pOLevel, piLevel, lOObject))
                         return false;
 
                     // A portcullis or a secret door, closed.
                     if (lOObject.ID == 0x146 || lOObject.ID == 0x147)
                         return false;
 
+                    // On a level that is not built there is no door to open: a closed one stops the way.
+                    if (piLevel != pOLoader.CurrentLevelIndex && lOObject.ID >= 0x140 && lOObject.ID <= 0x147)
+                        return false;
+
                     // Any other door (object ids 320 to 335): kept for the walk to open.
-                    if (lOObject.ID >= 0x140 && lOObject.ID <= 0x14F && pOLoader.TryGetEntity(lOObject, out UWEntityInfo lOEntity) && lOEntity != null)
+                    if (piLevel == pOLoader.CurrentLevelIndex && lOObject.ID >= 0x140 && lOObject.ID <= 0x14F
+                        && pOLoader.TryGetEntity(lOObject, out UWEntityInfo lOEntity) && lOEntity != null)
                     {
                         UWDoor lOFound = lOEntity.GetComponentInParent<UWDoor>();
 
@@ -795,18 +1012,18 @@ namespace UWCoop
             return !mODoors.TryGetValue((piY * Tiles) + piX, out UWDoor lODoor) || lODoor == null || !lODoor.IsClosed || !lODoor.IsLocked;
         }
 
-        private static bool fLeavesLevel(UWLevelLoader pOLoader, UWObject pOTrigger)
+        private static bool fLeavesLevel(UWLevel pOLevel, int piLevel, UWObject pOTrigger)
         {
             UWObject lOAt = pOTrigger;
 
             for (int liHop = 0; liHop < 8; liHop++)
             {
-                lOAt = UWObjectMechanics.GetLinkedObject(lOAt, pOLoader.CurrentLevel.Masterlist);
+                lOAt = UWObjectMechanics.GetLinkedObject(lOAt, pOLevel.Masterlist);
 
                 if (lOAt == null)
                     return false;
 
-                if (lOAt.ID == UWTrapRules.TeleportTrapId && lOAt.ZPos != 0 && lOAt.ZPos - 1 != pOLoader.CurrentLevelIndex)
+                if (lOAt.ID == UWTrapRules.TeleportTrapId && lOAt.ZPos != 0 && lOAt.ZPos - 1 != piLevel)
                     return true;
             }
 

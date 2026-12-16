@@ -1202,6 +1202,14 @@ namespace UWCoop
             Debug.Log("[Coop] this player's look " + (lbChanged ? "is now " : "stays ") + pOLook.Describe());
         }
 
+        // A look put on by code (the companion's draw): worn and sent, not kept.
+        public void Wear(CoopLook pOLook)
+        {
+            LocalLook = pOLook;
+            mbLookSent = false;
+            Debug.Log("[Coop] this player's look is now " + pOLook.Describe());
+        }
+
         // Both games' conversations ask for the player's face from outside their files: the other game's face, chosen in
         // the grid or the race's usual one (CoopPortraits.FaceOf) - in the first game half its size, as its faces are.
         private static Texture2D fForeignPortrait()

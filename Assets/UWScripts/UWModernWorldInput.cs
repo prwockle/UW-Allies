@@ -492,7 +492,9 @@ public sealed class UWModernWorldInput
 
         UWObject lOObject = pOTarget.ObjectData;
 
-        return UWText.ObjectName(pOData, lOObject.ID, UWStackRules.IsStack(lOObject), false, null);
+        // Allies: a creature with a name of its own goes by it, not by its kind.
+        return UWItemDescriptions.CreatureName(lOObject, pOData)
+            ?? UWText.ObjectName(pOData, lOObject.ID, UWStackRules.IsStack(lOObject), false, null);
     }
 
     /// <summary>

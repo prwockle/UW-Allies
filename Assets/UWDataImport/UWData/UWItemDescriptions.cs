@@ -344,6 +344,19 @@ namespace UWDataImport.UWData
 			return UWGrammar.Of(pOData).CreatureLook(lsAttitude, lsKind, lsName);
 		}
 
+		// Allies: the name a creature goes by, for the labels in the world - the conversation name its Look gives
+		// (DescribeCreature), capitalised; null without one (the label then names the kind).
+		public static string CreatureName(UWObject pOObject, DataImport pOData)
+		{
+			if (pOData == null || !(pOObject is UWNpc lONpc) || lONpc.NPCwhoami == 0)
+				return null;
+
+			string lsName = fNonEmpty(UWText.Block(pOData, UWConversations.PartnerNameStringBlock,
+				UWConversations.GetPartnerNameIndex(lONpc.NPCwhoami), null));
+
+			return lsName == null ? null : UWText.Capitalised(UWGrammar.Of(pOData).PersonName(lsName));
+		}
+
 		/// <summary>The text trimmed, or null when nothing is left (CritterLook's "*s == 0").</summary>
 		private static string fNonEmpty(string psText)
 		{
