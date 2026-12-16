@@ -162,6 +162,7 @@ namespace UWCoop
                 // The other player gets the map notes as they are now; what is written from here on is sent after.
                 pOSession.Notes.Baseline(pOSession.Loader);
                 pOSession.State.Baseline(pOSession.Loader);
+                pOSession.World.Baseline(pOSession.Loader.UWDataImporter.Levels);
 
                 List<KeyValuePair<string, byte[]>> lOFiles = new List<KeyValuePair<string, byte[]>>();
 

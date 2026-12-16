@@ -35,6 +35,16 @@ namespace UWCoop
         private ushort miNext = FirstDynamic;
         private int miSentLevel = -1;
 
+        // Host: the numbers the joiner may hold a thing of the world under, level by level: what was in the world sent to
+        // it (Baseline), and what each feed has named since. A feed that starts over says of every one of them with nothing
+        // here any more that it is gone - a thing taken before the first feed, or while the joiner was on another level,
+        // was otherwise never reported, and stayed on the joiner's side.
+        private readonly Dictionary<int, HashSet<ushort>> mOHeldThere = new Dictionary<int, HashSet<ushort>>();
+
+        // Client: the host's latest entry per number on this level, to name what a failed check differs in.
+        private readonly Dictionary<ushort, byte[]> mOHostSays = new Dictionary<ushort, byte[]>();
+        private string msLastDifference;
+
         // Client: forwarding what its own game does to the world.
         private UWWorldEdit mOEdit;
         private UWLevelLoader mOLoader;
@@ -101,10 +111,49 @@ namespace UWCoop
             mOIdOf.Clear();
             mOObjectOf.Clear();
             mOLocalPlaced.Clear();
+            mOHostSays.Clear();
+            msLastDifference = null;
             miNext = FirstDynamic;
         }
 
         // ------------------------------------------------------------------ host
+
+        // The world has just been sent whole: every level's things, by their numbers, are what the joiner now holds.
+        public void Baseline(List<UWLevel> pOLevels)
+        {
+            mOHeldThere.Clear();
+
+            for (int liLevel = 0; pOLevels != null && liLevel < pOLevels.Count; liLevel++)
+            {
+                UWLevel lOLevel = pOLevels[liLevel];
+
+                if (lOLevel == null || lOLevel.Masterlist == null)
+                    continue;
+
+                Dictionary<UWObject, int> lOMaster = fMasterIndex(lOLevel);
+                HashSet<ushort> lOThere = new HashSet<ushort>();
+
+                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                {
+                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    {
+                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+
+                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                            continue;
+
+                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        {
+                            if (lOObject != null && lOObject.ID != 0 && !(lOObject is UWNpc)
+                                && lOMaster.TryGetValue(lOObject, out int liIndex) && liIndex < FirstDynamic)
+                                lOThere.Add((ushort)liIndex);
+                        }
+                    }
+                }
+
+                mOHeldThere[liLevel] = lOThere;
+            }
+        }
 
         public int HostTick(CoopNet pONet, UWLevelLoader pOLoader, uint puTick, bool pbWithCheck)
         {
@@ -123,6 +172,12 @@ namespace UWCoop
             }
 
             Dictionary<UWObject, int> lOMaster = fMasterIndex(lOLevel);
+
+            // Nothing sent yet: this feed names everything there is, and everything there no longer is.
+            bool lbWhole = mOSent.Count == 0;
+
+            if (!mOHeldThere.TryGetValue(pOLoader.CurrentLevelIndex, out HashSet<ushort> lOThere))
+                mOHeldThere[pOLoader.CurrentLevelIndex] = lOThere = new HashSet<ushort>();
 
             mODelta.Clear();
             mOSeen.Clear();
@@ -166,6 +221,22 @@ namespace UWCoop
             {
                 if (!mOSeen.Contains(lyId))
                     mOGone.Add(lyId);
+            }
+
+            if (lbWhole)
+            {
+                foreach (ushort lyId in lOThere)
+                {
+                    if (!mOSeen.Contains(lyId))
+                        mOGone.Add(lyId);
+                }
+            }
+
+            // Numbers made up for this visit (FirstDynamic and up) mean nothing on the next.
+            foreach (ushort lyId in mOSeen)
+            {
+                if (lyId < FirstDynamic)
+                    lOThere.Add(lyId);
             }
 
             foreach (ushort lyId in mOGone)
@@ -265,6 +336,11 @@ namespace UWCoop
                 foreach (byte[] lyEntry in pOEntries)
                 {
                     int liId = lyEntry[0] | (lyEntry[1] << 8);
+
+                    if (lyEntry[2] != 0)
+                        mOHostSays[(ushort)liId] = lyEntry;
+                    else
+                        mOHostSays.Remove((ushort)liId);
 
                     if (lyEntry[2] != 0 && lOCarried.TryGetValue(liId, out UWObject lOHeld))
                     {
@@ -869,10 +945,74 @@ namespace UWCoop
             pbDiffers = liDiffer > 0;
 
             if (pbDiffers)
+            {
                 ChecksWithDifferences++;
+
+                // Named once, and again when it is something else.
+                string lsWhich = fDifference(pOLoader, pOExpected);
+
+                if (lsWhich != msLastDifference)
+                {
+                    msLastDifference = lsWhich;
+                    Debug.Log("[Coop] world check differs in: " + lsWhich);
+                }
+            }
 
             return Buckets + " buckets, " + liDiffer + " differ" + (liDiffer > 0 ? " [" + lOWhere.ToString().Trim() + "]" : string.Empty)
                 + ", " + liUnknown + " objects here the host does not know";
+        }
+
+        // The things behind the buckets that differ: here and not the host's, the host's and not here, or not alike.
+        private string fDifference(UWLevelLoader pOLoader, List<uint> pOExpected)
+        {
+            const int Most = 8;
+
+            List<string> lsFound = new List<string>();
+            HashSet<ushort> lOHere = new HashSet<ushort>();
+            int liMore = 0;
+
+            foreach (string lsLine in Dump(pOLoader))
+            {
+                // "number tileX,tileY 0xKIND record" (Dump).
+                string[] lsParts = lsLine.Split(' ');
+                ushort lyId = ushort.Parse(lsParts[0]);
+
+                lOHere.Add(lyId);
+
+                if (mOHostSays.TryGetValue(lyId, out byte[] lySays))
+                {
+                    string lsSays = lySays[3] + "," + lySays[4];
+
+                    if (lsSays == lsParts[1] && BitConverter.ToString(lySays, RecordAt) == lsParts[3])
+                        continue;
+
+                    if (lsFound.Count < Most)
+                        lsFound.Add("#" + lyId + " here " + lsParts[1] + " " + lsParts[3] + ", the host's " + lsSays + " " + BitConverter.ToString(lySays, RecordAt));
+                    else
+                        liMore++;
+                }
+                else if (lsFound.Count < Most)
+                {
+                    lsFound.Add("#" + lyId + " only here: " + lsParts[2] + " at " + lsParts[1]);
+                }
+                else
+                {
+                    liMore++;
+                }
+            }
+
+            foreach (KeyValuePair<ushort, byte[]> lOSays in mOHostSays)
+            {
+                if (lOHere.Contains(lOSays.Key))
+                    continue;
+
+                if (lsFound.Count < Most)
+                    lsFound.Add("#" + lOSays.Key + " only the host's, at " + lOSays.Value[3] + "," + lOSays.Value[4]);
+                else
+                    liMore++;
+            }
+
+            return string.Join("; ", lsFound) + (liMore > 0 ? "; and " + liMore + " more" : string.Empty);
         }
 
         private static bool fInTile(UWLevel pOLevel, UWObject pOObject)
