@@ -1,15 +1,14 @@
 # ***ULTIMA UNDERWORLD: BRITANNIA ALLIES***
 
-<!-- IMAGE: banner or title screenshot -->
+[title]
 
 
 
-A stylistic, 'close-to-purist' approach to co-operative multiplayer for Ultima Underworld I and II, on the Unity port [Underworld Revisited](https://github.com/PQMarine/UnderworldRevisited). Explore the Stygian Abyss and the Labyrinth of Worlds together: the same level, creatures, loot, doors, levers and traps, with proximity voice chat. This mod was designed to seem like an official expansion pack to the original games (rather than a new game that uses Underworld assets).
+An immersion-focused approach to co-operative multiplayer for Ultima Underworld I and II, on the Unity port [Underworld Revisited](https://github.com/PQMarine/UnderworldRevisited). Explore the Stygian Abyss and the Labyrinth of Worlds together: the same level, creatures, loot, doors, levers and traps, with proximity voice chat. This mod was designed to seem like an official expansion pack to the original games (rather than a new game that uses Underworld assets).
 
 
 
 ***\_\_\_\_\_FEATURE OVERVIEW***
-
 * **Two players in one shared level:** the host runs the world, so you both see the same creatures, loot, corpses, doors, levers, switches, traps and thrown things
 * **Both games:** Ultima Underworld I and Ultima Underworld II (the second game has a few gaps, see **KNOWN ISSUES**)
 * **Your own character:** each player keeps their own stats, spells and backpack, and joins the host's world with them, even in the middle of a game
@@ -19,6 +18,7 @@ A stylistic, 'close-to-purist' approach to co-operative multiplayer for Ultima U
 * **Nobody changes level alone:** stairs, pits, teleport traps and Gate Travel wait for the other player's yes
 * **Shared resting**, and **CO-OP SAVE**: the host's save asks the other player to save into the same slot
 * **Appearance menu (L):** pick any creature with walking pictures from either game as your figure, its colours with hue, saturation and brightness sliders, your size, your portrait and your paperdoll body
+[ui2]
 * **Three new races:** the **Dwarf** (the mountain folk), the **Goblin** and the **Trilkhai**
 * **Finding each other:** call out, `/goto`, `/bring`, and the other player's name on your map
 * **Heal Other:** a healing spell cast at the other player heals them
@@ -32,7 +32,7 @@ A stylistic, 'close-to-purist' approach to co-operative multiplayer for Ultima U
 
 ***\_\_\_\_\_PLAYING TOGETHER***
 
-<!-- IMAGE: two players in the same dungeon -->
+[gif1] [gif2]
 
 Two players explore the same dungeon level; the host runs the creatures and the world, and each player is their own character. When the other player is in the same level, you see them where they stand: a man or a woman by default, or the look they chose, turning as they look, walking as they walk, swinging, shooting and casting. Their footsteps and their voice come from where they are.
 
@@ -62,7 +62,7 @@ Some changes can't be refused and bring the other player along: a death and what
 
 ***\_\_\_\_\_APPEARANCE \& NEW RACES***
 
-<!-- IMAGE: appearance screen -->
+[ui1][ui3][ui4]
 
 Press `L` for the **Appearance** screen, drawn on the character creation's own book. It shows the figure as the other player will see it, walking and turning.
 
@@ -76,6 +76,7 @@ The same screen is on the character creation, behind **Looks** and **Portrait**.
 
 The creation asks for your race after your sex:
 
+[ui2]
 |**Race**|**What sets it apart**|
 |-|-|
 |**Human**|As ever|
@@ -156,7 +157,7 @@ The first time you host, Windows Firewall asks whether to allow the game: allow 
 
 
 
-***\_\_\_\_\_OTHER MODS by PRWOCKLE***
+***\_\_\_\_\_OTHER INCLUDED MODS by PRWOCKLE***
 
 Small mods that live beside the co-op. None needs it. Their switches are in the games' setup windows and on the launcher's **Mods** page.
 
