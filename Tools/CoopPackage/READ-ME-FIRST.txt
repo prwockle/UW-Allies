@@ -1,9 +1,10 @@
-ULTIMA UNDERWORLD: BRITANNIA ALLIES  ("UW Allies")  -  test build 1
+ULTIMA UNDERWORLD: BRITANNIA ALLIES  ("UW Allies")  -  version 1.0
 Co-op for Ultima Underworld I and II, by prwockle.
 Built on Underworld Revisited by PQMarine (MIT licence), a Unity version of the two games.
 
-Thank you for testing. Two players explore the same dungeon level together; the host runs the world.
-TESTING.txt says what to try and what to send back. BUILD.txt says which build this is.
+Two players explore the same dungeon level together; the host runs the world.
+TESTING.txt says what to try and what to send back if something goes wrong. BUILD.txt says which build this is.
+Source and the full readme: https://github.com/prwockle/UW-Allies
 
 ==============================================================================================
 1. WHAT YOU NEED
@@ -40,6 +41,10 @@ TESTING.txt says what to try and what to send back. BUILD.txt says which build t
         PC's addresses (home network, and any VPN-style network): send the right one to the other
         player (see 4).
  GUEST  Join a game. Type the host's address and the same port, click Join.
+
+ Nobody changes level alone: when one of you takes stairs, a pit or a teleport (or casts Gate
+ Travel), the other is asked "... wants to go to another level." - Go or Not yet. Go: both change
+ level. Not yet, or no answer in 30 seconds: both stay where they are.
 
  Both of you pick the same game. Either of you may start first; a lost connection comes back by
  itself. Each of you plays your own character (create one, or load one) and goes into the dungeon;
@@ -90,8 +95,8 @@ TESTING.txt says what to try and what to send back. BUILD.txt says which build t
 ==============================================================================================
 7. WHAT IS NOT DONE OR NOT TRIED
 ==============================================================================================
- * Voice chat has never been tried with a real microphone and ears. How it sounds is the thing I
-   most want to hear about.
+ * Voice chat is the part with the least testing by ear. How it sounds with real microphones and
+   headphones is the thing I most want to hear about.
  * A trap that uses itself up can go off again for the other player; changes inside a container the
    other player carries stay on their PC; creatures made by the guest's own trap are dropped; area
    and summon spells aimed at the other player; the night's ambush while sleeping comes to the

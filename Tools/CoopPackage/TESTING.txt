@@ -18,7 +18,8 @@ WHAT TO TRY   (any order; an hour or two covers a lot)   Both games, if you have
      throw things; thrown things and arrows are seen in flight.
  [ ] Shoot arrows and sling stones, throw things: after landing they should lie on the floor and
      be picked up again (the Gameplay setting "Recoverable missiles").
- [ ] Stairs, pits, teleports: the other player follows.
+ [ ] Stairs, pits, teleports, Gate Travel: the other player is asked first ("... wants to go to another
+     level", Go / Not yet). Answer Go: both change level. Answer Not yet: both stay where they were.
  [ ] Go down (hit points 0) and be revived (R). Let the time run out. Both down: the vote.
  [ ] Talk to a character on each PC; trade.
  [ ] Sleep: the other player is asked first; both sleep.
@@ -47,4 +48,5 @@ WHAT TO SEND BACK
  * Problems before the game even starts count: Windows blocking it, the launcher not opening, the
    game not finding your installation, a black screen. Say what you saw.
 
-Send it all to whoever sent you this download.
+Send it all to prwockle: on the Discord server (https://discord.gg/2r5GaBkjx3) or as an issue at
+https://github.com/prwockle/UW-Allies/issues.
