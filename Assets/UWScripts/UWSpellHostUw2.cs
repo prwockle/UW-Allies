@@ -175,7 +175,9 @@ public sealed class UWSpellHostUw2 : IUWSpellHost, IUWSpellHostUw2
         UWTeleportUw2.Target lOTarget = new UWTeleportUw2.Target { Level = piLevel, TileX = pOTile.X, TileY = pOTile.Y };
 
         // do_teleport: on the same level only with room at the target (UWLevelLoader.Uw2TeleportHasRoom).
-        if (mOLoader != null && mOLoader.Uw2TeleportHasRoom(lOTarget))
+        // Co-op: another level is held until the other player agrees (UWCoopHooks.MayChangeLevel).
+        if (mOLoader != null && mOLoader.Uw2TeleportHasRoom(lOTarget)
+            && UWCoopHooks.MayChangeLevel(mOLoader.CurrentLevelIndex, UWTeleportUw2.LevelOf(lOTarget, mOLoader.CurrentLevelIndex + 1) - 1, () => MovePlayer(piLevel, pOTile)))
             mOLoader.Uw2Teleport(lOTarget, true);
     }
 

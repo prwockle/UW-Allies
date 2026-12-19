@@ -146,15 +146,17 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             Loader.TravelTo(piLevelIndex, piTileX, piTileY);
     }
 
+    // Co-op: TeleportTo, TravelAtNextFrame and TeleportSecondGame are the ways a trap or a spell changes the level on purpose;
+    // another level is held until the other player agrees (UWCoopHooks.MayChangeLevel).
     public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
     {
-        if (Loader != null)
+        if (Loader != null && UWCoopHooks.MayChangeLevel(Loader.CurrentLevelIndex, piLevelIndex, () => TeleportTo(piLevelIndex, piTileX, piTileY)))
             Loader.TeleportTo(piLevelIndex, piTileX, piTileY);
     }
 
     public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
     {
-        if (Loader != null)
+        if (Loader != null && UWCoopHooks.MayChangeLevel(Loader.CurrentLevelIndex, piLevelIndex, () => TravelAtNextFrame(piLevelIndex, piTileX, piTileY)))
             Loader.TravelAtNextFrame(piLevelIndex, piTileX, piTileY);
     }
 
@@ -163,7 +165,8 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
     {
         // do_teleport: on the same level only with room at the target (UWLevelLoader.Uw2TeleportHasRoom).
-        if (Loader != null && Loader.Uw2TeleportHasRoom(pOTarget))
+        if (Loader != null && Loader.Uw2TeleportHasRoom(pOTarget)
+            && UWCoopHooks.MayChangeLevel(Loader.CurrentLevelIndex, UWTeleportUw2.LevelOf(pOTarget, Loader.CurrentLevelIndex + 1) - 1, () => TeleportSecondGame(pOTarget)))
             Loader.Uw2Teleport(pOTarget, true);
     }
 

@@ -37,6 +37,18 @@ namespace UWDataImport.UWData
 		// The second game put this machine's player in jail; what that did to the world has to happen on the host too.
 		public static Action PlayerJailed;
 
+		// The player is about to change level ON PURPOSE (a teleport trap's stairs or pit, Gate Travel, the second game's traps and
+		// spells): from level, to level (indexes), and the same change to make again. True when it goes at once; false when the
+		// co-op layer holds it - the other player has to agree first - and makes it itself (the third argument) when they do.
+		// Deaths, the jail, the Void, conversations' teleports and loading a game do not ask: nobody can refuse those.
+		public static Func<int, int, Action, bool> LevelChangeGate;
+
+		// Whether a change of level may go now (always, unless a co-op layer holds it).
+		public static bool MayChangeLevel(int piFrom, int piTo, Action pOAgain)
+		{
+			return piFrom == piTo || LevelChangeGate == null || LevelChangeGate(piFrom, piTo, pOAgain);
+		}
+
 		// How far this machine's view stands above the game's (UWWorldScale.EyeHeight with its view offset), in our units,
 		// negative below: every player sees from about their figure's eyes (CoopEye, per user 2026-12-08). The camera takes
 		// it (UWPlayerTerrain), a raise never through the ceiling. 0: the game's own.

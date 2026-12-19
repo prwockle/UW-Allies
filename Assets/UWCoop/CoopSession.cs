@@ -41,6 +41,9 @@ namespace UWCoop
 
         public CoopLevels Levels { get; } = new CoopLevels();
 
+        // A change of level the player makes on purpose is held until the other player agrees (per user 2026-12-19).
+        public CoopLevelGate LevelGate { get; } = new CoopLevelGate();
+
         public CoopDowned Down { get; } = new CoopDowned();
 
         public CoopJoin Join { get; } = new CoopJoin();
@@ -81,9 +84,9 @@ namespace UWCoop
             mOPendingChat.Enqueue(psLine);
         }
 
-        // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save, whether to follow
-        // the other player to another level).
-        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen || Levels.QuestionOpen || Inspect.IsOpen;
+        // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save, the other
+        // player's wish to go to another level).
+        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen || LevelGate.QuestionOpen || Inspect.IsOpen;
 
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
@@ -251,6 +254,7 @@ namespace UWCoop
                     Instance.Net.Send(CoopProtocol.EncodeSwing((byte)piKind));
             };
             UWCoopHooks.PlayerDown = () => Instance != null && Instance.Down.TryTakeDeath(Instance);
+            UWCoopHooks.LevelChangeGate = (piFrom, piTo, pOAgain) => Instance == null || Instance.LevelGate.Gate(Instance, piFrom, piTo, pOAgain);
             UWCoopHooks.PanelHeld = () => Instance != null && (Instance.Down.IsDown || Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
             UWCoopHooks.ScreenOpen = () => Instance != null && (Instance.mOLookScreen.IsOpen || Instance.QuestionOpen);
             mOLookScreen.KeyName = Options.LookKey.ToString();
@@ -420,6 +424,7 @@ namespace UWCoop
             fForwardWorld(lOLoader);
             Rest.Tick(this);
             Bring.Tick(this);
+            LevelGate.Tick(this);
             fInspectKey();
             Inspect.Tick(this);
             Save.Tick(this);
@@ -518,6 +523,7 @@ namespace UWCoop
                         Join.Disconnected();
                         Rest.Reset();
                         Bring.Reset();
+                        LevelGate.Reset();
                         Inspect.Reset();
                         Save.Reset();
                         Solid.Reset();
@@ -715,6 +721,12 @@ namespace UWCoop
 
                         break;
 
+                    case CoopProtocol.Msg.LevelGate:
+                        if (HelloOk && SameGame && CoopProtocol.TryDecodeLevelGate(lyMessage, out CoopProtocol.LevelGateMessage lOLevelGate))
+                            LevelGate.OnMessage(this, lOLevelGate);
+
+                        break;
+
                     case CoopProtocol.Msg.Saved:
                         if (HelloOk && SameGame && CoopProtocol.TryDecodeSaved(lyMessage, out CoopProtocol.SavedKind leSaved, out int liSavedSlot, out string lsSavedAs))
                             Save.OnMessage(this, leSaved, liSavedSlot, lsSavedAs);
@@ -902,8 +914,8 @@ namespace UWCoop
         }
 
         // The chat line's commands. /goto: to the other player's side, as DFU Allies' Teleport to Ally (the game's own
-        // teleport on the level, which finds a square with room next to theirs); on another level it goes after them, as a yes
-        // to the level follow's question does (CoopLevels.GoNow).
+        // teleport on the level, which finds a square with room next to theirs); on another level the level follow brings
+        // the players together anyway.
         public int Gotos { get; private set; }
 
         private void fCommand(string psCommand)
@@ -913,13 +925,6 @@ namespace UWCoop
             switch (psCommand)
             {
                 case "/goto":
-                    if (HelloOk && InGame && PartnerInWorld && Join.InWorld && Loader != null && Remote.Level != Loader.CurrentLevelIndex)
-                    {
-                        mOPendingChat.Enqueue(Levels.GoNow(this, out string lsNoLevel) ? "* You go after " + PeerName + "." : "* " + lsNoLevel);
-
-                        break;
-                    }
-
                     if (GoToPartner(out string lsWhy))
                         mOPendingChat.Enqueue("* You go to " + PeerName + ".");
                     else
@@ -1647,6 +1652,7 @@ namespace UWCoop
             Down.Overlay(this, mlsNotice);
             Rest.Overlay(this, mlsNotice);
             Bring.Overlay(this, mlsNotice);
+            LevelGate.Overlay(this, mlsNotice);
             Wipe.Overlay(this, mlsNotice);
 
             string lsChat = mbTyping ? "Say: " + msTyped + (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0 ? "_" : " ") : null;
@@ -1656,7 +1662,7 @@ namespace UWCoop
             bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking || UWSetupMenu.HasOpenPanel;
 
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
-            CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question ?? Levels.Question;
+            CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question ?? LevelGate.Question;
 
             mOHud.Show(Loader, lbCovered || lOQuestion != null || Inspect.IsOpen ? null : mlsStatus, lbCovered || Inspect.IsOpen ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion,
                 lbCovered ? null : Inspect.Shown);

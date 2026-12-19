@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 29; // 29: the pose carries the carried light; 28: blows on things of the world; 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
+        public const ushort Version = 29; // 29: the pose carries the carried light, and the level gate's message (a change of level the other player must agree to); 28: blows on things of the world; 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -58,6 +58,7 @@ namespace UWCoop
             Voice = 35,
             Inspect = 36,
             DamageObject = 37,
+            LevelGate = 38,
 
             // Queued locally by CoopNet, never sent.
             LocalConnected = 0xF0,
@@ -732,6 +733,48 @@ namespace UWCoop
             });
 
             pOBring = lOBring;
+
+            return lbOk;
+        }
+
+        // A player's wish to change level on purpose (stairs, a pit, a teleport, a spell), held until the other player agrees
+        // (CoopLevelGate). Ask: this player wants to go to level Level (index); Answer: the other player's answer (CoopLevelGate.Answer);
+        // Cancel: the asking player stopped waiting.
+        public enum LevelGateKind : byte
+        {
+            Ask = 1,
+            Answer = 2,
+            Cancel = 3
+        }
+
+        public struct LevelGateMessage
+        {
+            public LevelGateKind Kind;
+            public byte Answer;
+            public byte Level;
+        }
+
+        public static byte[] EncodeLevelGate(LevelGateMessage pOMessage)
+        {
+            return fBuild(Msg.LevelGate, w =>
+            {
+                w.Write((byte)pOMessage.Kind);
+                w.Write(pOMessage.Answer);
+                w.Write(pOMessage.Level);
+            });
+        }
+
+        public static bool TryDecodeLevelGate(byte[] pyPayload, out LevelGateMessage pOMessage)
+        {
+            LevelGateMessage lOMessage = default;
+            bool lbOk = fRead(pyPayload, Msg.LevelGate, r =>
+            {
+                lOMessage.Kind = (LevelGateKind)r.ReadByte();
+                lOMessage.Answer = r.ReadByte();
+                lOMessage.Level = r.ReadByte();
+            });
+
+            pOMessage = lOMessage;
 
             return lbOk;
         }

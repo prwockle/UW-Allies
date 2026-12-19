@@ -708,7 +708,8 @@ namespace UWCoop
                 miFightLevel = liLevel;
                 Debug.Log("[Coop] companion: to a fight on level index " + liLevel + ", tile (" + lOStand.X + "," + lOStand.Y + ")");
                 mOSession.Say("There is a fight this way.");
-                pOLoader.TeleportTo(liLevel, lOStand.X, lOStand.Y);
+                // Through the world, as a trap does, so the host is asked first when it is another level (CoopLevelGate).
+                UWWorld.Of(pOLoader).TeleportTo(liLevel, lOStand.X, lOStand.Y);
                 fForgetRoute();
                 mfCallAt = liLevel == liHere ? Time.unscaledTime + 1.5f : 0f;
 
