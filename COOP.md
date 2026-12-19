@@ -323,7 +323,7 @@ All code is in `Assets/UWCoop/` and starts only from the command line.
 | `-coop-join host[:port]` | connect |
 | `-coop-name NAME` | name shown to the other player |
 | `-coop-chatkey KEY` | opens the chat line (default Y) |
-| `-coop-nohud` | no status text |
+| `-coop-nohud` | no party panel, other-player map mark or status lines over the view (the Network window still shows the link) |
 | `-coop-xp killer` | experience for a kill goes only to whoever struck the blow (default: both) |
 | `-coop-saves FOLDER` | save slots of this copy's own (the second game's in a folder `UW2` inside) |
 | `-coop-join-wait SECONDS` | client: time in the dungeon before it fetches the host's world (default 2) |
@@ -370,7 +370,7 @@ slept, interrupted, the hours before and after the ambush test, the dream and dr
 |---|---|
 | Choosing the game | the greeting names the game; players on different games are told so and see nothing of each other |
 | Other player | a man (object 0x70) or a woman (0x78) from the game's creature pictures, turning and walking |
-| Chat and co-op text | the game's message scroll and font; the status lines sit in this game's view |
+| Chat and co-op text | the game's message scroll and font; the status lines are in the Network window of the menu bar, over the view only when its switch is on |
 | Creatures and objects | the same feeds as in the first game; the checks stayed at 0 differences on levels 1 and 2 |
 | Doors | opened by either player |
 | Pickups and drops | forwarded through `UWWorldEdit`, the path this game's own pickup and drop take too (the test drives that path, not the mouse) |
@@ -479,6 +479,12 @@ host's world: film in a game you do not mind changing.
 
 **Quiet copies** (`CoopQuiet`): the companion, and any co-op copy run with `-batchmode` (the test runs), play no sound and never
 warp, lock or hide the system's cursor (`UWPointer`).
+
+## The Network window
+
+The lines the co-op drew over the view all the time (what the link is doing, the other player, the keys) hindered the play, so they are out of the view (per user 2026-12-19). The menu bar that folds out over the escape menu and the classic options panel, in both games, has a **Network** item after Mods in co-op launches (`UWSetupMenu.Network.cs`; the classic panel is picture buttons and has no room for another, the bar is the same in both schemes). The window's lines are worked out on every pass (`CoopNetworkInfo`): the link's state, who you are and where you listen or whom you joined, the addresses this PC has for the other player to type (host only), the game each plays, the other player's level and health, the traffic, the build and protocol, the voice line, the keys and the chat commands. One switch, **Network text in the view** (`network-text.json` in the user folder, off by default), puts the old status lines back at the top of the view. The party panel, notices (down, rest, bring, level question, wipe), chat and the questions stay in the view whatever the switch says.
+
+With the lines out of the view, the link's changes are told once each in the message scroll (`CoopSession.fLinkNotes`): hosting and waiting, looking for the host, a lost link, a different game, another build (protocol), and, at the first join, the keys. The launcher's old *Co-op status text* row is now *Other player's panel* (`-coop-nohud` still hides the party panel and the map mark, as it always did).
 
 ## Names on the labels
 
@@ -677,6 +683,7 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    `UWPaletteEffects.fCollectSources` adds a source that follows the figure (about 8 lines).
 47. The level gate (`CoopLevelGate`): `UWCoopHooks.cs` gains `LevelChangeGate` and `MayChangeLevel` (about 12 lines); `UWWorld.cs` asks it in `TeleportTo`,
    `TravelAtNextFrame` and `TeleportSecondGame` (a line each, the second with the level of the target), `UWSpellHostUw2.MovePlayer` the same (3 lines).
+48. The Network window (`UWSetupMenu.Network.cs`, `CoopNetworkInfo`; per user 2026-12-19, the status lines over the view hindered the play): `UWSetupMenu.cs` gains `DialogEnum.Network`, its case in the open-window switch and its bar item after Mods, shown in co-op launches only (about 6 lines); `UWSetupMenu.Pages.cs` builds the page (1 line); `UWTextEnglish.Setup.cs` holds its texts.
 
 The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music, recoverable missiles, the held shield, ambient beds) have their own touch points, in `MODS.md`.
 

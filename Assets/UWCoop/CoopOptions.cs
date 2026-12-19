@@ -10,7 +10,7 @@ namespace UWCoop
     //   -coop-join host[:port]     connect
     //   -coop-name NAME            name shown to the other player
     //   -coop-chatkey KEY          opens the chat line (default Y); Enter sends, Esc cancels
-    //   -coop-nohud                no status text
+    //   -coop-nohud                no party panel, map mark or status lines over the view (the Network window of the menu bar has the link)
     //   -coop-nosolid              the players walk through each other (they are solid by default)
     //   -coop-follow yes|glued     client, as DFU Allies' Follow the leader: yes answers the host's questions (party rest, a call
     //                              to their side, the co-op save) with yes by itself; glued also pulls this player to the
@@ -104,7 +104,8 @@ namespace UWCoop
     //   -coop-warm                 host: a lit torch on the floor ahead, then shots at light warmth 0, 50 and 100 %
     //                              (PATH_warm0.png ... next to -coop-shot; the warm light mod, Assets/WarmLight)
     //   -coop-effects              host: the effects window opens (the port's own window, the game font menus mod); logs how
-    //                              many of its texts are in the game's font; shot PATH_effects.png
+    //                              many of its texts are in the game's font; shot PATH_effects.png; then the graphics, sound,
+    //                              gameplay and Network windows (PATH_graphics.png ... PATH_network.png)
     //   -coop-music                host: a fight's music asked for with combat music off (the piece must stay), then on (a
     //                              combat theme must come), then off again (the combat music mod, Assets/CombatMusic)
     //   -coop-portraits            client: at the creation chooses the first named face in the portrait grid (shot

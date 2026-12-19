@@ -76,6 +76,8 @@ Source and the full readme: https://github.com/prwockle/UW-Allies
  ,    look at the other player's gear (or type /inspect)
  R    hold next to a downed player for three seconds to revive them
  V    microphone on or off (launcher: Options, Co-op, Voice chat: Off, Open mic, Push to talk on B)
+ Esc, then "Network" in the menu bar: the link, the addresses, where the other player is, the keys.
+ Nothing about the connection is drawn over the view; a switch there puts the old lines back.
  Chat commands: /goto (go to the other player), /bring (ask them to come to you), /inspect.
  The game's own keys are in docs\CONTROLS.md. B (push to talk) is "open bag" in the modern
  controls and Y (chat) is "step left" in the classic ones: change one on the Keys tab if that
@@ -85,8 +87,8 @@ Source and the full readme: https://github.com/prwockle/UW-Allies
 6. IF YOU CANNOT CONNECT
 ==============================================================================================
  * The same game picked in both launchers (the top buttons)?
- * The same build? A different build is ignored and nothing says so on the screen; only player.log
-   says "the other side speaks protocol ...". Compare BUILD.txt.
+ * The same build? A different build is ignored; the message scroll says so once ("... runs another
+   build of the mod"), and player.log says "the other side speaks protocol ...". Compare BUILD.txt.
  * The right address and port? From the same PC or home network first, then over the internet.
  * Over the internet: is the port forwarded, or try a VPN-style network instead.
  * Windows Firewall: allow the game (Windows Security, Firewall & network protection,

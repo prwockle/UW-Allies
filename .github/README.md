@@ -95,6 +95,8 @@ Either of you may start first, and a lost connection comes back by itself. Each 
 
 **Saving:** each player uses the game's own save. When the host saves into a slot, the other player is asked *"Host saved the game in slot 2. Save yours there too?"*, so both can go on later from that slot: the host loads first, then the other player loads and joins.
 
+**The link, out of your way:** nothing about the connection is drawn over the view. Press `Esc` (or `F1`), then **Network** in the menu bar: the state of the link, your name, the address and port, the addresses to give the other player if you host, which game each of you plays, where they are and how they are, the traffic, the build, and the keys. A switch there, **Network text in the view**, puts the old lines back at the top of the screen. Changes of the link (hosting, a lost link, another build) are told once in the message scroll.
+
 **Chat commands** (type them in the chat line): `/goto` takes you to the other player, `/bring` asks them to come to you (they answer **Go** or **Stay**), `/inspect` shows their gear, and `/music psx` or `/music pc` picks the music if you have the PSX Content Injector.
 
 
@@ -142,7 +144,7 @@ This is a standalone copy of the game. Its settings and the unpacked pictures ar
 
 
 
-To play together, both players need **the same build** (`BUILD.txt` must read the same for both of you) and the same game. A different build is ignored, and only `player.log` says so. For internet play there is no server between you: the two PCs connect directly over TCP, port **7777**.
+To play together, both players need **the same build** (`BUILD.txt` must read the same for both of you) and the same game. A different build is ignored, and the message scroll says so. For internet play there is no server between you: the two PCs connect directly over TCP, port **7777**.
 
 * **Easiest:** a VPN-style network (I highly recommend Radmin VPN; Hamachi, ZeroTier and Tailscale work too). Everyone joins the same virtual network, and the guest types the host's address in that network. No router settings.
 * **Port forwarding:** on the host's router, forward TCP port 7777 to the host's PC. The guest types the host's public IP address.

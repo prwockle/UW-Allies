@@ -109,6 +109,18 @@ namespace UWDataImport.UWData
 			fAdd("setup.gameplay.missile_recovery", "Recoverable missiles");
 			fAdd("setup.gameplay.missile_recovery.hint",
 				"A sling stone, arrow, bolt or thrown weapon of yours that hits nobody does not break, neither against a wall nor as it lands, and lies where it fell to be picked up again. Water and lava still take it. The \"Chance\" line of missile-recovery.json in the user folder lowers how often it is saved.");
+			// Co-op: the Network window (UWSetupMenu.Network.cs).
+			fAdd("setup.bar.network", "Network");
+			fAdd("setup.network.title", "Network");
+			fAdd("setup.network.intro",
+				"The link to the other player, kept out of the view until you want to see it. Nothing here changes how the game plays.");
+			fAdd("setup.network.link", "The link");
+			fAdd("setup.network.voice", "Voice");
+			fAdd("setup.network.keys", "Keys");
+			fAdd("setup.network.view", "In the view");
+			fAdd("setup.network.in_view", "Network text in the view");
+			fAdd("setup.network.in_view.hint",
+				"Shows the link's state and the keys at the top of the view all the time. Off leaves the view clear; changes of the link are told in the message scroll.");
 			// Held shield mod.
 			fAdd("setup.gameplay.held_shield", "Held shield");
 			fAdd("setup.gameplay.held_shield.hint",

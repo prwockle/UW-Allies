@@ -432,8 +432,89 @@ namespace UWCoop
             Wipe.Tick(this);
             fChatInput();
             fStatus();
+            fLinkNotes();
             fHudText();
             fDrawHud();
+        }
+
+        // The link's changes in the message scroll, once each (per user 2026-12-19: the status lines left the view for the Network
+        // window of the menu bar; with "Network text in the view" on they are over the view as before, and this still tells).
+        private int miLinkNote = -1;
+        private bool mbLinkWasUp;
+        private bool mbKeysTold;
+        private int miVersionTold = -1;
+        private float mfMismatchSince = -1f;
+
+        // Seconds the two games must differ before it is told: the choice of the game is made a moment after the greeting
+        // (a shot of the test run showed the line "is not in this game" for two players of the same game).
+        private const float MismatchSeconds = 4f;
+
+        private void fLinkNotes()
+        {
+            int liNow = 0;
+            string lsNote = null;
+
+            if (Net.State != CoopNet.StateEnum.Connected || !HelloOk || SameGame)
+                mfMismatchSince = -1f;
+
+            switch (Net.State)
+            {
+                case CoopNet.StateEnum.Listening:
+                    liNow = 1;
+                    lsNote = mbLinkWasUp
+                        ? "The link to " + PeerName + " was lost. Waiting for them to come back."
+                        : "Hosting on port " + Options.Port + ", waiting for a player. Esc, Network shows the addresses to give.";
+                    break;
+
+                case CoopNet.StateEnum.Connecting:
+                    liNow = 2;
+                    lsNote = mbLinkWasUp
+                        ? "The link to " + PeerName + " was lost. Looking for them again."
+                        : "Looking for the host at " + Options.JoinHost + ", port " + Options.Port + ".";
+                    break;
+
+                case CoopNet.StateEnum.Connected:
+                    if (!HelloOk)
+                    {
+                        liNow = 3;
+                    }
+                    else if (!SameGame)
+                    {
+                        if (mfMismatchSince < 0f)
+                            mfMismatchSince = Time.unscaledTime;
+
+                        // Not yet: it may only be that the games are not both chosen yet.
+                        if (Time.unscaledTime - mfMismatchSince < MismatchSeconds)
+                            return;
+
+                        liNow = 4;
+                        lsNote = PeerName + " is not in this game (both must play the same one).";
+                        mbLinkWasUp = true;
+                    }
+                    else
+                    {
+                        liNow = 5;
+                        mbLinkWasUp = true;
+                    }
+
+                    break;
+            }
+
+            if (liNow == miLinkNote)
+                return;
+
+            miLinkNote = liNow;
+
+            if (lsNote != null)
+                mOPendingChat.Enqueue("* " + lsNote);
+
+            // Together on one game: the key hint that ran over the view for a minute is told here once (the Network window lists the keys).
+            if (liNow == 5 && !mbKeysTold)
+            {
+                mbKeysTold = true;
+                mOPendingChat.Enqueue("* " + CoopNetworkInfo.KeyName(Options.ChatKey) + ": chat, " + CoopNetworkInfo.KeyName(Options.LookKey) + ": looks, "
+                    + CoopNetworkInfo.KeyName(Options.CallKey) + ": call. Esc, Network lists everything.");
+            }
         }
 
         // ------------------------------------------------------------------ which game
@@ -824,6 +905,14 @@ namespace UWCoop
             if (lOHello.Version != CoopProtocol.Version)
             {
                 Debug.LogWarning("[Coop] the other side speaks protocol " + lOHello.Version + ", this is " + CoopProtocol.Version + " - ignoring it");
+
+                // The status lines that said "Connected, greeting..." are out of the view (the Network window): tell it once.
+                if (miVersionTold != lOHello.Version)
+                {
+                    miVersionTold = lOHello.Version;
+                    mOPendingChat.Enqueue("* " + lOHello.Name + " runs another build of the mod (protocol " + lOHello.Version + ", yours " + CoopProtocol.Version
+                        + "). Both players need the same one.");
+                }
 
                 return;
             }
@@ -1664,7 +1753,10 @@ namespace UWCoop
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
             CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question ?? LevelGate.Question;
 
-            mOHud.Show(Loader, lbCovered || lOQuestion != null || Inspect.IsOpen ? null : mlsStatus, lbCovered || Inspect.IsOpen ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion,
+            // The status lines are for the Network window unless "Network text in the view" is on (per user 2026-12-19).
+            bool lbStatus = CoopNetworkInfo.InView && !lbCovered && lOQuestion == null && !Inspect.IsOpen;
+
+            mOHud.Show(Loader, lbStatus ? mlsStatus : null, lbCovered || Inspect.IsOpen ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion,
                 lbCovered ? null : Inspect.Shown);
 
             // The other player on the open map, where the map shows their level (DFU Allies' Detect Ally).

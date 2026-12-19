@@ -84,6 +84,7 @@ public partial class UWSetupMenu
         mOGamePage = null;
         mOGameplayPage = fBuildGameplayPage();
         mOInterfacePage = fBuildInterfacePage();
+        mONetworkPage = fBuildNetworkPage(); // Co-op
     }
 
     private static UWSetupRow fTitle(string psId, string psText)

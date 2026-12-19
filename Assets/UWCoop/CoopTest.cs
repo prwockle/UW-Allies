@@ -2939,14 +2939,15 @@ namespace UWCoop
 
         // -coop-effects (host; the game font menus mod, Assets/GameFontMenus): 8 s after both stand in one world the effects
         // window opens as the Graphics window's button opens it; 2 s later the log says how many of the port's texts are in
-        // the game's font and a shot is taken (PATH_effects.png). The window stays open.
+        // the game's font and a shot is taken (PATH_effects.png). Then, 2 s apart, the graphics, sound, gameplay and Network
+        // windows each open and are shot (PATH_graphics.png, _sound, _gameplay, _network).
         private int miEffectsStep;
         private float mfEffectsSince = -1f;
         private float mfEffectsAt;
 
         private void fEffectsScenario()
         {
-            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 8)
+            if (!mOOptions.Effects || !mOSession.IsHost || miEffectsStep >= 10)
                 return;
 
             if (!mOSession.PartnerInWorld || !mOSession.Join.InWorld)
@@ -3027,7 +3028,21 @@ namespace UWCoop
             else if (miEffectsStep == 7 && Time.unscaledTime - mfEffectsAt > 2f)
             {
                 miEffectsStep = 8;
+                mfEffectsAt = Time.unscaledTime;
                 fNamedShot("gameplay");
+            }
+            else if (miEffectsStep == 8 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                // The Network window (the status text that left the view; the bar item is in co-op launches only).
+                miEffectsStep = 9;
+                mfEffectsAt = Time.unscaledTime;
+                UWSetupMenu.OpenNetworkWindow();
+                Debug.Log("[Coop] scenario: effects: the network window opened (network text in the view " + CoopNetworkInfo.InView + ", asked False)");
+            }
+            else if (miEffectsStep == 9 && Time.unscaledTime - mfEffectsAt > 2f)
+            {
+                miEffectsStep = 10;
+                fNamedShot("network");
             }
         }
 

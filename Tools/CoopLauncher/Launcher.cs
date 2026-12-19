@@ -1244,7 +1244,7 @@ internal sealed class LauncherForm : Form
             delegate(int step) { settings.VoiceSensitivity = Next(new[] { 30, 50, 60, 70, 80, 90, 100 }, settings.VoiceSensitivity, step); });
         Option(3, "Dungeon echo on voices", OnOff(settings.VoiceEcho), delegate { settings.VoiceEcho = !settings.VoiceEcho; });
         Option(4, "Players block each other", OnOff(settings.Solid), delegate { settings.Solid = !settings.Solid; });
-        Option(5, "Co-op status text", OnOff(settings.Hud), delegate { settings.Hud = !settings.Hud; });
+        Option(5, "Other player's panel", OnOff(settings.Hud), delegate { settings.Hud = !settings.Hud; });
         Option(6, "Following the host (joining)", settings.Follow == "yes" ? "Answer yes" : settings.Follow == "glued" ? "Stay close" : "No",
             delegate(int step) { settings.Follow = Next(new[] { "no", "yes", "glued" }, settings.Follow, step); });
         Option(7, "Stay close within", settings.Tether + " squares",

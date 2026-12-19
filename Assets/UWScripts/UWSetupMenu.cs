@@ -71,7 +71,10 @@ public partial class UWSetupMenu : MonoBehaviour
 
         /// <summary>The Remastered effects (UWEffectsScreen): a window of the bar since cleanup 8d.3
         /// (2026-10-25), until then a 320x200 picture of its own over everything.</summary>
-        RemasteredEffects
+        RemasteredEffects,
+
+        /// <summary>Co-op: the link to the other player (UWSetupMenu.Network.cs, 2026-12-19, per user).</summary>
+        Network
     }
 
     /// <summary>From this height at the top of the screen (reference units) the bar folds out
@@ -1029,6 +1032,7 @@ public partial class UWSetupMenu : MonoBehaviour
             case DialogEnum.Gameplay: fDrawGameplayDialog(pfWidth); break;
             case DialogEnum.Interface: fDrawInterfaceDialog(pfWidth); break;
             case DialogEnum.Mods: fDrawModsDialog(pfWidth); break;
+            case DialogEnum.Network: fDrawNetworkDialog(pfWidth); break; // Co-op
             case DialogEnum.Graphics: fDrawGraphicsDialog(pfWidth); break;
             case DialogEnum.RemasteredEffects: fDrawRemasteredEffects(pfWidth); break;
         }
@@ -1206,6 +1210,10 @@ public partial class UWSetupMenu : MonoBehaviour
         // THE MODS last (per user, 2026-11-09: a window of its own, not the Game window's line).
         if (fBarItem(pORows, pfWidth, ref lfLeft, "setup.bar.mods", meOpenDialog == DialogEnum.Mods))
             fToggleDialog(DialogEnum.Mods);
+
+        // Co-op: THE NETWORK after the mods (per user 2026-12-19: the link's text left the view for a window), in co-op launches only.
+        if (UWCoop.CoopNetworkInfo.Available && fBarItem(pORows, pfWidth, ref lfLeft, "setup.bar.network", meOpenDialog == DialogEnum.Network))
+            fToggleDialog(DialogEnum.Network);
 
         fDrawSchemeSwitch(pORows, pfWidth, lfLeft);
     }
