@@ -7,8 +7,8 @@ using UWDataImport.UWData;
 
 namespace UWCoop
 {
-    // The release's name: under the lettering of both games' title screens, with its credit, in the game's own fonts,
-    // and in the title of the game's window.
+    // The release's name: under the lettering of both games' title screens, in the game's own font, with its credit in the
+    // top left corner of the screen, and in the title of the game's window.
     public static class CoopTitle
     {
         public const string Release = "Britannia Allies";
@@ -16,8 +16,8 @@ namespace UWCoop
         public const string Version = "1.0";
         public const string Credit = Short + " v" + Version + " by prwockle";
 
-        // The rows left free between the title screen's lettering and its first button, per game.
-        private const int NameTop = 60, NameTopSecond = 61, CreditTop = 74, CreditTopSecond = 73;
+        // The rows left free between the title screen's lettering and its first button, per game; the credit's corner.
+        private const int NameTop = 60, NameTopSecond = 61, CreditLeft = 5, CreditTop = 6;
 
         // The lettering's own colours: the first game's gold, the second's pale steel.
         private static readonly Color32 Gold = new Color32(228, 174, 48, 255);
@@ -34,18 +34,18 @@ namespace UWCoop
             UWFont lOName = pOData.Fonts.Get(pbSecond ? UWFonts.FontType.CharacterGeneration : UWFonts.FontType.Big);
             UWFont lOCredit = pOData.Fonts.Get(UWFonts.FontType.Normal);
 
-            fLine(pOFrame, lOName, Release, pbSecond ? Steel : Gold, pbSecond ? NameTopSecond : NameTop);
-            fLine(pOFrame, lOCredit, Credit, pbSecond ? Pale : Cream, pbSecond ? CreditTopSecond : CreditTop);
+            fLine(pOFrame, lOName, Release, pbSecond ? Steel : Gold, -1, pbSecond ? NameTopSecond : NameTop);
+            fLine(pOFrame, lOCredit, Credit, pbSecond ? Pale : Cream, CreditLeft, CreditTop);
         }
 
-        // Centred, with a black copy a pixel down and right.
-        private static void fLine(RectTransform pOFrame, UWFont pOFont, string psText, Color32 pOColour, int piTop)
+        // Centred (piLeft -1) or from the left edge given, with a black copy a pixel down and right.
+        private static void fLine(RectTransform pOFrame, UWFont pOFont, string psText, Color32 pOColour, int piLeft, int piTop)
         {
             if (pOFont == null || !pOFont.IsLoaded)
                 return;
 
             int liWidth = pOFont.MeasureText(psText, 0, UWFontRenderer.CharacterSpacing) + 1;
-            int liLeft = (UWScreenUi.ScreenWidth - liWidth) / 2;
+            int liLeft = piLeft >= 0 ? piLeft : (UWScreenUi.ScreenWidth - liWidth) / 2;
 
             for (int liAt = 1; liAt >= 0; liAt--)
             {

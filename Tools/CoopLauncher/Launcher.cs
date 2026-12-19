@@ -1050,16 +1050,17 @@ internal sealed class LauncherForm : Form
 
     private void DrawMain()
     {
-        Choice("game_uw1", "Ultima Underworld", "The Stygian Abyss", new Rectangle(83, 4, 154, 27), "uw1");
-        Choice("game_uw2", "Ultima Underworld II", "Labyrinth of Worlds", new Rectangle(83, 38, 154, 27), "uw2");
+        // the two games side by side over the panel's width
+        Choice("game_uw1", "Ultima Underworld", "The Stygian Abyss", new Rectangle(20, 17, 138, 24), "uw1");
+        Choice("game_uw2", "Ultima Underworld II", "Labyrinth of Worlds", new Rectangle(162, 17, 138, 24), "uw2");
 
         Push("tab_play", medium, "Play", new Rectangle(20, 66, 72, 15), tab == "play", delegate { Go("play"); });
         Push("tab_options", medium, "Options", new Rectangle(236, 66, 64, 15), tab == "options", delegate { Go("options"); });
 
-        // the release's name, between the two tabs
-        int wide = medium.Width(ReleaseName) + 8;
-        Shade(new Rectangle(160 - wide / 2, 66, wide, 14), 45);
-        Middle(medium, ReleaseName, 160, 66 + (14 - medium.Height) / 2, Gold);
+        // the release's name on two lines, over and between the two tabs
+        string[] words = ReleaseName.Split(' ');
+        for (int i = 0; i < words.Length; i++)
+            Middle(medium, words[i], 160, 50 + i * 14, Gold);
 
         // the options need more room than the play page; the credit gives it to them
         Rectangle panel = new Rectangle(20, 80, 280, tab == "options" ? 119 : 107);
@@ -1086,8 +1087,10 @@ internal sealed class LauncherForm : Form
 
         Shade(r, over ? 75 : 45);
         Frame(r, chosen ? Gold : over ? Cream : Edge);
-        Middle(medium, title, 160, r.Top + 5, chosen ? Gold : Cream);
-        Middle(small, under, 160, r.Top + 17, chosen ? Cream : Dim);
+        int centre = r.Left + r.Width / 2;
+
+        Middle(medium, title, centre, r.Top + 3, chosen ? Gold : Cream);
+        Middle(small, under, centre, r.Top + 14, chosen ? Cream : Dim);
         Hot(name, r, delegate { settings.Game = game; field = ""; listening = ""; status = ""; });
     }
 

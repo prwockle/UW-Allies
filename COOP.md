@@ -437,8 +437,8 @@ stream over the game's connection, a positional speaker at the other player, an 
 ## Launcher
 
 `Tools/CoopLauncher/Launcher.cs` is the release's one-window launcher (window title "UW Allies"): the two buttons at the
-top pick the game (they stand where the title pictures have their lettering, which is painted over with the picture's own
-stone), the Play tab holds single player, host or join, and the Options tab the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, True
+top, side by side, pick the game (they stand where the title pictures have their lettering, which is painted over with the picture's own
+stone; per user 2026-12-19 the release's name stands under them on two lines, between the tabs), the Play tab holds single player, host or join, and the Options tab the switches of the co-op and its mods (PlayStation faces and music, combat music, candle warmth, True
 Dark, voice, following, the host's rules, the keys). It is drawn on a 320x200 screen in the game's own fonts over its own menu
 pictures, read at run time from the player's extracted game files, so the program carries nothing of the game. It builds
 with the C# compiler that ships with Windows (`UWCoop\tools\make_launcher.ps1`, which also puts a shortcut with the GOG
@@ -499,7 +499,7 @@ light; not a place's minimum, the crystal ball's or Roaming Sight's, which are o
 
 ## The release's name and its pixels
 
-- Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
+- Both title screens carry "Britannia Allies" under their lettering and, small, "UW Allies v1.0 by prwockle" in their top left corner (per user 2026-12-19), in the
   game's fonts (`CoopTitle`, which also names the player's window "UW Allies"). The program, its folders and its settings
   keep their old names.
 - **Perfect pixel ratios** (`Assets/PerfectPixels`, a switch like True Dark's: `perfect-pixels.json` in the user folder, a
