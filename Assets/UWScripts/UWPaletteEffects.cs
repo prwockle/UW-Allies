@@ -590,6 +590,16 @@ public sealed class UWPaletteEffects
                 liSignature = (liSignature * 31) + Mathf.RoundToInt(lOAt.x) + (Mathf.RoundToInt(lOAt.z) * 7919) + lOEntity.ObjectData.ID;
         }
 
+        // Co-op: the other player's carried light, following them (CoopRemoteLight).
+        if (UWCoop.CoopRemoteLight.TryGet(out Transform lORemoteLight, out int liRemoteBrightness))
+        {
+            mOSources.Add(new UWPaletteLightMap.Source { X = lORemoteLight.position.x / UWWorldScale.TileSize,
+                Y = lORemoteLight.position.z / UWWorldScale.TileSize, LightLevel = liRemoteBrightness, Changing = true });
+            mOSourceFollow.Add(lORemoteLight);
+            mOSourceBase.Add(liRemoteBrightness);
+            mOSourcePhase.Add(0f);
+        }
+
         // Co-op: True Dark's wall torches, steady (they are many).
         foreach (UWWallTorches.Torch lOWall in UWWallTorches.For(pOLoader))
         {

@@ -485,6 +485,18 @@ warp, lock or hide the system's cursor (`UWPointer`).
 In every launch the crosshair's label and the struck creature's heading call a creature with a conversation name by that name
 (`UWItemDescriptions.CreatureName`: the name its Look gives), not by its kind. No switch.
 
+## The other player's light
+
+Each machine lit the world from its own player's torch, lantern or spell only, so a player without a light walked in the dark behind one who
+had it (with True Dark, in pitch black). Since protocol 29 the pose carries `LightBrightness` (0 to 7: the brighter of the carried and the cast
+light; not a place's minimum, the crystal ball's or Roaming Sight's, which are one player's view) and `LightItem` (the carried light's lit object number,
+0 when a spell gives it). `CoopRemoteLight` burns it 30 units over the other player's feet, on the level both are on:
+
+- Remastered: a point light that `UWLighting.SetUpRemoteLight` sets up as the player's own is (range from SHADES.DAT by the level, strength by the range,
+  the item's colour or the spell's, the carried light's weaker factor), flickering as an open fire does; no shadows, `UWLightWalls` keeps it from the far side
+  of a wall.
+- Palette colours: one more source in `UWPaletteEffects.fCollectSources` that follows the figure, at the light's own palette level.
+
 ## The release's name and its pixels
 
 - Both title screens carry "Britannia Allies" under their lettering and "UW Allies v1.0 by prwockle" under that, in the
@@ -660,6 +672,9 @@ Keep this short and exact so upstream merges stay cheap. Co-op lines in upstream
    pixel to the light and drops it at rock, a diagonal's closed half or a closed door (`UWScripts/UWLightWalls.cs` fills the
    64 x 64 picture, `UWRemasterLights.cs` refreshes it every quarter second, `UWOwnTile.TryGetDoorPlane`); one line each in
    the dungeon, sprite, decal and particle shaders. The original look's light map still has no walls.
+
+46. The other player's light (`CoopRemoteLight`): `UWLighting.cs` gains `SetUpRemoteLight` and a `fMagicLightColour(int)` overload (about 45 lines);
+   `UWPaletteEffects.fCollectSources` adds a source that follows the figure (about 8 lines).
 
 The mods beside the co-op (the warm light, True Dark, the game font menus, the combat music, recoverable missiles, the held shield, ambient beds) have their own touch points, in `MODS.md`.
 

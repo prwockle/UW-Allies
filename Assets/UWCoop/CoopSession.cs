@@ -49,6 +49,9 @@ namespace UWCoop
 
         public CoopFlights Flights { get; } = new CoopFlights();
 
+        // The other player's carried light, where they stand (the world is lit by it for this player too).
+        public CoopRemoteLight RemoteLight { get; } = new CoopRemoteLight();
+
         public CoopState State { get; } = new CoopState();
 
         public CoopTalk Talk { get; } = new CoopTalk();
@@ -383,6 +386,7 @@ namespace UWCoop
                 fDrainPendingChat();
                 fSendPose(lOLoader);
                 fUpdateAvatar(lOLoader);
+                RemoteLight.Tick(this, lOLoader);
                 fHostCreatures(lOLoader);
                 fLevelChange(lOLoader);
                 Levels.Tick(this, lOLoader);
@@ -403,6 +407,7 @@ namespace UWCoop
                 HasLocal = false;
                 Down.Reset();
                 mOLookScreen.Close(false);
+                RemoteLight.Hide();
 
                 if (Avatar != null)
                     Avatar.Hide();
@@ -1044,6 +1049,19 @@ namespace UWCoop
                 pOPose.Mana = (ushort)Mathf.Clamp(lOVitals.CurrentMana, 0, ushort.MaxValue);
                 pOPose.MaxMana = (ushort)Mathf.Clamp(lOVitals.MaxMana, 0, ushort.MaxValue);
                 pOPose.Weapon = (ushort)Mathf.Clamp(CoopGame.WeaponInHand, 0, ushort.MaxValue);
+            }
+
+            // The light this body gives, for the other player to see by (CoopRemoteLight): the brighter of the carried and the
+            // cast one - not a place's minimum, the crystal ball's or Roaming Sight's, which are this player's view alone.
+            UWPlayerLight lOLight = UWGameSession.Current != null && UWGameSession.Current.PlayerState != null ? UWGameSession.Current.PlayerState.Light : null;
+
+            if (lOLight != null)
+            {
+                int liCarried = lOLight.CarriedBrightness;
+                int liMagic = lOLight.MagicBrightness;
+
+                pOPose.LightBrightness = (byte)Mathf.Clamp(Mathf.Max(liCarried, liMagic), 0, 7);
+                pOPose.LightItem = (byte)(lOLight.CarriedLightObjectId > 0 && lOLight.CarriedLightObjectId < 256 && liCarried >= liMagic ? lOLight.CarriedLightObjectId : 0);
             }
 
             LocalFeet = lOFeet;

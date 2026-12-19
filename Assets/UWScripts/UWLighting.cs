@@ -296,11 +296,61 @@ public class UWLighting : MonoBehaviour
     /// </summary>
     private Color fMagicLightColour()
     {
-        if (fLight.MagicBrightness > WarmMagicBrightness)
+        return fMagicLightColour(fLight.MagicBrightness);
+    }
+
+    // Co-op: for another player's spell light as well (SetUpRemoteLight).
+    private Color fMagicLightColour(int piMagicBrightness)
+    {
+        if (piMagicBrightness > WarmMagicBrightness)
             return UWLightColour.Toned(MagicLightColour);
 
         return UWLightColour.FromObject(mOData,
             UWDataImport.UWData.UWObjectIds.Torch + UWDataImport.UWData.UWObjectIds.LitLightOffset, UWLightColour.Fallback);
+    }
+
+    /// <summary>
+    /// Co-op: ANOTHER PLAYER'S LIGHT, set up on a light the co-op layer made (CoopRemoteLight) as this player's own is:
+    /// the range from SHADES.DAT by the light's level, the strength by the range, the colour of the carried item (a spell's
+    /// when none), the carried light's weaker factor. No shadows: UWLightWalls keeps it from the far side of a wall.
+    /// piItem is the lit object number of the carried light (0 when a spell gives it); pbOpenFire says it flickers.
+    /// </summary>
+    public void SetUpRemoteLight(Light pOLight, int piBrightness, int piItem, out bool pbOpenFire)
+    {
+        pbOpenFire = false;
+        pOLight.enabled = piBrightness > 0;
+
+        if (piBrightness <= 0)
+            return;
+
+        UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
+        UWDataImport.UWData.UWShades.Entry lOShade;
+
+        pOLight.type = LightType.Point;
+        pOLight.range = (mOData != null && mOData.Shades != null
+            && mOData.Shades.TryGet(piBrightness, out lOShade) && lOShade.ViewingDistance > 0
+            ? lOShade.ViewingDistance * UWWorldScale.TileSize
+            : Mathf.Max(piBrightness, 1) * mfRangePerBrightness) * mfSoftFalloffRangeFactor;
+        pOLight.shadows = LightShadows.None;
+
+        float lfRangeInTiles = pOLight.range / UWWorldScale.TileSize;
+
+        pOLight.intensity = mfBrightnessAtOneTile * UWWorldScale.TileSize * UWWorldScale.TileSize
+            * Mathf.Pow(Mathf.Max(lfRangeInTiles, 0.001f), mfIntensityRangeExponent)
+            * (lOSettings != null ? lOSettings.RemasterCarriedLightFactor : 1f);
+
+        if (piItem > 0)
+        {
+            pOLight.color = UWLightColour.FromObject(mOData, piItem, UWLightColour.Fallback);
+
+            int liBaseId = UWDataImport.UWData.UWObjectMechanics.IsLitLight(piItem)
+                ? piItem - UWDataImport.UWData.UWObjectMechanics.LitLightOffset
+                : piItem;
+
+            pbOpenFire = UWLightSourceTable.IsOpenFire(liBaseId);
+        }
+        else
+            pOLight.color = fMagicLightColour(piBrightness);
     }
 
     private bool mbKnowsLightPosition;

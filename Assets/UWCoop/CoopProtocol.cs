@@ -10,7 +10,7 @@ namespace UWCoop
     // World messages carry the level so players on different levels can be told apart later.
     public static class CoopProtocol
     {
-        public const ushort Version = 28; // 28: blows on things of the world; 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
+        public const ushort Version = 29; // 29: the pose carries the carried light; 28: blows on things of the world; 27: the paperdoll inspection;  20: the look carries the portrait and the race; 21: and the body; 22: the other game's figures, faces and bodies; 23: the races goblin and Trilkhai; 24: the swing message; 25: the voice frame; 26: the look's colours by part
 
         // The whole world sent to a joining player, deflated; larger is not a world.
         public const int MaxWorldPack = 4 * 1024 * 1024;
@@ -121,6 +121,11 @@ namespace UWCoop
             public ushort Mana;
             public ushort MaxMana;
             public ushort Weapon;
+
+            // The light this player's body gives (UWPlayerLight): the brighter of the carried and the cast one, 0 to 7 (0 none),
+            // and the lit object number of the carried light that makes it (0 when a spell does).
+            public byte LightBrightness;
+            public byte LightItem;
         }
 
         // Host to client: a creature died by a player's hand; the experience for it, as the kill's own rule gives it.
@@ -234,6 +239,8 @@ namespace UWCoop
                 w.Write(pOPose.Mana);
                 w.Write(pOPose.MaxMana);
                 w.Write(pOPose.Weapon);
+                w.Write(pOPose.LightBrightness);
+                w.Write(pOPose.LightItem);
             });
         }
 
@@ -263,6 +270,8 @@ namespace UWCoop
                 lOPose.Mana = r.ReadUInt16();
                 lOPose.MaxMana = r.ReadUInt16();
                 lOPose.Weapon = r.ReadUInt16();
+                lOPose.LightBrightness = r.ReadByte();
+                lOPose.LightItem = r.ReadByte();
             });
 
             pOPose = lOPose;
