@@ -81,8 +81,9 @@ namespace UWCoop
             mOPendingChat.Enqueue(psLine);
         }
 
-        // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save).
-        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen || Inspect.IsOpen;
+        // A question of the co-op's is on screen (party rest, a call to the other player's side, the co-op save, whether to follow
+        // the other player to another level).
+        public bool QuestionOpen => Rest.QuestionOpen || Bring.QuestionOpen || Save.QuestionOpen || Wipe.QuestionOpen || Levels.QuestionOpen || Inspect.IsOpen;
 
         // The other player is in the dungeon and playing in the host's world (this machine's own side: Join.InWorld).
         public bool PartnerInWorld => HasRemote && Remote.InWorld && !mbAwaitRejoin;
@@ -901,8 +902,8 @@ namespace UWCoop
         }
 
         // The chat line's commands. /goto: to the other player's side, as DFU Allies' Teleport to Ally (the game's own
-        // teleport on the level, which finds a square with room next to theirs); on another level the level follow brings
-        // the players together anyway.
+        // teleport on the level, which finds a square with room next to theirs); on another level it goes after them, as a yes
+        // to the level follow's question does (CoopLevels.GoNow).
         public int Gotos { get; private set; }
 
         private void fCommand(string psCommand)
@@ -912,6 +913,13 @@ namespace UWCoop
             switch (psCommand)
             {
                 case "/goto":
+                    if (HelloOk && InGame && PartnerInWorld && Join.InWorld && Loader != null && Remote.Level != Loader.CurrentLevelIndex)
+                    {
+                        mOPendingChat.Enqueue(Levels.GoNow(this, out string lsNoLevel) ? "* You go after " + PeerName + "." : "* " + lsNoLevel);
+
+                        break;
+                    }
+
                     if (GoToPartner(out string lsWhy))
                         mOPendingChat.Enqueue("* You go to " + PeerName + ".");
                     else
@@ -1648,7 +1656,7 @@ namespace UWCoop
             bool lbCovered = Options.NoHud || CoopGame.IsMapOpen || CoopGame.IsTalking || UWSetupMenu.HasOpenPanel;
 
             // A question lies over the middle of the view: the status lines (the key hint) would run under it.
-            CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question;
+            CoopHud.Question lOQuestion = Wipe.Question ?? Rest.Question ?? Bring.Question ?? Save.Question ?? Levels.Question;
 
             mOHud.Show(Loader, lbCovered || lOQuestion != null || Inspect.IsOpen ? null : mlsStatus, lbCovered || Inspect.IsOpen ? null : mOParty, mlsNotice, Down.IsDown, lsChat, lOQuestion,
                 lbCovered ? null : Inspect.Shown);
