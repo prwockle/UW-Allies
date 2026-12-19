@@ -2089,6 +2089,22 @@ namespace UWCoop
 
             const int PrisonTowerIndex = 8;
 
+            // -coop-gate-refuse: the client said not yet; both have to still stand on the level they were on. Ask again 6 s later.
+            if (mOOptions.GateRefuse && miTravelStep == 1 && mOSession.IsHost && mfTravelRetryAt < 0f && mOSession.LevelGate.Refused > miTravelRefusedSeen)
+            {
+                miTravelRefusedSeen = mOSession.LevelGate.Refused;
+                Debug.Log("[Coop] scenario: travel: refused - the host is on level " + (pOLoader.CurrentLevelIndex + 1) + ", the other player on level "
+                    + (mOSession.Remote.Level + 1) + " (both must be on level 1)");
+                mfTravelRetryAt = Time.unscaledTime + 6f;
+            }
+
+            if (mfTravelRetryAt >= 0f && Time.unscaledTime > mfTravelRetryAt)
+            {
+                mfTravelRetryAt = -1f;
+                miTravelStep = 0;
+                mfTravelSince = Time.unscaledTime - 11f;
+            }
+
             if (miTravelStep == 0 && mOSession.IsHost && Time.unscaledTime - mfTravelSince > 10f)
             {
                 miTravelStep = 1;
@@ -2124,6 +2140,8 @@ namespace UWCoop
         }
 
         private float mfTravelBoth = -1f;
+        private float mfTravelRetryAt = -1f;
+        private int miTravelRefusedSeen;
 
         private int miPartyStep;
         private float mfPartySince = -1f;

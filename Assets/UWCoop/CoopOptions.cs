@@ -73,6 +73,8 @@ namespace UWCoop
     //                              and both log all of them
     //   -coop-talk                 the client talks to the nearest creature with a conversation, gives it a torch as a
     //                              trade would and ends the talk; the host logs that creature
+    //   -coop-gate-refuse          with -coop-travel: the client refuses the host's first wish to go (both must stay on level 1);
+    //                              the host asks again 6 s later and the client agrees
     //   -coop-travel               second game: the host goes through the blackrock gem's first facet (the Prison Tower)
     //                              the way its trip does; the client must follow and know the world as visited
     //   -coop-party                the host takes a longsword in hand, fights, loses health and is poisoned; the client
@@ -237,6 +239,9 @@ namespace UWCoop
         public bool Quests;
         public bool Talk;
         public bool Travel;
+
+        // -coop-gate-refuse (test): the level gate's question is answered Not yet the first time (CoopLevelGate).
+        public bool GateRefuse;
         public bool Party;
         public bool Rest;
         public bool Spawn;
@@ -429,6 +434,7 @@ namespace UWCoop
             lOOptions.Quests = fHas(pyArgs, "-coop-quests");
             lOOptions.Talk = fHas(pyArgs, "-coop-talk");
             lOOptions.Travel = fHas(pyArgs, "-coop-travel");
+            lOOptions.GateRefuse = fHas(pyArgs, "-coop-gate-refuse");
             lOOptions.Party = fHas(pyArgs, "-coop-party");
             lOOptions.Rest = fHas(pyArgs, "-coop-rest");
             lOOptions.Spawn = fHas(pyArgs, "-coop-spawn");

@@ -690,7 +690,7 @@ the second game; every scenario `run_all.ps1` runs has a second-game form, and t
 `downgem` (down for good below level 8: the blackrock gem wakes the player on level 5), `downjail` (killed by the
 castle's people: the jail) and `travel`, with
 scenarios `players`, `creature`, `kill`, `fight`, `slay` (the client kills a creature: experience), `fighthost`, `door`,
-`items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows; the tests' own moves go through the loader and are not asked; the second game's `travel` goes through the world and is, with the question answered yes by itself after 1.5 s in a test),
+`items`, `walk`, `levels` (the host changes level, the client follows; the client changes back, the host follows; the tests' own moves go through the loader and are not asked; the second game's `travel` goes through the world and is, with the question answered yes by itself after 1.5 s in a test; `travelrefuse` (second game): the first wish is refused and both must stay on level 1, the second is agreed to),
 `down` (the client's hit points go to zero, the host revives it), `downhost` (the other way round), `downlost` (nobody
 revives: the game's death follows), `join` (a late joiner keeps character and items and gets the host's world),
 `saveload` (then the host saves and loads, the client follows), `notes` (map notes both ways), `throw` (torches thrown

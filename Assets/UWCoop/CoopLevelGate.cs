@@ -50,6 +50,7 @@ namespace UWCoop
         private float mfSince;
         private float mfQuietUntil;
         private bool mbPassing;
+        private bool mbTestRefused;
         private Action mOHeld;
         private Vector3 mOAskedAt;
         private readonly CoopHud.Question mOQuestion = new CoopHud.Question { Yes = "Go", No = "Not yet" };
@@ -258,6 +259,15 @@ namespace UWCoop
                 meState = StateEnum.Idle;
                 fSend(pOSession, CoopProtocol.LevelGateKind.Answer, leAnswer, 0);
                 Debug.Log("[Coop] level gate: the question went unanswered (" + leAnswer + ")");
+
+                return;
+            }
+
+            // -coop-gate-refuse: a test says not yet to the first wish and yes to the next.
+            if (pOSession.Options.GateRefuse && !mbTestRefused && lfAge > TestAnswerSeconds)
+            {
+                mbTestRefused = true;
+                Choose(pOSession, false);
 
                 return;
             }
