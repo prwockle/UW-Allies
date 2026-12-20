@@ -1,6 +1,6 @@
 # ***ULTIMA UNDERWORLD: BRITANNIA ALLIES***
 
-[title]
+<p><img src="../press/title.png" width="560" alt="The Britannia Allies title screen of Ultima Underworld II"></p>
 
 
 
@@ -17,8 +17,7 @@ An immersion-focused approach to co-operative multiplayer for Ultima Underworld 
 * **Downed instead of dead:** the other player can revive you, and if nobody can, the game's own death follows, or the party votes whether to go back to the last co-op save
 * **Nobody changes level alone:** stairs, pits, teleport traps and Gate Travel wait for the other player's yes
 * **Shared resting**, and **CO-OP SAVE**: the host's save asks the other player to save into the same slot
-* **Appearance menu (L):** pick any creature with walking pictures from either game as your figure, its colours with hue, saturation and brightness sliders, your size, your portrait and your paperdoll body
-[ui2]
+* **Appearance menu (L):** pick any creature with walking pictures from either game as your figure, its colours with hue, saturation and brightness sliders, your size, your portrait and your paperdoll body<br><img src="../press/ui2.png" width="240" alt="Choosing a race: Human, Dwarf, Goblin or Trilkhai">
 * **Three new races:** the **Dwarf** (the mountain folk), the **Goblin** and the **Trilkhai**
 * **Finding each other:** call out, `/goto`, `/bring`, and the other player's name on your map
 * **Heal Other:** a healing spell cast at the other player heals them
@@ -32,7 +31,7 @@ An immersion-focused approach to co-operative multiplayer for Ultima Underworld 
 
 ***\_\_\_\_\_PLAYING TOGETHER***
 
-[gif1] [gif2]
+<p><img src="../press/gif1.gif" width="49%" alt="Co-op gameplay: the other player in the dungeon"> <img src="../press/gif2.gif" width="49%" alt="Co-op gameplay in Lord British's castle"></p>
 
 Two players explore the same dungeon level; the host runs the creatures and the world, and each player is their own character. When the other player is in the same level, you see them where they stand: a man or a woman by default, or the look they chose, turning as they look, walking as they walk, swinging, shooting and casting. Their footsteps and their voice come from where they are.
 
@@ -62,7 +61,7 @@ Some changes can't be refused and bring the other player along: a death and what
 
 ***\_\_\_\_\_APPEARANCE \& NEW RACES***
 
-[ui1][ui3][ui4]
+<p><img src="../press/ui1.png" width="32%" alt="The Appearance screen with its colour picker"> <img src="../press/ui3.png" width="32%" alt="Choosing a paperdoll body"> <img src="../press/ui4.png" width="32%" alt="Choosing a portrait"></p>
 
 Press `L` for the **Appearance** screen, drawn on the character creation's own book. It shows the figure as the other player will see it, walking and turning.
 
@@ -76,7 +75,8 @@ The same screen is on the character creation, behind **Looks** and **Portrait**.
 
 The creation asks for your race after your sex:
 
-[ui2]
+<p><img src="../press/ui2.png" width="240" alt="Choosing a race: Human, Dwarf, Goblin or Trilkhai"></p>
+
 |**Race**|**What sets it apart**|
 |-|-|
 |**Human**|As ever|
