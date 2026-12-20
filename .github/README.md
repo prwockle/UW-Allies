@@ -17,7 +17,7 @@ An immersion-focused approach to co-operative multiplayer for Ultima Underworld 
 * **Downed instead of dead:** the other player can revive you, and if nobody can, the game's own death follows, or the party votes whether to go back to the last co-op save
 * **Nobody changes level alone:** stairs, pits, teleport traps and Gate Travel wait for the other player's yes
 * **Shared resting**, and **CO-OP SAVE**: the host's save asks the other player to save into the same slot
-* **Appearance menu (L):** pick any creature with walking pictures from either game as your figure, its colours with hue, saturation and brightness sliders, your size, your portrait and your paperdoll body<br><img src="../press/ui2.png" width="240" alt="Choosing a race: Human, Dwarf, Goblin or Trilkhai">
+* **Appearance menu (L):** pick any creature with walking pictures from either game as your figure, its colours with hue, saturation and brightness sliders, your size, your portrait and your paperdoll body<br>
 * **Three new races:** the **Dwarf** (the mountain folk), the **Goblin** and the **Trilkhai**
 * **Finding each other:** call out, `/goto`, `/bring`, and the other player's name on your map
 * **Heal Other:** a healing spell cast at the other player heals them
